@@ -1,5 +1,12 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Local invitation pilot gate diagnosed
+
+- User screenshot and Rails log: GET /workspace/invitations reaches OwnerInvitationsController#index but require_pilot! halts with HTTP 404. Exact candidate ClientRequestPilot requires development/test, local request and RC_LOCAL_CLIENT_REQUESTS_ENABLED=true. Preview launcher does not explicitly set this flag. Next launch with session-only flag on isolated :3003, preserving private config and DB identity checks. No production gate changes.
+- Avatar log shows attachment/blob lookup succeeds and disk download path followed by 404; controller rescues ActiveStorage::FileNotFoundError. Evidence consistent with missing local media, not established for client avatar separately. No storage changes.
+- Manual overwrite acceptance remains pending; no code change or paid request.
+
+
 ## 2026-11-28 — Avatar HTTP 404 evidence / invitation fixture guard
 
 - Owner workspace console screenshot confirms GET `/workspace/avatar/12` returns HTTP 404; extends prior broken avatar observation to owner session. Cause (missing local media, authorization or other) not established. Queue for UI QA; no storage/ACL changes.
