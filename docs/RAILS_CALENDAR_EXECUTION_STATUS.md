@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Quiz confirmation candidate / invitation manual gate deferred
+
+- Owner screenshots confirm synthetic invitation fixture rendered and buttons were visible before DevTools closure; subsequent page shows empty inputs and no fixture. Cause of DOM reset not established. Automated overwrite regression remains green on 8acb840; manual cancel/approve NOT accepted. Proceed with independent quiz adapter instead of repeating unreliable fixture preparation; return for manual/embedded acceptance before closing F2.5.
+- Quiz before-visit now uses shared asynchronous discard confirmation: synchronous prevention, same-origin URL, source snapshot, generation guard, one-shot exact Turbo GET resume. Native beforeunload and server submission logic retained. Core closes dialog even when approval validator throws. Code candidate only; exact CI, targeted quiz regression and manual acceptance pending. No DB, paid AI, production or Railway changes.
+
+
 ## 2026-11-28 — Local invitation pilot access restored
 
 - User terminal and screenshot confirm exact local 8acb840 preview launch with session-only RC_LOCAL_CLIENT_REQUESTS_ENABLED=true, assets PASS, verified review DB, Puma PID 116299 on :3003 and owner invitations page renders. Prior require_pilot! HTTP 404 resolved. Avatar HTTP 404 remains separate UI QA defect. No production flag change.

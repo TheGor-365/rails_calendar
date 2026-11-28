@@ -31,8 +31,9 @@ export function requestConfirmation(doc, { kind, title, message, cancel, approve
       let accepted = false
       try {
         accepted = approved === true && dialog.open && dialog.isConnected && isCurrent() === true
-        if (dialog.open) dialog.close()
       } catch (_) { accepted = false }
+      try { if (dialog.open) dialog.close() }
+      catch (_) { accepted = false }
       finally {
         nodes.forEach((node, i) => { node.textContent = original[i] })
         delete dialog.dataset.waConfirmKind
