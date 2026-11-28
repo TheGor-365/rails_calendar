@@ -80,7 +80,7 @@
           <%= button_to @consultation, method: :delete,
                         class: "rc-action rc-action--danger",
                         aria: { label: t("consultations.destroy") },
-                        data: { turbo_confirm: t("consultations.confirm_destroy", id: @consultation.id, title: @consultation.title, when: rc_local_datetime(@consultation.start_time, format: :rc_date_time_zone)) } do %>
+                        data: { wa_confirm_kind: "destructive", turbo_confirm: t("consultations.confirm_destroy", id: @consultation.id, title: @consultation.title, when: rc_local_datetime(@consultation.start_time, format: :rc_date_time_zone)) } do %>
             <%= rc_responsive_icon_label("trash3", t("consultations.destroy"), t("consultations.destroy_short")) %>
           <% end %>
         </div>

@@ -368,9 +368,9 @@ class ConsultationsTest < ApplicationSystemTestCase
     original_start = @consultation.start_time
     original_end = @consultation.end_time
 
-    dismiss_confirm(/Delete consultation ##{@consultation.id}.*#{Regexp.escape(original_title)}.*cannot be undone/) do
-      click_on "Destroy this consultation"
-    end
+    click_on "Destroy this consultation"
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='destructive']", text: /Delete consultation ##{@consultation.id}.*#{Regexp.escape(original_title)}.*cannot be undone/
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
 
     assert_current_path consultation_path(@consultation)
     assert_selector "h1", text: "Consultation details"
@@ -383,9 +383,9 @@ class ConsultationsTest < ApplicationSystemTestCase
   test "administrator can destroy consultation" do
     sign_in_as_admin
     visit consultation_url(@consultation)
-    accept_confirm(/Delete consultation ##{@consultation.id}.*#{Regexp.escape(@consultation.title)}.*cannot be undone/) do
-      click_on "Destroy this consultation"
-    end
+    click_on "Destroy this consultation"
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='destructive']", text: /Delete consultation ##{@consultation.id}.*#{Regexp.escape(@consultation.title)}.*cannot be undone/
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
 
     assert_text "Consultation was successfully destroyed"
   end

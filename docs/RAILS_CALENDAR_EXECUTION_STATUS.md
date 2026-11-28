@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — F2.5.5f.2.3 first Turbo destructive candidate
+
+- Exact 9768875 Rails CI #46187935242 and Security #46187935240 SUCCESS, including targeted quiz navigation regression. Three JS sites automated gate green; manual invitation/quiz acceptance remains open.
+- Verified yarn.lock Turbo 8.0.23 and upstream tagged FormSubmission API: awaits config.forms.confirm(message, form, submitter). First two explicit destructive sites use shared dialog via this hook; existing native confirmation retained at unmigrated sites. Snapshot validates connected form, submitter, source and form values; original Turbo submission remains authoritative. Existing consultation and AI conversation system tests adapted to branded dialog; cancellation coverage added for conversation. Candidate CI pending; embedded and mobile QA pending. No DB or production operations.
+
+
 ## 2026-11-28 — Quiz candidate baseline CI green / targeted regression authored
 
 - Exact cb95b28 Rails CI #46185877386 and Security #46185877272 SUCCESS. New targeted system test exercises actual Turbo.visit cancel, stale snapshot rejection and approved GET with no persisted answers. Test authored, not yet executed; candidate exact CI pending. Local remains 8acb840. Invitation manual gate deferred, avatar QA pending. NEXT verify targeted CI, then Turbo integration. No production or provider actions.

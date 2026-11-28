@@ -131,10 +131,18 @@ class OwnerAiConversationsBrowserTest < ApplicationSystemTestCase
     assert_selector ".wa-threads__message-body", text: note
     within(row) do
       find(".wa-threads__more summary").click
-      accept_confirm do
-        find("form[action='#{remove_owner_ai_conversation_path(conversation)}'] button").click
-      end
+      find("form[action='#{remove_owner_ai_conversation_path(conversation)}'] button").click
     end
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='destructive']"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_equal "active", conversation.reload.state
+    within(row) do
+      find(".wa-threads__more summary").click unless find(".wa-threads__more")[:open]
+      find("form[action='#{remove_owner_ai_conversation_path(conversation)}'] button").click
+    end
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
     assert_current_path owner_ai_conversations_path
     assert_selector ".wa-threads__trash"
     assert_equal "removed", conversation.reload.state
