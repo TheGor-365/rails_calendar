@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Local invitation pilot access restored
+
+- User terminal and screenshot confirm exact local 8acb840 preview launch with session-only RC_LOCAL_CLIENT_REQUESTS_ENABLED=true, assets PASS, verified review DB, Puma PID 116299 on :3003 and owner invitations page renders. Prior require_pilot! HTTP 404 resolved. Avatar HTTP 404 remains separate UI QA defect. No production flag change.
+- NEXT synthetic DOM-only invitation overwrite cancel/approve browser acceptance, then quiz adapter and six Turbo confirmation sites, scroll recovery, mobile QA, F2.6a Email Composer. Product-first F3/F4/F5 and scoped release gates remain; no blanket MVP completion claim. No paid generation or invitation issuance authorized for this check.
+
+
 ## 2026-11-28 — Local invitation pilot gate diagnosed
 
 - User screenshot and Rails log: GET /workspace/invitations reaches OwnerInvitationsController#index but require_pilot! halts with HTTP 404. Exact candidate ClientRequestPilot requires development/test, local request and RC_LOCAL_CLIENT_REQUESTS_ENABLED=true. Preview launcher does not explicitly set this flag. Next launch with session-only flag on isolated :3003, preserving private config and DB identity checks. No production gate changes.
