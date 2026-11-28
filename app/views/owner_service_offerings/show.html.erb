@@ -139,7 +139,7 @@
                   <% end %>
                   <%= button_to rc_icon_label("archive", t("owner_services.media_archive")),
                         archive_owner_service_media_path(@offering, media),
-                        method: :delete, form: { class: "wa-services__inline-form", data: { turbo_confirm: t("owner_services.media_archive_confirm") } },
+                        method: :delete, form: { class: "wa-services__inline-form", data: { wa_confirm_kind: "archive", turbo_confirm: t("owner_services.media_archive_confirm") } },
                         class: "rc-action rc-action--quiet rc-action--small" %>
                 </div>
               </article>

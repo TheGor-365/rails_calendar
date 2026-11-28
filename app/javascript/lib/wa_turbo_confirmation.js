@@ -9,7 +9,7 @@ export function installTurboConfirmation(turbo) {
     const kind = submitter?.dataset.waConfirmKind || form?.dataset.waConfirmKind
     if (!kind) return typeof previous === "function"
       ? previous(message, form, submitter) : window.confirm(message)
-    if (kind !== "destructive" || !form?.isConnected) return false
+    if (!["destructive", "bulk", "archive"].includes(kind) || !form?.isConnected) return false
     const doc = form.ownerDocument
     const source = doc.location.href
     const snapshot = () => JSON.stringify([
@@ -24,12 +24,25 @@ export function installTurboConfirmation(turbo) {
     const current = () => form.isConnected && doc.location.href === source &&
       (!submitter || (submitter.isConnected && submitter.form === form)) &&
       snapshot() === original
-    const copy = {
+    const removal = {
       en: ["Confirm removal", "Cancel", "Remove"],
       ru: ["Подтвердите удаление", "Отмена", "Удалить"],
       hy: ["Հաստատեք հեռացումը", "Չեղարկել", "Հեռացնել"],
       es: ["Confirmar eliminación", "Cancelar", "Eliminar"]
     }[doc.documentElement.lang] || ["Confirm removal", "Cancel", "Remove"]
+    const bulk = {
+      en: ["Confirm batch action", "Cancel", "Apply"],
+      ru: ["Подтвердите массовую операцию", "Отмена", "Применить"],
+      hy: ["Հաստատեք խմբային գործողությունը", "Չեղարկել", "Կիրառել"],
+      es: ["Confirmar acción en lote", "Cancelar", "Aplicar"]
+    }[doc.documentElement.lang] || ["Confirm batch action", "Cancel", "Apply"]
+    const archive = {
+      en: ["Confirm archive", "Cancel", "Archive"],
+      ru: ["Подтвердите архивирование", "Отмена", "Архивировать"],
+      hy: ["Հաստատեք արխիվացումը", "Չեղարկել", "Արխիվացնել"],
+      es: ["Confirmar archivo", "Cancelar", "Archivar"]
+    }[doc.documentElement.lang] || ["Confirm archive", "Cancel", "Archive"]
+    const copy = kind === "bulk" ? bulk : kind === "archive" ? archive : removal
     try {
       const approved = await requestConfirmation(doc, {
         kind, title: copy[0], message, cancel: copy[1], approve: copy[2], isCurrent: current

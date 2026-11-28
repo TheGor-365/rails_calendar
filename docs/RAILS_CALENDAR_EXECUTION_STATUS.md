@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — F2.5.5f.2.3 bulk and media archive candidate
+
+- Exact eaf6631 CI #46190050443 and Security #46190050537 SUCCESS; consultation deletion and reversible conversation removal browser tests green, both PG18 jobs green.
+- Extend Turbo adapter to bulk and archive with localized labels, preserve original messages, form data and fingerprints. Migrate catalogue apply-all, service finalize-all, and service MEDIA archive (actual route archives media item, not offering itself). Existing controller rules unchanged. Add synthetic browser coverage for cancellation/approval of all three and changed bulk fingerprint; stored synthetic zero-charge recommendation, no provider request. Tests authored, exact candidate CI pending. Paid consent untouched. Local remains 8acb840; manual gates and avatar defect open. No production, real DB or paid provider actions.
+
+
 ## 2026-11-29 — F2.5.5f.2.3 first Turbo destructive candidate
 
 - Exact 9768875 Rails CI #46187935242 and Security #46187935240 SUCCESS, including targeted quiz navigation regression. Three JS sites automated gate green; manual invitation/quiz acceptance remains open.

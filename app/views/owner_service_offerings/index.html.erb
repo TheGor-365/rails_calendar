@@ -48,7 +48,7 @@
         <%= button_to rc_icon_label("patch-check", t("owner_services.finalize_all", count: @draft_count)),
               approve_all_owner_services_path, method: :post,
               params: { fingerprint: @draft_fingerprint },
-              form: { class: "wa-services__inline-form", data: { turbo_confirm: t("owner_services.finalize_all_confirm", count: @draft_count) } },
+              form: { class: "wa-services__inline-form", data: { wa_confirm_kind: "bulk", turbo_confirm: t("owner_services.finalize_all_confirm", count: @draft_count) } },
               class: "rc-action rc-action--primary" %>
       <% end %>
     </div>

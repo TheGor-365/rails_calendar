@@ -148,7 +148,7 @@
                 apply_all_owner_catalogue_ai_path, method: :post,
                 params: { entry_id: @entry.id, fingerprint: @copilot.batch_fingerprint(entry: @entry) },
                 form: { class: "wa-services__inline-form",
-                        data: { turbo_confirm: t("owner_services.copilot_apply_all_confirm", count: @recommendations.size) } },
+                        data: { wa_confirm_kind: "bulk", turbo_confirm: t("owner_services.copilot_apply_all_confirm", count: @recommendations.size) } },
                 class: "rc-action rc-action--primary" %>
         <% end %>
       </div>

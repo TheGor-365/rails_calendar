@@ -57,6 +57,22 @@ class OwnerServiceMediaBrowserTest < ApplicationSystemTestCase
       bounds = page.evaluate_script("({page: document.documentElement.scrollWidth, viewport: innerWidth})")
       assert_operator bounds["page"], :<=, bounds["viewport"] + 1
     end
+
+    page.driver.browser.manage.window.resize_to(1400, 900)
+    media = offering.reload.media_items.first
+    visit owner_service_path(offering)
+    selector = "form[action='#{archive_owner_service_media_path(offering, media)}'] button"
+    find(selector).click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='archive']"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_nil media.reload.archived_at
+    find(selector).click
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_no_selector ".wa-services__media-item"
+    assert media.reload.archived_at
+    assert media.file.attached?
   ensure
     page.driver.browser.manage.window.resize_to(1400, 900)
   end

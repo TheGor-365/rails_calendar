@@ -56,4 +56,36 @@ class OwnerServiceOfferingsBrowserTest < ApplicationSystemTestCase
   ensure
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
+
+  test "bulk finalization cancels and rejects a changed fingerprint before approval" do
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    visit owner_services_path
+    form = "form[action='#{approve_all_owner_services_path}']"
+    find("#{form} button").click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='bulk']"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert @offering.reload.draft_version
+    assert_nil @offering.approved_version
+
+    find("#{form} button").click
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    page.execute_script("document.querySelector(arguments[0]).value = 'changed'", "#{form} input[name='fingerprint']")
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_nil @offering.reload.approved_version
+
+    visit owner_services_path
+    find("#{form} button").click
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_no_selector form
+    assert @offering.reload.approved_version
+    assert_nil @offering.published_version
+  end
+
 end
