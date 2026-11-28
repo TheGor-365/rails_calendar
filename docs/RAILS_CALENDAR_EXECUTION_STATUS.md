@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Paid confirmation browser test interception repair
+
+- Exact 385c3fc Rails CI #46191224865 failed only new paid browser test at disabled-button assertion (73 browser runs, 1180 assertions, 1 failure); 521 server tests/8083 assertions, both PG18 jobs and Security #46191224890 passed.
+- Verified tagged Turbo 8.0.23 FetchRequest.perform: before-fetch-request interception awaits resume BEFORE requestStarted disables submitter. Test deliberately never resumes to prevent network. Replace incorrect disabled-button wait with explicit DOM interception marker; retain exact payload, cancellation, stale input and zero ledger assertions. Runtime consent code unchanged. New exact CI pending; do not mark paid accepted or start local rollout before green. Scroll recovery audit completed, implementation next. No real provider or deployment actions.
+
+
 ## 2026-11-29 — F2.5.5f.2.3 paid confirmation candidate
 
 - Exact f7a6ab7 Rails CI #46190827800 and Security #46190827542 SUCCESS; eight of nine integrations have automated acceptance.

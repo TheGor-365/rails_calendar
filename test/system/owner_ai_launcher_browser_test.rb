@@ -139,6 +139,7 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
               !form.querySelector("button[data-wa-confirm-kind='paid']")) return;
           event.preventDefault();
           window.waPaidTest.push(Array.from(event.detail.fetchOptions.body.entries()));
+          form.dataset.waPaidIntercepted = String(window.waPaidTest.length);
         });
       JS
       find(button).click
@@ -157,7 +158,8 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
       find(button).click
       assert_selector "dialog.wa-confirm-dialog[open]"
       find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
-      assert_selector "#{button}[disabled]"
+      # Interception pauses perform() BEFORE requestStarted disables submitter.
+      assert_selector "form[data-wa-paid-intercepted='1']"
       payloads = page.evaluate_script("window.waPaidTest")
       assert_equal 1, payloads.length
       assert_includes payloads.first, ["paid_consent", "1"]
