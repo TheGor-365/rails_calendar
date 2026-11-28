@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — F2.5.5f.2.3 paid confirmation candidate
+
+- Exact f7a6ab7 Rails CI #46190827800 and Security #46190827542 SUCCESS; eight of nine integrations have automated acceptance.
+- Paid assistant submitter marked explicitly; shared adapter verifies exact paid_consent=1 button, connected source and unchanged form before returning approval to Turbo. Localized paid copy preserves original consent message. Server authorization, budget and provider paths unchanged. Added browser regression using intercepted Turbo fetch boundary (no real server submission or provider call): cancellation, stale brief, exact approved payload. This is not a real provider or backend consent acceptance; existing server tests remain necessary. Candidate CI pending, manual QA open. Local remains 8acb840. No real DB/paid/production action.
+
+
 ## 2026-11-29 — F2.5.5f.2.3 bulk and media archive candidate
 
 - Exact eaf6631 CI #46190050443 and Security #46190050537 SUCCESS; consultation deletion and reversible conversation removal browser tests green, both PG18 jobs green.

@@ -9,7 +9,9 @@ export function installTurboConfirmation(turbo) {
     const kind = submitter?.dataset.waConfirmKind || form?.dataset.waConfirmKind
     if (!kind) return typeof previous === "function"
       ? previous(message, form, submitter) : window.confirm(message)
-    if (!["destructive", "bulk", "archive"].includes(kind) || !form?.isConnected) return false
+    if (!["destructive", "bulk", "archive", "paid"].includes(kind) || !form?.isConnected) return false
+    const paidSubmitter = () => submitter?.name === "paid_consent" && submitter.value === "1" && submitter.form === form && !submitter.disabled
+    if (kind === "paid" && !paidSubmitter()) return false
     const doc = form.ownerDocument
     const source = doc.location.href
     const snapshot = () => JSON.stringify([
@@ -23,7 +25,7 @@ export function installTurboConfirmation(turbo) {
     const original = snapshot()
     const current = () => form.isConnected && doc.location.href === source &&
       (!submitter || (submitter.isConnected && submitter.form === form)) &&
-      snapshot() === original
+      (kind !== "paid" || paidSubmitter()) && snapshot() === original
     const removal = {
       en: ["Confirm removal", "Cancel", "Remove"],
       ru: ["Подтвердите удаление", "Отмена", "Удалить"],
@@ -42,7 +44,13 @@ export function installTurboConfirmation(turbo) {
       hy: ["Հաստատեք արխիվացումը", "Չեղարկել", "Արխիվացնել"],
       es: ["Confirmar archivo", "Cancelar", "Archivar"]
     }[doc.documentElement.lang] || ["Confirm archive", "Cancel", "Archive"]
-    const copy = kind === "bulk" ? bulk : kind === "archive" ? archive : removal
+    const paid = {
+      en: ["Confirm paid AI request", "Cancel", "Authorize paid request"],
+      ru: ["Подтвердите платный запрос ИИ", "Отмена", "Разрешить платный запрос"],
+      hy: ["Հաստատեք վճարովի ԱԲ հարցումը", "Չեղարկել", "Թույլատրել վճարովի հարցումը"],
+      es: ["Confirmar solicitud de IA de pago", "Cancelar", "Autorizar solicitud de pago"]
+    }[doc.documentElement.lang] || ["Confirm paid AI request", "Cancel", "Authorize paid request"]
+    const copy = kind === "paid" ? paid : kind === "bulk" ? bulk : kind === "archive" ? archive : removal
     try {
       const approved = await requestConfirmation(doc, {
         kind, title: copy[0], message, cancel: copy[1], approve: copy[2], isCurrent: current

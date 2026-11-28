@@ -89,7 +89,7 @@
           <% if @knowledge.service_catalogue_available_to_composer? %>
             <label class="wa-ai-page__consent"><%= check_box_tag :include_catalogue, "1", false, id: "wa-ai-include-catalogue" %><span><%= t("owner_ai_assistant.include_catalogue") %></span></label>
           <% end %>
-          <%= button_tag type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: { turbo_confirm: t("owner_ai_assistant.consent") } do %>
+          <%= button_tag type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("owner_ai_assistant.consent") } do %>
             <%= rc_icon_label("stars", t("owner_ai_assistant.generate")) %>
           <% end %>
         <% end %>

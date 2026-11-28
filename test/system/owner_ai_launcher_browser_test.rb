@@ -115,4 +115,55 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
   end
 
 
+
+  test "paid AI confirmation cancels stale input and preserves exact submitter without provider call" do
+    owner = make_test_owner("ai-paid-confirm-browser@example.test")
+    approved_profile_for(owner)
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+
+    # Intercept the real Turbo submission before its fetch reaches the server.
+    # A mocked network boundary records only the synthetic form payload.
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      visit owner_ai_assistant_path
+      fill_in "wa-ai-brief", with: "Synthetic paid request for browser confirmation"
+      button = "#owner-ai-assistant button[name='paid_consent'][value='1']"
+      page.execute_script(<<~JS)
+        window.waPaidTest = [];
+        document.addEventListener("turbo:before-fetch-request", event => {
+          const form = event.target;
+          if (!(form instanceof HTMLFormElement) ||
+              !form.querySelector("button[data-wa-confirm-kind='paid']")) return;
+          event.preventDefault();
+          window.waPaidTest.push(Array.from(event.detail.fetchOptions.body.entries()));
+        });
+      JS
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='paid']"
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      assert_equal [], page.evaluate_script("window.waPaidTest")
+
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      page.execute_script("document.getElementById('wa-ai-brief').value = 'Changed synthetic paid request'")
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      assert_equal [], page.evaluate_script("window.waPaidTest")
+
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_selector "#{button}[disabled]"
+      payloads = page.evaluate_script("window.waPaidTest")
+      assert_equal 1, payloads.length
+      assert_includes payloads.first, ["paid_consent", "1"]
+      assert_includes payloads.first, ["brief", "Changed synthetic paid request"]
+      assert_equal 0, AiSpendEntry.count
+    end
+  end
+
 end
