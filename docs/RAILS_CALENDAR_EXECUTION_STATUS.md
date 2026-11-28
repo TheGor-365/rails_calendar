@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Quiz candidate baseline CI green / targeted regression authored
+
+- Exact cb95b28 Rails CI #46185877386 and Security #46185877272 SUCCESS. New targeted system test exercises actual Turbo.visit cancel, stale snapshot rejection and approved GET with no persisted answers. Test authored, not yet executed; candidate exact CI pending. Local remains 8acb840. Invitation manual gate deferred, avatar QA pending. NEXT verify targeted CI, then Turbo integration. No production or provider actions.
+
+
 ## 2026-11-28 — Quiz confirmation candidate / invitation manual gate deferred
 
 - Owner screenshots confirm synthetic invitation fixture rendered and buttons were visible before DevTools closure; subsequent page shows empty inputs and no fixture. Cause of DOM reset not established. Automated overwrite regression remains green on 8acb840; manual cancel/approve NOT accepted. Proceed with independent quiz adapter instead of repeating unreliable fixture preparation; return for manual/embedded acceptance before closing F2.5.
