@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Confirmation automated gate green / scroll recovery candidate
+
+- Exact 577b76e Rails CI #46191783836 and Security #46191783944 SUCCESS. All nine confirmation integrations now have automated coverage; paid test intercepts network, no real charge or backend provider proof. Manual acceptance still pending.
+- Scroll recovery candidate captures actual active iframe offsets before parent-driven GET, ignores queued offsets during navigation/restore, uses bounded animation-frame recovery (60 frames/1 second, three stable frames), cancels on input or teardown, and restores parent offset without smooth-scroll animation. Added targeted synthetic browser test for modal Back and parent close. Exact candidate CI pending; delayed layout beyond bounded recovery not guaranteed. Local remains 8acb840; no DB, paid AI or production changes.
+
+
 ## 2026-11-29 — Paid confirmation browser test interception repair
 
 - Exact 385c3fc Rails CI #46191224865 failed only new paid browser test at disabled-button assertion (73 browser runs, 1180 assertions, 1 failure); 521 server tests/8083 assertions, both PG18 jobs and Security #46191224890 passed.

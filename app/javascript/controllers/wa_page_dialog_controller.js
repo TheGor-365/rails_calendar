@@ -336,8 +336,10 @@ export default class extends Controller {
     if (data?.type === "wa:dialog-scroll") {
       const current = this.stack?.at(-1)
       if (current && data.href === current.href && !this.pendingRestore &&
+          !this.activeRestore && !this.navigationPending &&
           Number.isFinite(data.x) && Number.isFinite(data.y)) {
-        current.scroll = { x: Math.max(0, data.x), y: Math.max(0, data.y) }
+        // Read the actual active document rather than trusting a queued offset.
+        this.captureScroll()
       }
       return
     }
@@ -421,17 +423,64 @@ export default class extends Controller {
     const restore = this.pendingRestore
     if (restore) {
       this.pendingRestore = null
-      if (restore.key === key) {
-        const frame = this.pageTarget.contentWindow
-        frame.requestAnimationFrame(() => {
-          try {
-            if (this.dialogTarget.open && this.pageKey(new URL(frame.location.href)) === restore.pageKey) {
-              frame.scrollTo(restore.scroll.x, restore.scroll.y)
-            }
-          } catch (_) {}
-        })
+      if (restore.key === key && restore.pageKey === this.pageKey(url)) {
+        this.restoreScroll(entry)
       }
     }
+  }
+
+  captureScroll() {
+    const entry = this.stack?.at(-1)
+    const frame = this.pageTarget.contentWindow
+    try {
+      if (entry && frame.location.href === entry.href) {
+        entry.scroll = { x: frame.scrollX, y: frame.scrollY }
+      }
+    } catch (_) {}
+  }
+
+  stopScrollRestore() {
+    this.activeRestore?.stop()
+  }
+
+  restoreScroll(entry) {
+    this.stopScrollRestore()
+    const frame = this.pageTarget.contentWindow
+    const doc = this.pageTarget.contentDocument
+    const desired = { ...entry.scroll }
+    const token = {}
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"]
+    let raf = null
+    let timer = null
+    let attempts = 0
+    let stable = 0
+    const current = () => this.activeRestore === token && this.dialogTarget.open &&
+      !this.navigationPending && this.pageTarget.contentDocument === doc &&
+      this.stack?.at(-1)?.href === entry.href && frame.location.href === entry.href
+    const stop = () => {
+      if (this.activeRestore !== token) return
+      this.activeRestore = null
+      if (raf !== null) frame.cancelAnimationFrame(raf)
+      if (timer !== null) window.clearTimeout(timer)
+      for (const type of gestures) doc.removeEventListener(type, stop, true)
+      this.captureScroll()
+    }
+    token.stop = stop
+    this.activeRestore = token
+    for (const type of gestures) doc.addEventListener(type, stop, { capture: true, passive: true })
+    const tick = () => {
+      try {
+        if (!current()) return stop()
+        frame.scrollTo({ left: desired.x, top: desired.y, behavior: "instant" })
+        const reached = Math.abs(frame.scrollX - desired.x) <= 1 &&
+          Math.abs(frame.scrollY - desired.y) <= 1
+        stable = reached ? stable + 1 : 0
+        if (++attempts >= 60 || stable >= 3) return stop()
+        raf = frame.requestAnimationFrame(tick)
+      } catch (_) { stop() }
+    }
+    timer = window.setTimeout(stop, 1000)
+    raf = frame.requestAnimationFrame(tick)
   }
 
   renderTrail() {
@@ -458,12 +507,14 @@ export default class extends Controller {
         !this.stack || index < 0 || index >= this.stack.length - 1) return
     const entry = this.stack[index]
     if (!(await this.allowDeparture()) || !this.dialogTarget.open || this.closing || this.navigationPending || this.stack[index] !== entry) return
-    this.pendingRestore = { key: entry.key, pageKey: this.pageKey(new URL(entry.href)), scroll: entry.scroll || { x: 0, y: 0 } }
+    this.pendingRestore = { key: entry.key, pageKey: this.pageKey(new URL(entry.href)) }
     this.replacePage(new URL(entry.href), entry.title)
   }
 
   replacePage(url, title) {
     // The committed document, not a clicked link, becomes a history entry.
+    this.stopScrollRestore()
+    this.captureScroll()
     this.clearNavigationTimer()
     this.navigationPending = true
     this.headingTarget.textContent = title
@@ -542,6 +593,7 @@ export default class extends Controller {
   }
 
   reset() {
+    this.stopScrollRestore()
     this.finishDiscard(false)
     this.closing = false
     this.clearNavigationTimer()
@@ -557,7 +609,7 @@ export default class extends Controller {
     else if (this.opener) document.getElementById("main-content")?.focus({ preventScroll: true })
     if (this.parentScroll && (window.scrollX !== this.parentScroll.x ||
         window.scrollY !== this.parentScroll.y)) {
-      window.scrollTo(this.parentScroll.x, this.parentScroll.y)
+      window.scrollTo({ left: this.parentScroll.x, top: this.parentScroll.y, behavior: "instant" })
     }
     this.opener = null
     this.parentScroll = null

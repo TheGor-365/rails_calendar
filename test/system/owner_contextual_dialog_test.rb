@@ -324,4 +324,38 @@ class OwnerContextualDialogTest < ApplicationSystemTestCase
     click_button "Sign in"
     assert_current_path workspace_path
   end
+
+  test "modal Back restores inner scroll and close restores parent scroll" do
+    sign_in_owner
+    page.current_window.resize_to(1440, 800)
+    visit owner_cabinet_path
+    opener = "header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']"
+    page.execute_script("document.querySelector(arguments[0]).scrollIntoView({block:'center',behavior:'instant'})", opener)
+    parent_y = page.evaluate_script("window.scrollY")
+    find(opener).click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-practice"
+      inner_y = page.evaluate_script("Math.min(240, document.documentElement.scrollHeight - innerHeight)")
+      assert_operator inner_y, :>, 0
+      page.execute_script("window.scrollTo({top:arguments[0],behavior:'instant'})", inner_y)
+      assert_equal inner_y, page.evaluate_script("window.scrollY")
+      # Programmatic click keeps the measured scroll position, unlike Selenium
+      # scrolling the link into view before navigation.
+      page.execute_script("document.querySelector(arguments[0]).click()", "header[data-wa-banner] a[href='#{owner_capabilities_path}']")
+    end
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-capabilities"
+    end
+    find(".wa-page-dialog__back").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-practice"
+      assert_selector("html") { (page.evaluate_script("window.scrollY") - inner_y).abs <= 2 }
+    end
+    find("dialog.wa-page-dialog button[data-action='wa-page-dialog#close']").click
+    assert_no_selector "dialog.wa-page-dialog[open]"
+    assert_in_delta parent_y, page.evaluate_script("window.scrollY"), 2
+  ensure
+    page.current_window.resize_to(1400, 1400)
+  end
+
 end
