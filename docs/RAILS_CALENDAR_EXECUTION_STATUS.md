@@ -1,5 +1,12 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Review environment restored after interruption
+
+- User terminal: guarded preview launch at exact `8acb84088161a255ba0a4ab56d99b97e233dac92`, Node 22.23.4/npm 10.9.9, JS 564.5 KB/map 1017.3 KB and Sass PASS, verified local review database, Ruby 3.4.13/Rails 8.1.4.1/Puma 8.0.4, new PID 75280 on 127.0.0.1:3003, HTTP 200. Screenshots show owner workspace and separate incognito client sign-in and verified client workspace. Production screenshot shows existing owner workspace accessible; not a release acceptance or deployment. Port 3002 not listening; do not restart unidentified checkout or change DB; not required for current gate.
+- Observed UI defect: client avatar image fails to render in client profile and navbar (alt text/broken image visible). Cause not diagnosed; queue for UI QA, no storage or avatar changes authorized. No account identifiers copied.
+- NEXT resume F2.5.5f.2.2 manual invitation overwrite acceptance on local owner session using synthetic DOM-only fixture, then quiz navigation adapter. Prior exact CI remains green. No provider calls, real invitations, DB changes, merge or deployment performed by assistant.
+
+
 ## 2026-11-25 — F2.5.5f.2.2 invitation local smoke PASS
 
 - User terminal verifies exact local 8acb840, clean tree, guarded review PID 1182083 cwd, review-only restart trigger and GET HTTP 200. Independent :3002 PID 45565 unchanged; :3003 PID 1182083 still listening. Restart trigger/HTTP smoke evidenced, not independent proof of reload or new browser behavior. Exact candidate CI and Security already green (521 server + 69 browser tests).
