@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-28 — Avatar HTTP 404 evidence / invitation fixture guard
+
+- Owner workspace console screenshot confirms GET `/workspace/avatar/12` returns HTTP 404; extends prior broken avatar observation to owner session. Cause (missing local media, authorization or other) not established. Queue for UI QA; no storage/ACL changes.
+- Synthetic invitation fixture was attempted on `/workspace`, correctly rejected by its exact pathname guard (`Wrong review page`) before DOM changes. Not an application regression or overwrite acceptance. NEXT navigate directly to `/workspace/invitations` in owner review session and verify page before fixture. No provider calls, real submissions or production changes.
+
+
 ## 2026-11-28 — Review environment restored after interruption
 
 - User terminal: guarded preview launch at exact `8acb84088161a255ba0a4ab56d99b97e233dac92`, Node 22.23.4/npm 10.9.9, JS 564.5 KB/map 1017.3 KB and Sass PASS, verified local review database, Ruby 3.4.13/Rails 8.1.4.1/Puma 8.0.4, new PID 75280 on 127.0.0.1:3003, HTTP 200. Screenshots show owner workspace and separate incognito client sign-in and verified client workspace. Production screenshot shows existing owner workspace accessible; not a release acceptance or deployment. Port 3002 not listening; do not restart unidentified checkout or change DB; not required for current gate.
