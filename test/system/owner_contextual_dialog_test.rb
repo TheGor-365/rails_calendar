@@ -332,6 +332,7 @@ class OwnerContextualDialogTest < ApplicationSystemTestCase
     opener = "header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']"
     page.execute_script("document.querySelector(arguments[0]).scrollIntoView({block:'center',behavior:'instant'})", opener)
     parent_y = page.evaluate_script("window.scrollY")
+    inner_y = nil
     find(opener).click
     within_frame(find("iframe[data-wa-embedded-page]")) do
       assert_selector "#owner-practice"

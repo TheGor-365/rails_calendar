@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Scroll recovery regression test scope repair
+
+- Exact 400f040 Rails CI #46193780445 failed only new modal Back system test with Ruby NameError inner_y at line 352; 74 browser runs/1194 assertions/0 failures/1 error. Server 521/8083 green, both PG18 jobs green, Security #46193780440 green. Browser reached return path but final scroll assertion was not evaluated.
+- Declare inner_y in enclosing test scope before first within_frame block; retain measured position and all restoration assertions. Runtime unchanged. Exact corrective candidate CI pending. Next green gate then guarded local review and remaining desktop/mobile/embedded acceptance. No real DB, provider or production changes.
+
+
 ## 2026-11-29 — Confirmation automated gate green / scroll recovery candidate
 
 - Exact 577b76e Rails CI #46191783836 and Security #46191783944 SUCCESS. All nine confirmation integrations now have automated coverage; paid test intercepts network, no real charge or backend provider proof. Manual acceptance still pending.
