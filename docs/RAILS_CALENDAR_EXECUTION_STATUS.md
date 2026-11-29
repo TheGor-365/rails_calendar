@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Explicit submission privacy boundary, first slice
+
+- Previous HEAD 0969216 all four CI PASS; cd2c44a PR PASS, push failed once in unrelated WhiteAtlasSpecWorkbenchTest filter assertion (528 Rails tests / 8535 assertions PASS, browser 80 tests / one failure). Stability investigation remains open.
+- CODE ebb0767b095634466eeda21dbfe14b2ccfbf8f02 introduces ProjectIntake.submitted_for_owner (excludes invitation-linked drafts until submitted_at), applies to owner/admin request index/actions, legacy direct show/reply/acknowledge, owner requirements, live owner lists, unread/read receipts, library requirement exports/index and intake-linked AI entries. Preserves existing workspace and legacy single-owner unassigned semantics. CODE fc399c10759ea29ea3225b76e066476ebff19c14 tests owner list and URL denial before client submission and availability after actual submit endpoint. CI pending; existing tests that depended on draft visibility may require deliberate adjustment. Not a complete privacy audit: canonical intake-created/scope events, calendar/activity projections, owner invitation links and other AI/source routes still require inspection and repair; historical events not purged. NEXT=CI, close residual event/source leaks and outgoing dead links, then dynamic calendar/library. No new migration; local c1909bd unchanged; production untouched.
+
 ## 2026-11-29 — Client request Chrome PASS; owner request browser candidate
 
 - Exact 0ad6a87df92443c4d632e238261f64a61d19c08c all four workflows SUCCESS (Rails 46299535595 / 46299540907; Security 46299535532 / 46299540903). Client incoming invitation and outgoing draft live browser coverage passed. Owner projection test commit 524abfb Security both PASS, Rails still running at initial check.
