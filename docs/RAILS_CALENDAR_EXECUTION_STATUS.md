@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Contact rollout local preflight PASS
+
+- Operator terminal confirms clean detached 517cdea, fetched exact CI-green c1909bd, ancestry verified; 30 files +541/-58, only new migration 20261129110000. Local PostgreSQL reachable, current migration 20261129100000, 3 invitations, 2 intakes, 3 users, 1 workspace, 11 MB, expected verified contact pairs 0. Disk 17 GB free / 94% used. Fresh custom backup 256 KB, manifest and archive read PASS, SHA256 PASS; actual restore untested. Review Puma PID 1465844 on 127.0.0.1:3003. CF02CONTACTS_PREFLIGHT/BACKUP PASS. NEXT=stop verified review process, recheck baseline, switch exact candidate, apply only contact migration, verify unique index and expected contact backfill, preserve generated schema outside checkout, launch guarded preview. No migration or local acceptance yet; production unchanged.
+
 ## 2026-11-29 — Dedicated addressed composer Chrome gate PASS
 
 - Exact c1909bd63a1b37a56fd78b1a7a5fbf6708eac906: Rails CI push 46288305954 / PR 46288312159 SUCCESS; Security push 46288305918 / PR 46288312189 SUCCESS. Documentation HEAD 2730ed662d0575c5bf50f4b973e49e492493418a also all four workflows SUCCESS (Rails 46288348109 / 46288353432; Security 46288348145 / 46288353456). New compact addressed Chrome scenario passed. NEXT=guarded local rollout from 517cdea to c1909bd, fresh backup and baseline preflight, migration 20261129110000 only, then UI acceptance. No LOCAL_PASS yet. Contact lifecycle and event refresh remain open; no production changes.
