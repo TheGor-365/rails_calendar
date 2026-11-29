@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0.2b notifications and contact timeline extension
+
+- Exact a289a7ed1334cb9ec8644b3fc86b79191355f7e4 Rails CI push/PR 46269197835/46269205229 and Security 46269197818/46269205278 all SUCCESS. Addressed delivery, requests hub and first month/day projection CI_PASS; not LOCAL_PASS.
+- CODE c42dc44ef9b43d195f6e579e28e732ef23f97a05: recipient-only invitation notifications, unread/all filters, desktop nav badge and Requests link, existing POST read action shared across views; tests for other-client isolation and read state. Mobile access via Requests link, no separate mobile dock entry. Notification types currently invitations only, not spec/message receipts or real-time push.
+- CODE 03cf74807c748da3cd53e5158817529c69fda9d8: calendar projection of own client messages and explicitly owner-approved specification publication/review timestamps; four locales. CODE 517cdeaca2d017a01ebfe4852728461755eb2fad: integration assertions for publication, review, message and cross-client exclusion. No new migration. Exact cumulative CI pending; no local runtime acceptance, real email, provider calls or deployment. NEXT=verify CI and guarded local rollout of cumulative CF0 candidate (migration 20261129100000), then full addressed send/read/claim/save/submit and owner inbox CF0.3; additional notification types, negative delivery tests, avatar/copy/schema reconciliation remain open. REL.0 unchanged.
+
 ## 2026-11-29 — CF0.2b first client calendar and requests hub candidate
 
 - Exact 6b22fe0 push Rails 46268584704 SUCCESS, Security push/PR SUCCESS; PR Rails 46268589608 FAILED only browser (524 tests / 8210 assertions / 0 failures/errors, browser 74 / 1172 / 2 failures). Failed URL assertions: E2 submit still /edit; service finalization login still /sign_in. Subsequent documentation HEAD PR 46268638878 SUCCESS. Suspected timing race, not proven; a2b04e135a9dd2e09c9076b45734f88220f3e7f2 preserves assertions with explicit bounded 10-second wait. No arbitrary sleeps or removed checks.
