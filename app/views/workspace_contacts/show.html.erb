@@ -2,12 +2,21 @@
   <%= render "shared/wa_banner", icon: "person-badge", path: t("workspace_contacts.title"), title: (owner_signed_in? ? @contact.client_user.email : @contact.workspace.name) %>
   <div class="d-flex flex-wrap gap-2 my-3">
     <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-action rc-action--quiet" %>
-    <% if owner_signed_in? %>
+    <% if owner_signed_in? && !@contact.owner_invites_paused_at? %>
       <%= link_to t("addressed_invitation.send"), owner_invitations_path(contact_id: @contact.id), class: "rc-action rc-action--primary" %>
-    <% else %>
+    <% elsif client_signed_in? %>
       <%= link_to t("addressed_invitation.inbox"), addressed_client_invitations_path, class: "rc-action rc-action--primary" %>
     <% end %>
   </div>
+  <% own_pause = owner_signed_in? ? @contact.owner_invites_paused_at : @contact.client_invites_paused_at %>
+  <section class="surface-panel p-3 mb-3">
+    <h2 class="h5"><%= t("contact_preferences.title") %></h2>
+    <p class="rc-hint"><%= t("contact_preferences.description") %></p>
+    <%= button_to t(own_pause ? "contact_preferences.resume" : "contact_preferences.pause"),
+          workspace_contact_path(@contact), method: :patch,
+          params: { invitation_preference: own_pause ? "resume" : "pause" },
+          class: "rc-action rc-action--soft" %>
+  </section>
   <div class="row g-3">
     <div class="col-12 col-lg-6">
       <section class="surface-panel p-3">

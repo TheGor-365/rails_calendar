@@ -12,6 +12,10 @@ class WorkspaceContact < ApplicationRecord
     create_or_find_by!(workspace_id: workspace_id, client_user_id: client_user_id)
   end
 
+  def invitations_paused?
+    owner_invites_paused_at.present? || client_invites_paused_at.present?
+  end
+
   private
 
   def verified_client

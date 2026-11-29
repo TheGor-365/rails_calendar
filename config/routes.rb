@@ -27,6 +27,7 @@ Rails.application.routes.draw do
   # Verified-client, local-only, fictional request handoff pilot.
   get "/contacts", to: "workspace_contacts#index", as: :workspace_contacts
   get "/contacts/:id", to: "workspace_contacts#show", as: :workspace_contact
+  patch "/contacts/:id", to: "workspace_contacts#update"
   get "/client/notifications", to: "client_notifications#index", as: :client_notifications
   get "/client/calendar", to: "client_calendar#month", as: :client_calendar
   get "/client/calendar/day", to: "client_calendar#day", as: :client_calendar_day

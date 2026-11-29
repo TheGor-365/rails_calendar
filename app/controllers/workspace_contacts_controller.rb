@@ -24,6 +24,21 @@ class WorkspaceContactsController < ApplicationController
     end
   end
 
+  # Each participant may change only their own pause. Serialize with issuance.
+  def update
+    contact = contacts.find_by(id: params[:id])
+    return head :not_found unless contact
+    action = params[:invitation_preference]
+    return head :unprocessable_entity unless %w[pause resume].include?(action)
+
+    contact.workspace.with_lock do
+      contact.reload
+      attribute = owner_signed_in? ? :owner_invites_paused_at : :client_invites_paused_at
+      contact.update!(attribute => (action == "pause" ? contact.public_send(attribute) || Time.current : nil))
+    end
+    redirect_to workspace_contact_path(contact), status: :see_other
+  end
+
   private
 
   def contacts

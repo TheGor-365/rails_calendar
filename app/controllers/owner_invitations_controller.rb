@@ -253,6 +253,8 @@ class OwnerInvitationsController < ApplicationController
       existing = @workspace.client_request_invitations.find_by(delivery_key: key)
       if existing
         existing.recipient_user_id == recipient.id ? existing : nil
+      elsif @workspace.workspace_contacts.find_by(client_user_id: recipient.id)&.invitations_paused?
+        nil
       else
         @invitation.assign_attributes(recipient_user: recipient, delivery_key: key,
           expires_at: ClientRequestInvitation::TTL.from_now,
