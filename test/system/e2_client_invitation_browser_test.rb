@@ -192,6 +192,51 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
   end
 
+  test "client request lists update invitation and draft transitions without navigation" do
+    owner = make_test_owner("lists-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("lists-client-#{SecureRandom.hex(4)}@example.test")
+    other = make_test_client("lists-other-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit addressed_client_invitations_path
+    assert_selector "[data-wa-live-requests='client']"
+    assert_no_selector "[data-client-invitation-id], [data-client-request-id]"
+    page.execute_script("document.body.dataset.requestsAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live request invitation", recipient_user: client,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic request invitation", recipient_user: other,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    selector = "[data-client-invitation-id='#{invite.id}']"
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{selector} .wa-unread-count", text: "1", wait: 25
+    assert_nil invite.reload.recipient_read_at
+    assert_no_selector "[data-client-invitation-id='#{foreign.id}']"
+    assert_no_text "Private synthetic owner hypothesis"
+    intake = OwnerInvitations::Claim.call(invitation: invite, client: client)
+    foreign_intake = OwnerInvitations::Claim.call(invitation: foreign, client: other)
+    assert_kind_of ProjectIntake, intake
+    assert_kind_of ProjectIntake, foreign_intake
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-client-request-id='#{intake.id}'] a[href='#{edit_client_request_path(intake)}']", wait: 25
+    assert_no_selector "#{selector} .wa-unread-count"
+    assert_no_selector "[data-client-request-id='#{foreign_intake.id}']"
+    assert_selector "body[data-requests-acceptance='same-document']"
+    assert_current_path addressed_client_invitations_path
+  end
+
   test "client notification feed refreshes without replacing the document or consuming read receipts" do
     owner = make_test_owner("feed-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)
