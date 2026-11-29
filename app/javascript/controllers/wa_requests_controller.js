@@ -12,6 +12,10 @@ export default class extends Controller {
     this.activate(requested === "outgoing" || requested === "incoming" ? requested : persisted || "incoming")
   }
 
+  restoreSelection() {
+    this.activate(this.selectedView || "incoming")
+  }
+
   select(event) {
     this.activate(event.currentTarget.dataset.view, { syncUrl: true })
   }
@@ -30,6 +34,7 @@ export default class extends Controller {
 
   activate(view, { syncUrl = false } = {}) {
     const chosen = this.panelTargets.some(panel => panel.dataset.view === view) ? view : "incoming"
+    this.selectedView = chosen
     this.tabTargets.forEach(tab => {
       const active = tab.dataset.view === chosen
       tab.classList.toggle("is-active", active)

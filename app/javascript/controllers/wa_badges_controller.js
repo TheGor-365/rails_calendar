@@ -83,9 +83,10 @@ export default class extends Controller {
         this.feedRevision = data.notifications.revision
       }
       if (requests && requests.isConnected && !this.submitting && !requests.contains(document.activeElement) &&
-          typeof data.requests?.html === "string") {
+          !requests.querySelector("details[open]") && typeof data.requests?.html === "string") {
         requests.innerHTML = data.requests.html
         this.requestsRevision = data.requests.revision
+        requests.dispatchEvent(new CustomEvent("wa:requests-refreshed", { bubbles: true }))
       }
       this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
         const badge = data.badges?.[node.dataset.waBadge]

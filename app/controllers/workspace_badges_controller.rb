@@ -30,6 +30,24 @@ class WorkspaceBadgesController < ApplicationController
             locals: { filter: filter, unread_count: activity, events: events, read_ids: read_ids })
         end
       end
+      if params[:requests] == "owner" && current_user.owner_workspace
+        assigned = ProjectIntake.where(workspace_id: current_user.owner_workspace.id)
+        scope = User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.where(workspace_id: nil)) : assigned
+        invitations = current_user.owner_workspace.client_request_invitations
+        intakes = scope.includes(:client_user).order(created_at: :desc, id: :desc).limit(50).to_a
+        outgoing = invitations.includes(:project_intake).order(created_at: :desc, id: :desc).limit(30).to_a
+        unread_ids = OwnerIntakeInbox.unread_for(owner: current_user).where(id: intakes.map(&:id)).pluck(:id).sort
+        locals = { incoming_total_count: scope.count, outgoing_total_count: invitations.count,
+          unread_incoming_count: requests, outgoing_attention_count: invitations.where.not(claimed_at: nil).where(revoked_at: nil).count,
+          intakes: intakes, unread_intake_ids: unread_ids, outgoing_invitations: outgoing }
+        revision = Digest::SHA256.hexdigest([I18n.locale, locals.except(:intakes, :outgoing_invitations),
+          intakes.map { |item| [item.id, item.updated_at.iso8601(6), item.client_user&.email, item.latest_scope_revision&.id] },
+          outgoing.map { |item| [item.id, item.updated_at.iso8601(6), item.state, item.project_intake&.latest_scope_revision&.id] }].to_json)
+        payload[:requests] = { revision: revision }
+        unless params[:requests_revision] == revision
+          payload[:requests][:html] = render_to_string(partial: "admin/project_intakes/lists", formats: [:html], locals: locals)
+        end
+      end
       render json: payload
     elsif client_signed_in?
       count = ClientRequestInvitation.unread_addressed_to(current_user).count
