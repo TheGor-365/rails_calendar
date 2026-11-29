@@ -1,5 +1,8 @@
 # Rails Calendar / White Atlas — PRODUCT-FIRST delivery plan
 
+> **2026-11-29 owner-directed priority update:** [Commercial Funnel Master Plan](RAILS_CALENDAR_COMMERCIAL_FUNNEL_MASTER_PLAN_2026-11-29.md) governs next implementation order CF0–CF8; [handoff](RAILS_CALENDAR_NEXT_CHAT_MASTER_2026-11-29.md). Historical sequencing below retained for context, existing safety/release gates remain. Start CF0 invitation lifecycle, not old immediate-next steps. This is a plan, not acceptance.
+
+
 **Decision checkpoint: 2026-11-23 | Owner-requested change of priority.**
 **STATUS: PROPOSED IMPLEMENTATION PRIORITIES FOR OWNER REVIEW, NOT FEATURE ACCEPTANCE OR PRODUCTION RELEASE.**
 Reference: [original production-MVP roadmap](RAILS_CALENDAR_MVP_EXECUTION_ROADMAP.md); [latest evidence](RAILS_CALENDAR_EXECUTION_STATUS.md). This plan is an execution overlay; it does not erase or falsely close R0, G5/G6, M8, privacy, security or user consent.

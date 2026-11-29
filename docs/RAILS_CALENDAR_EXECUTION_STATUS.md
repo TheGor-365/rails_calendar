@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Owner-directed commercial funnel priority and new-chat handoff
+
+- User screenshots: branded unsaved warning visible, verified client cabinet and public catalogue render; outgoing expired/revoked invitations. Client avatar broken persists. Manual cancel/discard/Back and exact 390/320 not established. Local exact bc2dc85 unchanged. Owner requests full two-entry funnel through spec/diff/agreement/project/calendar/delivery, competence readiness and private capacity, reversed role projections. Owner allows bounded real Grok tests with existing explicit consent/cap. New CF0–CF8 plan and handoff linked below; supersedes old next sequencing (standalone Email Composer folded into invitation slice). Start CF0 invitation expiry/claim/reissue and common lifecycle. No implementation, deployment or actual paid call in this docs commit.
+- [Priority plan](RAILS_CALENDAR_COMMERCIAL_FUNNEL_MASTER_PLAN_2026-11-29.md) | [Next chat master](RAILS_CALENDAR_NEXT_CHAT_MASTER_2026-11-29.md)
+
+
 ## 2026-11-29 — Local White Atlas visual smoke partial PASS
 
 - Operator screenshots at exact local bc2dc85 show authenticated workspace and cabinet desktop and responsive 400x793, profile contextual modal desktop/mobile and internal scrolling to version history. Visual smoke PASS for these surfaces only; 390/320 and Back/close restoration manual proof remain open (automated green). Correct RU practice opener is «Открыть профиль», modal «Мой профиль»; capabilities link currently displays «Edit Link» (localization defect). Console error badge visible, actual messages not supplied. Owner avatar placeholder visible; missing storage diagnosis still open. No paid call or mutation evidenced.

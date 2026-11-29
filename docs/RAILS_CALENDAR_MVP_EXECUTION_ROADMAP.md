@@ -1,5 +1,8 @@
 # Rails Calendar / AI Service Workspace — исполняемый roadmap до production MVP
 
+> **2026-11-29 owner-directed priority update:** [Commercial Funnel Master Plan](RAILS_CALENDAR_COMMERCIAL_FUNNEL_MASTER_PLAN_2026-11-29.md) governs next implementation order CF0–CF8; [handoff](RAILS_CALENDAR_NEXT_CHAT_MASTER_2026-11-29.md). Historical sequencing below retained for context, existing safety/release gates remain. Start CF0 invitation lifecycle, not old immediate-next steps. This is a plan, not acceptance.
+
+
 **Документ:** `docs/RAILS_CALENDAR_MVP_EXECUTION_ROADMAP.md`  
 **Редакция:** 2026-11-21, исходный snapshot до следующих коммитов.  
 **Внимание:** этот текст — *план и критерии*, а не утверждение, что все перечисленные действия не выполнены. Актуальные исполнения берутся только из `docs/RAILS_CALENDAR_EXECUTION_STATUS.md`, GitHub-кода, CI и последних доказательств. При расхождении старого плана и нового кода сначала проверить код, а затем пометить в реестре `SUPERSEDED` / `VERIFIED` / `PARTIAL`, не переписывать реализованное.
