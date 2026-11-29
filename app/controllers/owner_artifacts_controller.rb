@@ -28,7 +28,8 @@ class OwnerArtifactsController < ApplicationController
           project_type: invitation.seed_project_type, goal: invitation.seed_goal,
           approved_client_preview: invitation.approved_client_preview,
           brief_selections: invitation.brief_selections, brief_decisions: invitation.brief_decisions,
-          brief_notes: invitation.brief_notes, linked_intake_id: invitation.project_intake_id,
+          brief_notes: invitation.brief_notes,
+          linked_intake_id: (invitation.project_intake_id if invitation.submitted_at.present?),
           ai_entry_id: invitation.owner_ai_entry_id } }
     when "ai"
       entry = owner_ai_entries.find_by(id: id)

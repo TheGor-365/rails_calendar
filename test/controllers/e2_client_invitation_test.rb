@@ -1451,6 +1451,90 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body.dig("requests", "html"), intake.title
   end
 
+  test "owner journal notifications calendar and exports hide unsent client draft history" do
+    invite = @workspace.client_request_invitations.create!(
+      seed_title: "Safe synthetic owner proposal", seed_project_type: "rails_bugfix",
+      seed_goal: @seed, recipient_user: @client, delivery_key: SecureRandom.hex(16),
+      service_version_ids: [], expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    intake = OwnerInvitations::Claim.call(invitation: invite, client: @client)
+    intake_event = @workspace.activity_events.find_by!(
+      subject_type: "ProjectIntake", subject_id: intake.id, kind: "intake_created"
+    )
+
+    login(@client)
+    patch client_request_path(intake), params: {
+      project_intake: { title: "Private synthetic unsent title",
+        project_type: intake.project_type, goal: "Private synthetic unsent customer answers" },
+      fact_review: { title: "confirmed", project_type: "confirmed", goal: "confirmed" },
+      scope: { business_goal: { text: "Confidential client-only draft details.",
+        status: "confirmed", responsibility: "client" } }
+    }
+    assert_redirected_to edit_client_request_path(intake)
+    scope = intake.latest_scope_revision
+    scope_event = @workspace.activity_events.find_by!(
+      subject_type: "IntakeScopeRevision", subject_id: scope.id, kind: "scope_revision_saved"
+    )
+    hidden_ids = [intake_event.id, scope_event.id]
+    assert_empty ActivityEvent.visible_for_owner.where(id: hidden_ids).pluck(:id)
+
+    sign_out
+    login(@owner)
+    get owner_activity_events_path
+    assert_response :success
+    assert_select "a[href=?]", export_owner_activity_event_path(intake_event), count: 0
+    assert_select "a[href=?]", export_owner_activity_event_path(scope_event), count: 0
+    get export_owner_activity_event_path(intake_event)
+    assert_response :not_found
+    get export_owner_activity_event_path(scope_event)
+    assert_response :not_found
+
+    get owner_notifications_path(filter: "all")
+    assert_response :success
+    assert_select "article[data-owner-notification-id='#{intake_event.id}']", count: 0
+    assert_select "article[data-owner-notification-id='#{scope_event.id}']", count: 0
+    post read_owner_notification_path(scope_event)
+    assert_response :not_found
+    assert_equal 0, ActivityEventRead.where(activity_event_id: hidden_ids).count
+    get workspace_badges_path(participant: @owner.id, notifications: "all")
+    assert_response :success
+    feed = response.parsed_body.fetch("notifications").fetch("html")
+    refute_includes feed, "Private synthetic unsent title"
+    refute_includes feed, "data-owner-notification-id=\"#{scope_event.id}\""
+
+    day = intake.created_at.in_time_zone.to_date.iso8601
+    get calendar_day_path(date: day)
+    assert_response :success
+    assert_select "a[href=?]", project_intake_path(intake), count: 0
+    assert_select "a[href=?]", owner_requirements_path(intake), count: 0
+    get admin_project_intakes_path
+    assert_response :success
+    assert_select "a[href=?]", project_intake_path(intake), count: 0
+    get export_owner_artifact_path(kind: "invitation", id: invite.id)
+    assert_response :success
+    assert_nil JSON.parse(response.body).fetch("content").fetch("linked_intake_id")
+
+    sign_out
+    login(@client)
+    post submit_client_request_path(intake)
+    assert_redirected_to client_request_path(intake)
+    assert_equal hidden_ids.sort,
+      ActivityEvent.visible_for_owner.where(id: hidden_ids).pluck(:id).sort
+
+    sign_out
+    login(@owner)
+    get owner_activity_events_path
+    assert_response :success
+    assert_select "a[href=?]", export_owner_activity_event_path(intake_event), minimum: 1
+    get owner_notifications_path(filter: "all")
+    assert_response :success
+    assert_select "article[data-owner-notification-id='#{scope_event.id}']", minimum: 1
+    get calendar_day_path(date: day)
+    assert_response :success
+    assert_select "a[href=?]", project_intake_path(intake), minimum: 1
+  end
+
   test "badge snapshot is read only and scoped to the authenticated participant" do
     get workspace_badges_path(participant: @owner.id)
     assert_response :not_found

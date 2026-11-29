@@ -7,7 +7,7 @@ class OwnerActivityEventsController < ApplicationController
     @query = params[:q].to_s.strip.slice(0, 120)
     @from = parse_date(params[:from])
     @to = parse_date(params[:to])
-    scope = current_user.owner_workspace.activity_events
+    scope = current_user.owner_workspace.activity_events.visible_for_owner
     scope = scope.where(kind: @kind) unless @kind == "all"
     scope = scope.where("occurred_at >= ?", @from.beginning_of_day) if @from
     scope = scope.where("occurred_at < ?", @to.next_day.beginning_of_day) if @to
@@ -18,7 +18,7 @@ class OwnerActivityEventsController < ApplicationController
   end
 
   def export
-    event = current_user.owner_workspace.activity_events.find_by(id: params[:id])
+    event = current_user.owner_workspace.activity_events.visible_for_owner.find_by(id: params[:id])
     return head :not_found unless event
     payload = {
       event_id: event.id, key: event.event_key, type: event.kind,

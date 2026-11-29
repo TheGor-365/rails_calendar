@@ -12,6 +12,21 @@ class ActivityEvent < ApplicationRecord
                      AiSpendEntry OwnerAiConversation OwnerAiMessage
                      ServiceOfferingPublication IntakeScopeRevision].freeze
 
+  # Hide immutable events derived from an invitation-linked, unsubmitted draft.
+  # Keep the original event history intact: it becomes visible on submission.
+  # Owner-authored invitation events are intentionally left visible.
+  scope :visible_for_owner, -> {
+    private_intakes = ClientRequestInvitation.where(submitted_at: nil)
+      .where.not(project_intake_id: nil).select(:project_intake_id)
+    where.not(subject_type: "ProjectIntake", subject_id: private_intakes)
+      .where.not(subject_type: "IntakeScopeRevision",
+        subject_id: IntakeScopeRevision.where(project_intake_id: private_intakes).select(:id))
+      .where.not(subject_type: "IntakeRequirementSet",
+        subject_id: IntakeRequirementSet.where(project_intake_id: private_intakes).select(:id))
+      .where.not(subject_type: "AiSpendEntry",
+        subject_id: AiSpendEntry.where(project_intake_id: private_intakes).select(:id))
+  }
+
   validates :event_key, presence: true, length: { maximum: 180 },
     uniqueness: { scope: :workspace_id }
   validates :kind, inclusion: { in: KINDS }

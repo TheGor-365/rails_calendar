@@ -6,13 +6,14 @@ module Activity
       workspace = owner&.owner_workspace
       return ActivityEvent.none unless owner&.role == "owner" && workspace
 
-      workspace.activity_events.where.not(id:
+      workspace.activity_events.visible_for_owner.where.not(id:
         ActivityEventRead.where(owner_user_id: owner.id).select(:activity_event_id))
     end
 
     def self.mark_read!(owner:, event:)
       raise ActiveRecord::RecordNotFound unless owner&.role == "owner" &&
-        event.workspace.owner_user_id == owner.id
+        event.workspace.owner_user_id == owner.id &&
+        ActivityEvent.visible_for_owner.exists?(id: event.id)
 
       ActivityEventRead.insert_all(
         [{ owner_user_id: owner.id, activity_event_id: event.id,

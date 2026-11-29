@@ -18,7 +18,7 @@ class WorkspaceBadgesController < ApplicationController
       if current_user.owner_workspace && %w[all unread].include?(params[:notifications])
         filter = params[:notifications]
         scope = filter == "unread" ? Activity::Inbox.unread_for(owner: current_user) :
-          current_user.owner_workspace.activity_events
+          current_user.owner_workspace.activity_events.visible_for_owner
         events = scope.order(occurred_at: :desc, id: :desc).limit(100).to_a
         read_ids = ActivityEventRead.where(owner_user_id: current_user.id,
           activity_event_id: events.map(&:id)).pluck(:activity_event_id).to_set
@@ -42,7 +42,8 @@ class WorkspaceBadgesController < ApplicationController
           intakes: intakes, unread_intake_ids: unread_ids, outgoing_invitations: outgoing }
         revision = Digest::SHA256.hexdigest([I18n.locale, locals.except(:intakes, :outgoing_invitations),
           intakes.map { |item| [item.id, item.updated_at.iso8601(6), item.client_user&.email, item.latest_scope_revision&.id] },
-          outgoing.map { |item| [item.id, item.updated_at.iso8601(6), item.state, item.project_intake&.latest_scope_revision&.id] }].to_json)
+          outgoing.map { |item| [item.id, item.updated_at.iso8601(6), item.state,
+            item.submitted_at.present? ? item.project_intake&.latest_scope_revision&.id : nil] }].to_json)
         payload[:requests] = { revision: revision }
         unless params[:requests_revision] == revision
           payload[:requests][:html] = render_to_string(partial: "admin/project_intakes/lists", formats: [:html], locals: locals)

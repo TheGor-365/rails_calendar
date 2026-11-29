@@ -7,7 +7,7 @@ class OwnerNotificationsController < ApplicationController
     @filter = %w[all unread].include?(params[:filter]) ? params[:filter] : "unread"
     @unread_count = Activity::Inbox.unread_for(owner: current_user).count
     scope = @filter == "unread" ? Activity::Inbox.unread_for(owner: current_user) :
-      current_user.owner_workspace.activity_events
+      current_user.owner_workspace.activity_events.visible_for_owner
     @events = scope.order(occurred_at: :desc, id: :desc).limit(100).to_a
     @read_ids = ActivityEventRead.where(owner_user_id: current_user.id,
       activity_event_id: @events.map(&:id)).pluck(:activity_event_id).to_set
@@ -15,7 +15,7 @@ class OwnerNotificationsController < ApplicationController
   end
 
   def read
-    event = current_user.owner_workspace.activity_events.find_by(id: params[:id])
+    event = current_user.owner_workspace.activity_events.visible_for_owner.find_by(id: params[:id])
     return head :not_found unless event
 
     Activity::Inbox.mark_read!(owner: current_user, event: event)

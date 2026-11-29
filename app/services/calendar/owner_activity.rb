@@ -6,7 +6,7 @@ require "set"
 module Calendar
   class OwnerActivity
     def self.between(workspace:, from:, through:)
-      events = ActivityEvent.where(workspace_id: workspace.id, occurred_at: from...through)
+      events = ActivityEvent.visible_for_owner.where(workspace_id: workspace.id, occurred_at: from...through)
         .order(occurred_at: :desc, id: :desc).limit(250).to_a
       items = events.map { |entry| Activity::Presenter.display(entry) }
       # Existing historical sources predate the event ledger. Show them only
@@ -21,8 +21,8 @@ module Calendar
         }
       end
 
-      project_ids = ProjectIntake.where(workspace_id: workspace.id).select(:id)
-      ProjectIntake.where(workspace_id: workspace.id, created_at: from...through).each do |record|
+      project_ids = ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id).select(:id)
+      ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id, created_at: from...through).each do |record|
         next if captured.include?(["ProjectIntake", record.id])
         items << {
           kind: :request, icon: "clipboard2-check", title: record.title,
@@ -47,6 +47,7 @@ module Calendar
 
       IntakeRequirementSet.joins(:project_intake)
         .where(project_intakes: { workspace_id: workspace.id })
+        .where(project_intake_id: project_ids)
         .where(created_at: from...through)
         .includes(:project_intake).each do |record|
         next if captured.include?(["IntakeRequirementSet", record.id])
