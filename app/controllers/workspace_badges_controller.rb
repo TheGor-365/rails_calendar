@@ -48,6 +48,21 @@ class WorkspaceBadgesController < ApplicationController
             locals: { filter: filter, unread_count: count, invitations: invitations })
         end
       end
+      if params[:requests] == "client"
+        invitations = ClientRequestInvitation.addressed_to(current_user)
+          .order(created_at: :desc, id: :desc).limit(50).to_a
+        requests = current_user.client_project_intakes.includes(:client_request_invitation)
+          .order(created_at: :desc, id: :desc).limit(50).to_a
+        revision = Digest::SHA256.hexdigest([I18n.locale,
+          invitations.map { |invite| [invite.id, invite.updated_at.iso8601(6), invite.state, invite.unread_for_recipient?] },
+          requests.map { |item| [item.id, item.updated_at.iso8601(6), item.status,
+            item.client_request_invitation&.submitted_at&.iso8601(6)] }].to_json)
+        payload[:requests] = { revision: revision }
+        unless params[:requests_revision] == revision
+          payload[:requests][:html] = render_to_string(partial: "addressed_client_invitations/lists", formats: [:html],
+            locals: { invitations: invitations, requests: requests })
+        end
+      end
       render json: payload
     else
       head :not_found

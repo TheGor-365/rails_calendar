@@ -7,6 +7,7 @@ export default class extends Controller {
     if (window.self !== window.top) return
     this.connected = true
     this.feedRevision = null
+    this.requestsRevision = null
     this.submitting = false
     this.startSubmit = () => { this.submitting = true; this.abort?.abort() }
     this.endSubmit = () => { this.submitting = false; this.refresh() }
@@ -36,8 +37,9 @@ export default class extends Controller {
   }
 
   clearBadges() {
-    this.element.querySelectorAll("[data-wa-live-notifications]").forEach(node => node.replaceChildren())
+    this.element.querySelectorAll("[data-wa-live-notifications], [data-wa-live-requests]").forEach(node => node.replaceChildren())
     this.feedRevision = null
+    this.requestsRevision = null
     this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
       node.textContent = ""
       node.removeAttribute("aria-label")
@@ -57,6 +59,11 @@ export default class extends Controller {
         url.searchParams.set("notifications", feed.dataset.waLiveNotifications)
         if (this.feedRevision) url.searchParams.set("notifications_revision", this.feedRevision)
       }
+      const requests = this.element.querySelector("[data-wa-live-requests]")
+      if (requests) {
+        url.searchParams.set("requests", requests.dataset.waLiveRequests)
+        if (this.requestsRevision) url.searchParams.set("requests_revision", this.requestsRevision)
+      }
       const response = await fetch(url, {
         credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json" }, signal: controller.signal
@@ -74,6 +81,11 @@ export default class extends Controller {
           typeof data.notifications?.html === "string") {
         feed.innerHTML = data.notifications.html
         this.feedRevision = data.notifications.revision
+      }
+      if (requests && requests.isConnected && !this.submitting && !requests.contains(document.activeElement) &&
+          typeof data.requests?.html === "string") {
+        requests.innerHTML = data.requests.html
+        this.requestsRevision = data.requests.revision
       }
       this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
         const badge = data.badges?.[node.dataset.waBadge]

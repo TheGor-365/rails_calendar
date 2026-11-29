@@ -1407,6 +1407,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "client", response.parsed_body.fetch("role")
     assert_equal 0, response.parsed_body.dig("badges", "client_invites", "count")
+    get workspace_badges_path(participant: @client_b.id, requests: "client")
+    assert_response :success
+    refute_includes response.parsed_body.dig("requests", "html"), invite.seed_title
     sign_out
     login(@client)
     assert_no_difference(["ActivityEvent.count", "ProjectIntake.count"]) do
@@ -1415,6 +1418,14 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_includes response.headers["Cache-Control"], "no-store"
       assert_equal ["client_invites"], response.parsed_body.fetch("badges").keys
       assert_equal 1, response.parsed_body.dig("badges", "client_invites", "count")
+      get workspace_badges_path(participant: @client.id, requests: "client")
+      assert_response :success
+      lists = response.parsed_body.fetch("requests")
+      assert_includes lists.fetch("html"), "data-client-invitation-id=\"#{invite.id}\""
+      refute_includes lists.fetch("html"), @seed
+      get workspace_badges_path(participant: @client.id, requests: "client", requests_revision: lists.fetch("revision"))
+      assert_response :success
+      refute response.parsed_body.fetch("requests").key?("html")
       assert_nil invite.reload.recipient_read_at
       get workspace_badges_path(participant: @client.id, notifications: "unread")
       assert_response :success
