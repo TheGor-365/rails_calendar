@@ -105,9 +105,9 @@ class DomainOutboxHealthTest < ActiveSupport::TestCase
     before = DomainOutbox::Health.snapshot(owner: @owner)
     assert_equal DomainOutboxEvent.where(workspace_id: @workspace.id).count - 1, before.fetch(:total)
     assert_no_difference("DomainOutboxEvent.count") do
-      assert_not DomainOutbox::Health.preview(owner: @owner).any? do |candidate|
+      assert_not DomainOutbox::Health.preview(owner: @owner).any? { |candidate|
         candidate.fetch(:source_type) == "ProjectIntake"
-      end
+      }
     end
     invitation.update!(submitted_at: Time.current)
     assert DomainOutboxEvent.visible_for_owner.exists?(id: row.id)
