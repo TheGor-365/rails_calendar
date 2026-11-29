@@ -1377,6 +1377,34 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_equal :invited, existing.reload.state
   end
 
+  test "owner live request projection preserves workspace scope" do
+    invite = @workspace.client_request_invitations.create!(
+      seed_title: "Synthetic scoped outgoing", seed_project_type: "rails_bugfix",
+      seed_goal: @seed, recipient_user: @client, delivery_key: SecureRandom.hex(16),
+      service_version_ids: [], expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    foreign = @workspace_b.client_request_invitations.create!(
+      seed_title: "Foreign scoped outgoing", seed_project_type: "rails_bugfix",
+      seed_goal: @seed, service_version_ids: [], expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    login(@owner)
+    get workspace_badges_path(participant: @owner.id, requests: "owner")
+    assert_response :success
+    projection = response.parsed_body.fetch("requests")
+    assert_includes projection.fetch("html"), "data-owner-invitation-id=\"#{invite.id}\""
+    refute_includes projection.fetch("html"), "data-owner-invitation-id=\"#{foreign.id}\""
+    get workspace_badges_path(participant: @owner.id, requests: "owner", requests_revision: projection.fetch("revision"))
+    assert_response :success
+    refute response.parsed_body.fetch("requests").key?("html")
+    sign_out
+    login(@client)
+    get workspace_badges_path(participant: @client.id, requests: "owner")
+    assert_response :success
+    refute response.parsed_body.key?("requests")
+  end
+
   test "badge snapshot is read only and scoped to the authenticated participant" do
     get workspace_badges_path(participant: @owner.id)
     assert_response :not_found
