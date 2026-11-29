@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Badge hardening CI PASS; live client notification feed candidate
+
+- Exact c65885ff2e091a4b8f2e3cb3a3305f5fd896f7c1: Rails CI 46295855187 / 46295861112 and Security 46295855259 / 46295861102 all SUCCESS. Dedicated live badge Chrome test b404937e Security both PASS, Rails pending at initial check.
+- CODE d263950db26d49efb40dfe3e3cdb785429f9fb1e extracts shared client notification feed partial, extends participant-scoped badge endpoint with opt-in unread/all feed and revision digest (filter, locale, count, invitation identities/update timestamps/states), omits HTML on unchanged revision, updates only notification region through existing polling, defers replacement while focus is inside feed or Turbo form submission active, clears stale feed on access denial. Integration assertions cover no private seed, unchanged revision and no read receipt mutation. No new migration, no WebSocket, no extra interval. CI and dedicated feed browser test pending; owner notifications, requests, calendar/library projections not implemented in this slice. Local c1909bd / visual and two-account acceptance unchanged; production untouched. NEXT=verify CI and add live notification feed browser coverage before extending other projections.
+
 ## 2026-11-29 — Live client badge browser acceptance candidate
 
 - CODE b404937e544110a689885c5a5d6c39e782875e82 adds Chrome test for zero→one→zero unread badge transitions on the same client document, desktop/mobile DOM, canonical synthetic invitation creation and read timestamp changes, no implicit read on polling. Focus event triggers refresh, up to 25s allowance for scheduled poll. This verifies UI projection, not full two-account network timing or measured load. Prior c65885f Security push/PR PASS; Rails pending at initial check. New browser CI pending. NEXT=green cumulative CI then safe list refresh. Local c1909bd unchanged; visual/two-account manual acceptance and preference migration remain open. No production changes.
