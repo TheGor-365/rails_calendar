@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Client request list CI PASS; owner request projection candidate
+
+- Exact 75c0159ef12533de37665300b69ff9eed86ec790 all four workflows SUCCESS (Rails 46299246657 / 46299252268; Security 46299246608 / 46299252281). Dedicated client list Chrome test 0ad6a87 Security both PASS, Rails running at initial check.
+- CODE a1d70c6548e80b0580fd7ac304a12149b9d1b3ca adds owner request list projection to existing polling, reuses extracted initial-view partial, preserves existing owner intake scope including legacy single-owner unassigned records, restores selected tab through Stimulus, defers refresh with open details or focus/submission. Revision includes counts, unread IDs, record timestamps and linked scope revisions. CODE 524abfbf66775b642056f3f8f7827d567078b1f7 adds integration coverage of owner scope, foreign invitation exclusion, unchanged revision and client denial. CI pending. Known follow-up: audit legacy/unsubmitted draft scope separately (not changed here), deduplicate query scope and check actual browser tab preservation before broadening calendar/library. Local c1909bd unchanged; preference migration and manual visual/two-account acceptance remain open. No new migration or production changes.
+
 ## 2026-11-29 — Client request lists browser acceptance candidate
 
 - Exact 75c0159ef12533de37665300b69ff9eed86ec790 Security push/PR SUCCESS (46299246608 / 46299252281); Rails 46299246657 / 46299252268 still running at initial check.
