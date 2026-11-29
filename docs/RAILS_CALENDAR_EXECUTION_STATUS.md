@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Owner reissue browser PASS; addressed client contact priority
+
+- Operator screenshots: source #2 prefilled title/category/brief/services, existing AI draft restored, share approval reset, explicit issue created #3 with one-time link and source link #2. Owner preview excludes unapproved client text; private AI draft remains visible to owner. New invitation appears in owner notifications, month/day calendar and library (3 invitations). History immediately after issue displayed old two records; library later shows three; investigate stale history rendering. No actual provider call evidenced. Do not store the bearer secret shown in screenshot in public repo; treat this local test link as exposed.
+- Client screenshot is public guest catalogue, not authenticated cabinet. Source audit confirms no assigned recipient on invitation, client home lists claimed intakes only, no client inbox/read/calendar routes. Owner explicitly requires one-action addressed send, client requests nav/unread badge, month/day and continued contact. NEXT=CF0.2a recipient-bound delivery and safe claim; CF0.2b client activity/navigation; CF0.3 full lifecycle. Separate verified recipient access from anonymous bearer claim; no account enumeration, private owner leakage or false delivery claims. Existing claim fallback from owner seed when preview absent needs privacy regression audit before addressed flow. Owner-side CF0.2 manual PASS; old-token rejection/client claim remain open. No code implementation or production release in this documentation update.
+
 ## 2026-11-29 — CF0 local launch PASS / manual reissue acceptance started
 
 - Operator terminal: schema recovery PASS, generated schema and diff preserved outside checkout (140 insertions, 2 deletions); only tracked schema restored to 286ea5c5f703f6ba010f5a15f7844cd9e308522b. Migration remains applied, nullable bigint ancestry column present, two invitations retained. Guarded JS/CSS build PASS (Node 22.23.4, npm 10.9.9), verified local review DB, Ruby 3.4.13 / Rails 8.1.4.1 / Puma 8.0.4 PID 1235445 listening 127.0.0.1:3003.
