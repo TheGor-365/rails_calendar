@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Owner notification Chrome PASS; client request lists live candidate
+
+- Exact f47e068d9729111bd0e158f25b3f29617ea5d36b and f88a40b6964d1250ca96f83a3c54cae90942eefa and docs cf4d7e2df986abb1f7c3c2dca654705b7f89eeae: all 12 workflows SUCCESS. Owner feed and dedicated Chrome acceptance CI_PASS.
+- CODE 75c0159ef12533de37665300b69ff9eed86ec790 extracts shared client incoming/outgoing lists partial, adds opt-in participant-scoped requests projection to existing badge polling. Revision includes invitation state/unread, intake status/update and linked submission time. Updates only the list region, defers on active focus/submission, clears on access denial; unchanged revisions omit HTML. Integration assertions cover recipient isolation and unchanged revision; CI and dedicated browser coverage pending. No new migration or polling interval. NEXT=CI and client list browser coverage, owner requests projection, calendar/library. Local c1909bd unchanged; manual visual/two-account acceptance and preference migration remain open; production unchanged.
+
 ## 2026-11-29 — Client feed Chrome PASS; owner feed Chrome candidate
 
 - Exact ea846badde6f174f72ec7f1c607e3bb233dbdd2e: Rails CI push 46296713000 / PR 46296718429 and Security push 46296713023 / PR 46296718523 all SUCCESS. Dedicated client live notification feed browser acceptance passed (synthetic data transitions, not full two-account delivery). Owner feed implementation f47e068 Security both PASS; Rails still running at initial check.
