@@ -1331,6 +1331,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
     invite = @workspace.client_request_invitations.find_by!(delivery_key: key)
     assert_equal @client.id, invite.recipient_user_id
+    assert_equal 1, @workspace.workspace_contacts.where(client_user: @client).count
+    assert_equal 0, @workspace_b.workspace_contacts.where(client_user: @client).count
     get owner_invitations_path(from_invitation_id: invite.id)
     assert_response :success
     assert_select "details[data-wa-invitation-issue-target='editor'][open]", count: 0
@@ -1397,6 +1399,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :see_other
     end
     intake = invite.reload.project_intake
+    assert_equal 1, @workspace.workspace_contacts.where(client_user: @client).count
     refute_equal @seed, intake.goal
     get edit_client_request_path(intake)
     assert_response :success

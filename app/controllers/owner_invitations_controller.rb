@@ -279,11 +279,8 @@ class OwnerInvitationsController < ApplicationController
     @workspace = current_user.owner_workspace
     @invitations = @workspace.client_request_invitations.order(created_at: :desc).limit(50)
     # Only clients already associated with this workspace, never a global directory.
-    known_ids = @workspace.client_request_invitations.where.not(recipient_user_id: nil).select(:recipient_user_id)
-    claimed_ids = @workspace.client_request_invitations.where.not(claimed_by_user_id: nil).select(:claimed_by_user_id)
-    request_ids = ProjectIntake.where(workspace_id: @workspace.id).where.not(client_user_id: nil).select(:client_user_id)
-    @known_contacts = User.where(id: known_ids).or(User.where(id: claimed_ids)).or(User.where(id: request_ids))
-      .where(role: "client").order(:email).limit(100).select(&:verified_client?)
+    @known_contacts = User.where(id: @workspace.workspace_contacts.select(:client_user_id), role: "client")
+      .where.not(email_verified_at: nil).order(:email).limit(100)
     @offerings = @workspace.service_offerings.where.not(published_version_id: nil)
       .includes(:published_version).order(:position, :id)
   end

@@ -49,8 +49,13 @@ class ProjectIntake < ApplicationRecord
   end
   # The outbox entry shares the original intake's commit/rollback.
   # Keep the existing after_commit activity for immediate, idempotent UX.
+  after_save :record_workspace_contact, if: -> { saved_change_to_workspace_id? || saved_change_to_client_user_id? }
   after_create :enqueue_intake_created
   after_create_commit :record_intake_created
+
+  def record_workspace_contact
+    WorkspaceContact.record!(workspace_id: workspace_id, client_user_id: client_user_id)
+  end
 
   def enqueue_intake_created
     DomainOutboxEvent.enqueue_intake_created!(self)

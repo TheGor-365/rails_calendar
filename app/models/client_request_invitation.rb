@@ -85,10 +85,15 @@ class ClientRequestInvitation < ApplicationRecord
 
   # Enqueue within the same transaction as the invitation change.
   # Existing after_commit events remain as immediate, idempotent projections.
+  after_create :record_recipient_contact
   after_create :enqueue_invitation_issued
   after_update :enqueue_invitation_transitions
   after_create_commit :record_invitation_issued
   after_update_commit :record_invitation_transitions
+
+  def record_recipient_contact
+    WorkspaceContact.record!(workspace_id: workspace_id, client_user_id: recipient_user_id)
+  end
 
   def enqueue_invitation_issued
     DomainOutboxEvent.enqueue_invitation_transition!(self, kind: "invitation_issued")
