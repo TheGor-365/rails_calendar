@@ -10,7 +10,7 @@ Before a verified client explicitly submits an invitation-derived `ProjectIntake
 - `9bda4376a9ed35003fe7383c2f12558a21bf796e`: direct hidden owner spec lookup returns HTTP 404; older owner-phase tests now explicitly submit first. **All four workflows SUCCESS** (Rails push 46302251101, PR 46302256129; Security push 46302251075, PR 46302256107).
 - `c92b43ce2306687ae33cbc3883105691d9a720ac`: owner-visible `ActivityEvent` SQL scope; journal/list/export, unread and read endpoints, notification all/live, calendar canonical and fallback sources, outgoing intake links and invitation linked-ID export gated until submit. Adds synthetic before/after controller regression. **All four workflows SUCCESS** (Rails push 46302516483, PR 46302521436; Security push 46302516510, PR 46302521423), including PG18 schema/upgrade jobs.
 - `6c3cad75eab3513da36a95d81a16179fcda0b800`: `DomainOutboxEvent.visible_for_owner` applied only to read-only `DomainOutbox::Health` metrics/preview; owner cabinet open-intake count now workspace scoped and excludes unsubmitted drafts. Replayer still sees the full queue; no replay or deletion performed.
-- `24d908099b19381a68fcbe34804af45c45272f5f`: corrected test assertion block precedence in outbox privacy regression. On initial review, Security Audit push/PR PASS, PG18 schema/upgrade and Rails model/controller steps PASS; Rails browser stage still running. Confirm exact-SHA completion separately.
+- `24d908099b19381a68fcbe34804af45c45272f5f`: corrected test assertion block precedence in outbox privacy regression. **All four exact-SHA workflows SUCCESS**, including Chrome/system stage, PG18 schema and deployed-baseline upgrade: Rails push [46302702301](https://github.com/TheGor-365/rails_calendar/actions/runs/46302702301) and PR [46302707814](https://github.com/TheGor-365/rails_calendar/actions/runs/46302707814); Security push [46302702299](https://github.com/TheGor-365/rails_calendar/actions/runs/46302702299) and PR [46302707803](https://github.com/TheGor-365/rails_calendar/actions/runs/46302707803). This is CI acceptance only, not manual or production acceptance.
 
 ## Read-only source review
 - `OwnerArtifactsController` intake-linked AI entries and requirement exports already use `submitted_for_owner`; invitations retain only owner-authored seed and preliminary preview. Linked intake ID is withheld until explicit submission.
@@ -19,7 +19,7 @@ Before a verified client explicitly submits an invitation-derived `ProjectIntake
 - `ClientRequestInvitation` issued/claimed records remain owner-visible because they describe the owner's proposal and accepted invitation state. The client's `ProjectIntake` contents and revisions stay hidden.
 
 ## Open acceptance / risks
-1. Verify all four workflows for exact `24d9080` and inspect failures if any. No claim of finished Rails/browser CI until confirmed.
+1. Automated four-workflow gate for `24d9080` is confirmed PASS; keep a fresh full manual role/route acceptance gate before release.
 2. Fresh synthetic two-role Chrome test: owner and client across reissue/claim/draft edits/reload/submit; all direct links, JSON/TXT, unread counts, journal, month/day/hour calendar, Outbox, AI/library. Include other-owner and anonymous negative cases. The automated tests are not equivalent to operator acceptance.
 3. Review other cross-surface query paths (e.g. future project/calendar/AI source renderers), stale cache/history, and export content before a release. No migration, no historical event purge, no local review DB changes, no Railway/production changes.
 

@@ -2,7 +2,7 @@
 
 ## 2026-11-29 — CF0 draft privacy: journal, notification, calendar and outbox read projections
 
-- Code `9bda437` fixes the prior red Rails CI without weakening the submission boundary (all four workflows PASS). Code `c92b43c` hides unsent client events in owner journal/export/notifications/live/calendar/outgoing links (all four workflows PASS). Code `6c3cad7` + regression correction `24d9080` redacts read-only outbox health metadata and owner cabinet counts; latest cumulative CI requires confirmation. Historical sources remain intact; replayer unmodified, no migrations, no local DB changes and no production deployment. Full evidence/risk register: [CF0 privacy projections](CF0_SUBMISSION_PRIVACY_PROJECTIONS_2026-11-29.md). NEXT=confirm latest CI, two-account negative acceptance, then dynamic calendar/library and scoped release gate.
+- Code `9bda437` fixes the prior red Rails CI without weakening the submission boundary (all four workflows PASS). Code `c92b43c` hides unsent client events in owner journal/export/notifications/live/calendar/outgoing links (all four workflows PASS). Code `6c3cad7` + regression correction `24d9080` redacts read-only outbox health metadata and owner cabinet counts; exact `24d9080` all four CI/Security workflows PASS (Rails push 46302702301, PR 46302707814; Security push 46302702299, PR 46302707803). Historical sources remain intact; replayer unmodified, no migrations, no local DB changes and no production deployment. Full evidence/risk register: [CF0 privacy projections](CF0_SUBMISSION_PRIVACY_PROJECTIONS_2026-11-29.md). NEXT=two-account negative acceptance on current code; then dynamic calendar/library and scoped release gate.
 
 ## 2026-11-29 — Explicit submission privacy boundary, first slice
 
