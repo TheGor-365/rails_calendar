@@ -1323,6 +1323,56 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "each contact participant controls only their own pause of future addressed invitations" do
+    contact = WorkspaceContact.record!(workspace_id: @workspace.id, client_user_id: @client.id)
+    payload = { proposal: proposal, recipient_contact_id: contact.id.to_s,
+      recipient_email: @client.email, service_version_ids: [@offering.published_version_id] }
+    login(@owner)
+    key = SecureRandom.hex(16)
+    post owner_invitations_path, params: payload.merge(delivery_key: key), as: :json
+    assert_response :created
+    existing = @workspace.client_request_invitations.find_by!(delivery_key: key)
+    patch workspace_contact_path(contact), params: { invitation_preference: "pause" }
+    assert_redirected_to workspace_contact_path(contact)
+    assert contact.reload.owner_invites_paused_at
+    assert_nil contact.client_invites_paused_at
+    assert_no_difference("ClientRequestInvitation.count") do
+      post owner_invitations_path, params: payload.merge(delivery_key: SecureRandom.hex(16)), as: :json
+      assert_response :unprocessable_entity
+      post owner_invitations_path, params: payload.merge(delivery_key: key), as: :json
+      assert_response :created
+      assert_equal existing.id, response.parsed_body["invitation_id"]
+    end
+    sign_out
+    login(@client_b)
+    patch workspace_contact_path(contact), params: { invitation_preference: "resume" }
+    assert_response :not_found
+    sign_out
+    login(@client)
+    patch workspace_contact_path(contact), params: { invitation_preference: "pause" }
+    assert_redirected_to workspace_contact_path(contact)
+    assert contact.reload.client_invites_paused_at
+    assert contact.owner_invites_paused_at
+    get addressed_client_invitation_path(existing)
+    assert_response :success
+    sign_out
+    login(@owner)
+    patch workspace_contact_path(contact), params: { invitation_preference: "resume" }
+    assert_redirected_to workspace_contact_path(contact)
+    assert_nil contact.reload.owner_invites_paused_at
+    assert contact.client_invites_paused_at
+    assert_no_difference("ClientRequestInvitation.count") do
+      post owner_invitations_path, params: payload.except(:recipient_contact_id).merge(delivery_key: SecureRandom.hex(16)), as: :json
+      assert_response :unprocessable_entity
+    end
+    sign_out
+    login(@client)
+    patch workspace_contact_path(contact), params: { invitation_preference: "resume" }
+    assert_redirected_to workspace_contact_path(contact)
+    refute contact.reload.invitations_paused?
+    assert_equal :invited, existing.reload.state
+  end
+
   test "contact cards and recipient identity are isolated across both roles" do
     login(@owner)
     key = SecureRandom.hex(16)
