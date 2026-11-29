@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Scroll recovery exact CI GREEN / guarded local rollout next
+
+- Exact bc2dc85755e00524cd36a487da73ec9ebeb09593 Rails CI #46194139753 and Security #46194139773 SUCCESS; 521 Rails tests/8083 assertions and 74 Chrome tests/1196 assertions, zero failures/errors/skips. PG18 schema and upgrade jobs green. Targeted Back/parent scroll regression now passed. All nine confirmation sites and scroll recovery automated gate green; manual UX acceptance remains open.
+- NEXT guarded sync isolated ~/rails_calendar_c25a_ia_review_20261123 from 8acb840 to exact bc2dc85, tracked clean/ancestry and db/config/dependency/script diff checks; stop only review :3003, launch with RC_LOCAL_CLIENT_REQUESTS_ENABLED=true and existing preview guard. User instructions issued, not yet executed. Then desktop/mobile 390/320, embedded confirmations, avatar QA and F2.6a Email Composer. No production deployment, migrations, real writes or paid calls authorized. No local rollout claim until operator output.
+
+
 ## 2026-11-29 — Scroll recovery regression test scope repair
 
 - Exact 400f040 Rails CI #46193780445 failed only new modal Back system test with Ruby NameError inner_y at line 352; 74 browser runs/1194 assertions/0 failures/1 error. Server 521/8083 green, both PG18 jobs green, Security #46193780440 green. Browser reached return path but final scroll assertion was not evaluated.
