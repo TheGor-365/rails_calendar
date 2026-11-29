@@ -21,7 +21,7 @@ class ClientInvitationsController < ApplicationController
       return render :show, status: :not_found
     end
     invite = ClientRequestInvitation.find_by(token_digest: ClientRequestInvitation.digest_for(raw))
-    unless invite
+    unless invite && !invite.addressed?
       @state = :invalid
       return render :show, status: :not_found
     end
@@ -75,7 +75,7 @@ class ClientInvitationsController < ApplicationController
   def invited_from_cookie
     id = cookies.encrypted[:rc_e2_invitation_id].to_s
     return nil unless id.match?(/\A[1-9]\d*\z/)
-    ClientRequestInvitation.includes(:workspace, :project_intake).find_by(id: id)
+    ClientRequestInvitation.where(recipient_user_id: nil).includes(:workspace, :project_intake).find_by(id: id)
   end
 
   def require_pilot!

@@ -48,7 +48,7 @@
                   (@invitation.submitted_at.present? ? client_request_path(@invitation.project_intake) : edit_client_request_path(@invitation.project_intake)),
                   class: "rc-action rc-action--primary wa-e2-entry__cta" %>
           <% elsif client_signed_in? %>
-            <%= form_with url: claim_client_invitation_path, method: :post, html: { class: "rc-form" } do %>
+            <%= form_with url: (@invitation.addressed? ? claim_addressed_client_invitation_path(@invitation) : claim_client_invitation_path), method: :post, html: { class: "rc-form" } do %>
               <button type="submit" class="rc-action rc-action--primary wa-e2-entry__cta">
                 <%= rc_icon_label("arrow-right-circle", t("e2.claim_action")) %>
               </button>

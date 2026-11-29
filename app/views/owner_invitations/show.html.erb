@@ -1,4 +1,7 @@
 <div class="container my-4 my-sm-5 wa-invite-page">
+  <% if @invitation.addressed? %>
+    <p class="rc-hint"><%= t("addressed_invitation.delivered") %> · <%= @invitation.recipient_user.email %></p>
+  <% end %>
   <% banner_metadata = capture do %>
     <p class="rc-hint"><%= t("e2.state_#{@invitation.state}") %></p>
   <% end %>

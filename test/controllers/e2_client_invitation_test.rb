@@ -1319,6 +1319,60 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "addressed delivery is recipient scoped idempotent and excludes private seed" do
+    login(@owner)
+    key = SecureRandom.hex(16)
+    payload = { proposal: proposal.merge(brief_notes: "Private owner note"),
+      recipient_email: @client.email, delivery_key: key, service_version_ids: [@offering.published_version_id] }
+    assert_difference("ClientRequestInvitation.count", 1) do
+      post owner_invitations_path, params: payload, as: :json
+      assert_response :created
+      refute response.parsed_body.key?("url")
+    end
+    invite = @workspace.client_request_invitations.find_by!(delivery_key: key)
+    assert_equal @client.id, invite.recipient_user_id
+    assert_no_difference("ClientRequestInvitation.count") do
+      post owner_invitations_path, params: payload, as: :json
+      assert_response :created
+      assert_equal invite.id, response.parsed_body["invitation_id"]
+    end
+    sign_out
+    login(@client_b)
+    get addressed_client_invitations_path
+    assert_response :success
+    refute_includes response.body, invite.seed_title
+    get addressed_client_invitation_path(invite)
+    assert_response :not_found
+    post read_addressed_client_invitation_path(invite)
+    assert_response :not_found
+    post claim_addressed_client_invitation_path(invite)
+    assert_response :not_found
+    sign_out
+    login(@client)
+    assert_equal 1, ClientRequestInvitation.unread_addressed_to(@client).count
+    get addressed_client_invitation_path(invite)
+    assert_response :success
+    refute_includes response.body, @seed
+    assert_nil invite.reload.recipient_read_at
+    post read_addressed_client_invitation_path(invite)
+    assert_redirected_to addressed_client_invitation_path(invite)
+    assert_equal 0, ClientRequestInvitation.unread_addressed_to(@client).count
+    assert_difference("ProjectIntake.count", 1) do
+      post claim_addressed_client_invitation_path(invite)
+      assert_response :see_other
+    end
+    intake = invite.reload.project_intake
+    refute_equal @seed, intake.goal
+    get edit_client_request_path(intake)
+    assert_response :success
+    refute_includes response.body, @seed
+    refute_includes response.body, "Private owner note"
+    assert_no_difference("ProjectIntake.count") do
+      post claim_addressed_client_invitation_path(invite)
+      assert_response :see_other
+    end
+  end
+
   private
 
   def proposal

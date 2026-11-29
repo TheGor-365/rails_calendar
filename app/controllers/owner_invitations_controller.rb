@@ -59,6 +59,9 @@ class OwnerInvitationsController < ApplicationController
     @invitation.owner_ai_entry_id = raw_proposal[:owner_ai_entry_id].presence if raw_proposal.is_a?(ActionController::Parameters)
     @invitation.approved_client_preview = raw_proposal[:approved_client_preview].to_s.strip.presence if
       raw_proposal.is_a?(ActionController::Parameters) && raw_proposal[:share_preview] == "1"
+    email = params[:recipient_email]
+    return head :unprocessable_entity if email.present? && !email.is_a?(String)
+    return issue_addressed(email.strip.downcase) if email.to_s.strip.present?
     @invitation.expires_at = ClientRequestInvitation::TTL.from_now
     token = SecureRandom.hex(32) # 256-bit bearer secret, never persisted.
     @invitation.token_digest = ClientRequestInvitation.digest_for(token)
@@ -219,6 +222,49 @@ class OwnerInvitationsController < ApplicationController
   end
 
   private
+
+  # Local pilot only; exact known address, no account directory or search API.
+  def issue_addressed(email)
+    key = params[:delivery_key].to_s
+    return addressed_error unless email.length <= 254 && email.match?(URI::MailTo::EMAIL_REGEXP) &&
+      key.match?(/\A[0-9a-f]{32}\z/)
+    if SignupRateWindow.blocked?(purpose: "addressed_invite_owner",
+      identifier: current_user.id.to_s, seconds: 60, limit: 10)
+      return head :too_many_requests
+    end
+    recipient = User.find_by(email: email, role: "client")
+    return addressed_error unless recipient&.verified_client?
+
+    outcome = @workspace.with_lock do
+      existing = @workspace.client_request_invitations.find_by(delivery_key: key)
+      if existing
+        existing.recipient_user_id == recipient.id ? existing : nil
+      else
+        @invitation.assign_attributes(recipient_user: recipient, delivery_key: key,
+          expires_at: ClientRequestInvitation::TTL.from_now,
+          token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32)))
+        @invitation.save ? @invitation : nil
+      end
+    end
+    return addressed_error unless outcome
+    respond_to do |format|
+      format.json do
+        response.headers["Cache-Control"] = "no-store"
+        render json: { invitation_id: outcome.id, redirect_url: owner_invitation_path(outcome) }, status: :created
+      end
+      format.html do
+        redirect_to owner_invitation_path(outcome), notice: I18n.t("addressed_invitation.delivered"), status: :see_other
+      end
+    end
+  end
+
+  def addressed_error
+    @invitation.errors.add(:base, I18n.t("addressed_invitation.unavailable")) if @invitation.errors.empty?
+    respond_to do |format|
+      format.json { render json: { errors: @invitation.errors.full_messages }, status: :unprocessable_entity }
+      format.html { render :index, status: :unprocessable_entity }
+    end
+  end
 
   def require_pilot!
     head :not_found unless ClientRequestPilot.enabled?(request: request)

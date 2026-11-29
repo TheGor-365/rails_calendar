@@ -7,7 +7,9 @@ module OwnerInvitations
 
       result = nil
       invitation.with_lock do
-        result = if invitation.claimed_at.present?
+        result = if invitation.addressed? && invitation.recipient_user_id != client.id
+          :already_claimed
+        elsif invitation.claimed_at.present?
           invitation.claimed_by_user_id == client.id ? invitation.project_intake : :already_claimed
         elsif invitation.revoked_at.present?
           :revoked
@@ -22,7 +24,7 @@ module OwnerInvitations
             project_type: invitation.seed_project_type,
             # Only owner-reviewed client-facing copy becomes the first client draft.
             # The original owner hypothesis remains unchanged in the invitation.
-            goal: invitation.approved_client_preview.presence || invitation.seed_goal,
+            goal: invitation.approved_client_preview.presence || (invitation.addressed? ? I18n.t("addressed_invitation.goal_pending") : invitation.seed_goal),
             demo_consent_at: Time.current,
             status: "interviewing"
           )
@@ -31,9 +33,9 @@ module OwnerInvitations
           end
           intake.intake_brief_revisions.create!(
             version: 1, author_role: "owner",
-            selections: invitation.brief_selections,
-            decisions: invitation.brief_decisions,
-            notes: invitation.brief_notes
+            selections: invitation.addressed? ? {} : invitation.brief_selections,
+            decisions: invitation.addressed? ? {} : invitation.brief_decisions,
+            notes: invitation.addressed? ? nil : invitation.brief_notes
           )
           invitation.update!(
             claimed_at: Time.current,

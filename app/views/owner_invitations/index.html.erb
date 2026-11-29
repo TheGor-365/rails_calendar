@@ -49,6 +49,13 @@
         <%= hidden_field_tag "proposal[reissued_from_invitation_id]", @invitation.reissued_from_invitation_id %>
         <p class="rc-hint"><%= t("e2_handoff.reissued_from", id: @invitation.reissued_from_invitation_id) %></p>
       <% end %>
+      <div class="rc-field mb-3">
+        <%= label_tag :recipient_email, t("addressed_invitation.recipient"), class: "rc-field-label" %>
+        <%= email_field_tag :recipient_email, params[:recipient_email], class: "rc-input", maxlength: 254,
+              data: { wa_invitation_issue_target: "recipient", action: "input->wa-invitation-issue#recipientChanged" } %>
+        <%= hidden_field_tag :delivery_key, params[:delivery_key].presence || SecureRandom.hex(16) %>
+        <p class="rc-hint"><%= t("addressed_invitation.recipient_hint") %></p>
+      </div>
       <div class="wa-invite-brief-grid">
       <div class="rc-field mb-3">
         <%= label_tag "proposal_seed_title", t("e2.seed_title"), class: "rc-field-label" %>
@@ -229,7 +236,7 @@
         </div>
       </fieldset>
       <div class="wa-invite-submit">
-        <button type="submit" class="rc-action rc-action--primary" data-wa-invitation-issue-target="submit">
+        <button type="submit" class="rc-action rc-action--primary" data-wa-invitation-issue-target="submit" data-send-label="<%= t("addressed_invitation.send") %>" data-link-label="<%= t("e2.issue_action") %>">
           <%= rc_icon_label("link-45deg", t("e2.issue_action")) %>
         </button>
       </div>

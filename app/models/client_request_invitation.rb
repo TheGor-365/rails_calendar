@@ -7,6 +7,7 @@ class ClientRequestInvitation < ApplicationRecord
 
   belongs_to :workspace
   belongs_to :owner_ai_entry, class_name: "AiSpendEntry", optional: true
+  belongs_to :recipient_user, class_name: "User", optional: true
   belongs_to :claimed_by_user, class_name: "User", optional: true
   belongs_to :project_intake, optional: true
   belongs_to :reissued_from_invitation, class_name: "ClientRequestInvitation", optional: true
@@ -26,6 +27,30 @@ class ClientRequestInvitation < ApplicationRecord
   validates :approved_client_preview, length: { maximum: 1200 }
   validate :owner_ai_entry_is_scoped
   validate :reissue_source_is_scoped, on: :create
+  validate :addressed_recipient_is_verified, on: :create
+
+  def addressed?
+    recipient_user_id.present?
+  end
+
+  def self.addressed_to(client)
+    where(recipient_user_id: client.id)
+  end
+
+  def self.unread_addressed_to(client)
+    addressed_to(client).where(recipient_read_at: nil, claimed_at: nil, revoked_at: nil)
+      .where("expires_at > ?", Time.current)
+  end
+
+  def unread_for_recipient?
+    addressed? && recipient_read_at.nil? && state == :invited
+  end
+
+  def addressed_recipient_is_verified
+    return unless addressed?
+    errors.add(:recipient_user, :invalid) unless recipient_user&.verified_client?
+    errors.add(:delivery_key, :invalid) unless delivery_key.to_s.match?(/\A[0-9a-f]{32}\z/)
+  end
 
   def self.digest_for(raw_token)
     OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, "rc-e2-invitation-v1:#{raw_token}")

@@ -3,8 +3,16 @@ import { Controller } from "@hotwired/stimulus"
 // E2: issue a one-time invitation without leaving the owner's working draft.
 // Token is intentionally only held in page memory and disappears on reload.
 export default class extends Controller {
-  static targets = ["submit", "result", "link", "preview", "download", "status"]
+  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient"]
   static values = { error: String, issued: String }
+
+  connect() { this.recipientChanged() }
+
+  recipientChanged() {
+    if (!this.hasRecipientTarget || !this.hasSubmitTarget) return
+    const label = this.recipientTarget.value.trim() ? this.submitTarget.dataset.sendLabel : this.submitTarget.dataset.linkLabel
+    if (label) this.submitTarget.textContent = label
+  }
 
   async submit(event) {
     if (!window.fetch || !this.element.reportValidity()) return
@@ -21,6 +29,10 @@ export default class extends Controller {
       const data = await response.json()
       if (!response.ok) {
         this.statusTarget.textContent = (data.errors || []).join(". ") || this.errorValue
+        return
+      }
+      if (data.redirect_url) {
+        window.location.assign(data.redirect_url)
         return
       }
       this.linkTarget.value = data.url

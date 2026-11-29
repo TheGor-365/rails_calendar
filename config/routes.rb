@@ -25,6 +25,10 @@ Rails.application.routes.draw do
   post "/client/avatar", to: "client_avatars#create", as: :client_avatars
   get "/client/avatar/:attachment_id", to: "client_avatars#file", as: :client_avatar_file
   # Verified-client, local-only, fictional request handoff pilot.
+  get "/client/invitations", to: "addressed_client_invitations#index", as: :addressed_client_invitations
+  get "/client/invitations/:id", to: "addressed_client_invitations#show", as: :addressed_client_invitation
+  post "/client/invitations/:id/read", to: "addressed_client_invitations#read", as: :read_addressed_client_invitation
+  post "/client/invitations/:id/claim", to: "addressed_client_invitations#claim", as: :claim_addressed_client_invitation
   get "/client/requests/new", to: "client_requests#new", as: :new_client_request
   post "/client/requests", to: "client_requests#create", as: :client_requests
   get "/client/requests/:id", to: "client_requests#show", as: :client_request
