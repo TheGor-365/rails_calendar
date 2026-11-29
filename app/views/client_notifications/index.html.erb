@@ -1,19 +1,4 @@
 <div class="container my-4 my-sm-5">
   <%= render "shared/wa_banner", icon: "bell", path: t("notifications.title"), title: t("notifications.title") %>
-  <div class="d-flex flex-wrap gap-2 my-3">
-    <%= link_to "#{t("notifications.unread")} (#{@unread_count})", client_notifications_path(filter: "unread"), class: "rc-action #{@filter == "unread" ? "rc-action--primary" : "rc-action--quiet"}" %>
-    <%= link_to t("notifications.all"), client_notifications_path(filter: "all"), class: "rc-action #{@filter == "all" ? "rc-action--primary" : "rc-action--quiet"}" %>
-  </div>
-  <section class="surface-panel p-3 p-sm-4">
-    <% if @invitations.empty? %><p class="rc-hint"><%= t("notifications.empty") %></p><% end %>
-    <ul class="rc-record-list">
-      <% @invitations.each do |invite| %>
-        <li class="rc-record" data-client-notification-id="<%= invite.id %>">
-          <strong><%= invite.seed_title %></strong>
-          <p class="rc-hint"><%= t("client_calendar.received") %> · <%= l(invite.created_at, format: :short) %></p>
-          <%= button_to t("notifications.read_open"), read_addressed_client_invitation_path(invite), method: :post, class: "rc-action rc-action--primary rc-action--small" %>
-        </li>
-      <% end %>
-    </ul>
-  </section>
+  <div data-wa-live-notifications="<%= @filter %>"><%= render "feed", filter: @filter, unread_count: @unread_count, invitations: @invitations %></div>
 </div>

@@ -6,11 +6,16 @@ export default class extends Controller {
   connect() {
     if (window.self !== window.top) return
     this.connected = true
+    this.feedRevision = null
+    this.submitting = false
+    this.startSubmit = () => { this.submitting = true; this.abort?.abort() }
+    this.endSubmit = () => { this.submitting = false; this.refresh() }
     this.refresh = this.refresh.bind(this)
     this.visibilityChanged = this.visibilityChanged.bind(this)
     document.addEventListener("visibilitychange", this.visibilityChanged)
     window.addEventListener("focus", this.refresh)
-    this.element.addEventListener("turbo:submit-end", this.refresh)
+    this.element.addEventListener("turbo:submit-start", this.startSubmit)
+    this.element.addEventListener("turbo:submit-end", this.endSubmit)
     this.timer = window.setInterval(this.refresh, 20000)
     this.refresh()
   }
@@ -21,7 +26,8 @@ export default class extends Controller {
     this.abort?.abort()
     document.removeEventListener("visibilitychange", this.visibilityChanged)
     window.removeEventListener("focus", this.refresh)
-    this.element.removeEventListener("turbo:submit-end", this.refresh)
+    this.element.removeEventListener("turbo:submit-start", this.startSubmit)
+    this.element.removeEventListener("turbo:submit-end", this.endSubmit)
   }
 
   visibilityChanged() {
@@ -30,6 +36,8 @@ export default class extends Controller {
   }
 
   clearBadges() {
+    this.element.querySelectorAll("[data-wa-live-notifications]").forEach(node => node.replaceChildren())
+    this.feedRevision = null
     this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
       node.textContent = ""
       node.removeAttribute("aria-label")
@@ -39,11 +47,17 @@ export default class extends Controller {
   }
 
   async refresh() {
-    if (!this.connected || !this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
+    if (!this.connected || this.submitting || !this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
     const controller = new AbortController()
     this.abort = controller
     try {
-      const response = await fetch(this.urlValue, {
+      const url = new URL(this.urlValue, window.location.origin)
+      const feed = this.element.querySelector("[data-wa-live-notifications]")
+      if (feed) {
+        url.searchParams.set("notifications", feed.dataset.waLiveNotifications)
+        if (this.feedRevision) url.searchParams.set("notifications_revision", this.feedRevision)
+      }
+      const response = await fetch(url, {
         credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json" }, signal: controller.signal
       })
@@ -56,6 +70,11 @@ export default class extends Controller {
       const data = await response.json()
       if (controller.signal.aborted || !this.connected) return
       if (data.role !== this.roleValue) { this.clearBadges(); return }
+      if (feed && feed.isConnected && !this.submitting && !feed.contains(document.activeElement) &&
+          typeof data.notifications?.html === "string") {
+        feed.innerHTML = data.notifications.html
+        this.feedRevision = data.notifications.revision
+      }
       this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
         const badge = data.badges?.[node.dataset.waBadge]
         if (!badge || !Number.isInteger(badge.count) || badge.count < 0) return

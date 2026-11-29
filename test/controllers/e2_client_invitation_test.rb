@@ -1407,6 +1407,15 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_equal ["client_invites"], response.parsed_body.fetch("badges").keys
       assert_equal 1, response.parsed_body.dig("badges", "client_invites", "count")
       assert_nil invite.reload.recipient_read_at
+      get workspace_badges_path(participant: @client.id, notifications: "unread")
+      assert_response :success
+      feed = response.parsed_body.fetch("notifications")
+      assert_includes feed.fetch("html"), "data-client-notification-id=\"#{invite.id}\""
+      refute_includes feed.fetch("html"), @seed
+      get workspace_badges_path(participant: @client.id, notifications: "unread", notifications_revision: feed.fetch("revision"))
+      assert_response :success
+      refute response.parsed_body.fetch("notifications").key?("html")
+      assert_nil invite.reload.recipient_read_at
     end
     post read_addressed_client_invitation_path(invite)
     assert_redirected_to addressed_client_invitation_path(invite)

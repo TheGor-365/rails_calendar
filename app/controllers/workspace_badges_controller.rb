@@ -17,7 +17,22 @@ class WorkspaceBadgesController < ApplicationController
       } }
     elsif client_signed_in?
       count = ClientRequestInvitation.unread_addressed_to(current_user).count
-      render json: { role: "client", badges: { client_invites: badge(count, I18n.t("notifications.unread")) } }
+      payload = { role: "client", badges: { client_invites: badge(count, I18n.t("notifications.unread")) } }
+      if %w[all unread].include?(params[:notifications])
+        filter = params[:notifications]
+        scope = filter == "all" ? ClientRequestInvitation.addressed_to(current_user) :
+          ClientRequestInvitation.unread_addressed_to(current_user)
+        invitations = scope.order(created_at: :desc, id: :desc).limit(100).to_a
+        # Exclude CSRF tokens from the digest: randomized masked tokens vary each render.
+        revision = Digest::SHA256.hexdigest([filter, I18n.locale, count,
+          invitations.map { |invite| [invite.id, invite.updated_at.iso8601(6), invite.state] }].to_json)
+        payload[:notifications] = { revision: revision }
+        unless params[:notifications_revision] == revision
+          payload[:notifications][:html] = render_to_string(partial: "client_notifications/feed", formats: [:html],
+            locals: { filter: filter, unread_count: count, invitations: invitations })
+        end
+      end
+      render json: payload
     else
       head :not_found
     end
