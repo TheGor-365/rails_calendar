@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0 cumulative local preflight and fresh backup PASS
+
+- Operator terminal evidence: local 286ea5c checkout clean, exact CI-green 517cdeac fetched and ancestor verified; 40 files changed, only new migration 20261129100000. Named local review DB reachable; prior migration 20261129090000 present, new migration absent; 3 invitations, 2 project intakes, DB 11 MB. Fresh custom archive directory 256 KB, archive readable and checksum verified; restore rehearsal not performed. Disk 17 GB available (94% used). Review Puma PID 1235445 listening localhost:3003.
+- NEXT=stop only verified review Puma, switch detached exact 517cdeac, apply only new migration with scoped DB URL, verify preserved counts and recipient columns, preserve generated schema outside checkout and restore tracked schema only if sole change, guarded preview launch, then two-account browser acceptance. No production or AI calls. REL.0 unchanged.
+
 ## 2026-11-29 — Cumulative CF0 notification and calendar CI PASS / local acceptance gate
 
 - Exact functional SHA 517cdeaca2d017a01ebfe4852728461755eb2fad: Rails CI push 46269711764 and PR 46269717157 SUCCESS; Security push 46269711726 and PR 46269717122 SUCCESS. Includes addressed delivery, shared read state, invitation notifications, requests hub, month/day projection and published-spec/client-message events. Local acceptance still open.
