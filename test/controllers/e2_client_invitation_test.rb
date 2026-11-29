@@ -559,6 +559,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     invitation = ClientRequestInvitation.order(:id).last
     data = response.parsed_body
     assert_equal invitation.id, data.fetch("invitation_id")
+    history = Nokogiri::HTML.fragment(data.fetch("history_html"))
+    assert_equal 1, history.css("[data-invitation-id='#{invitation.id}']").size
+    refute_includes data.fetch("history_html"), @seed
+    refute_includes data.fetch("history_html"), URI(data.fetch("url")).fragment
     assert_match(/token=[0-9a-f]{64}\z/, data.fetch("url"))
     assert_equal "Please check when the fictional contact form fails.", invitation.approved_client_preview
 

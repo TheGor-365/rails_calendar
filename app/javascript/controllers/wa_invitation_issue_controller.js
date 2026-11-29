@@ -77,7 +77,7 @@ export default class extends Controller {
   async submit(event) {
     if (!window.fetch || !this.element.reportValidity()) return
     event.preventDefault()
-    if (this.submitTarget.disabled) return
+    if (this.submitTarget.disabled || this.issuedSuccessfully) return
     this.submitTarget.disabled = true
     this.statusTarget.textContent = ""
     try {
@@ -91,9 +91,15 @@ export default class extends Controller {
         this.statusTarget.textContent = (data.errors || []).join(". ") || this.errorValue
         return
       }
+      this.issuedSuccessfully = true
       if (data.redirect_url) {
         window.location.assign(data.redirect_url)
         return
+      }
+      const history = document.getElementById("invitation-history-records")
+      if (history && typeof data.history_html === "string") {
+        // Same-origin server-rendered, escaped partial; no bearer secret in history.
+        history.innerHTML = data.history_html
       }
       this.linkTarget.value = data.url
       this.previewTarget.href = data.preview_url
@@ -107,7 +113,7 @@ export default class extends Controller {
       // Network uncertainty: do not retry automatically and risk duplicate invites.
       this.statusTarget.textContent = this.errorValue
     } finally {
-      this.submitTarget.disabled = false
+      this.submitTarget.disabled = Boolean(this.issuedSuccessfully)
     }
   }
 

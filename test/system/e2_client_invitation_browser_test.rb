@@ -49,6 +49,9 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_field "proposal_seed_goal", with: "Private fictional source: should not be exposed in guest preview."
     assert_link "Preview invitation"
     assert_link "Download JSON"
+    issued = workspace.client_request_invitations.order(:id).last
+    assert_selector "#invitation-history-records [data-invitation-id='#{issued.id}']", visible: :all
+    assert_selector "button[data-wa-invitation-issue-target='submit'][disabled]"
     assert_match(/#token=[0-9a-f]{64}\z/, invitation_url)
     refute_match(/\?invite_token=/, invitation_url)
     [1440, 390, 320].each do |width|

@@ -291,39 +291,7 @@
   <details class="wa-invite-history surface-panel p-3" id="invitation-history" data-controller="wa-accordion">
     <summary class="rc-field-label" data-action="click->wa-accordion#toggle"><i class="bi bi-clock-history" aria-hidden="true"></i> <%= t("e2.sent_title") %></summary>
     <div class="pt-3" data-wa-accordion-target="content">
-    <div class="wa-invite-section-heading">
-      <span class="wa-invite-section-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
-      <div><p class="eyebrow">02 / HISTORY</p><h2 class="h5"><%= t("e2.sent_title") %></h2></div>
-    </div>
-    <% if @invitations.any? %>
-      <ul class="rc-record-list">
-        <% @invitations.each do |invite| %>
-          <li class="rc-record d-flex flex-wrap justify-content-between gap-3">
-            <div><strong><%= invite.seed_title %></strong>
-              <p class="rc-hint mb-0"><%= t("e2.state_#{invite.state}") %> ·
-                <time datetime="<%= invite.expires_at.iso8601 %>"><%= l(invite.expires_at, format: :short) %></time></p>
-            </div>
-            <div class="wa-invite-history__actions">
-              <%= link_to rc_icon_label("eye", t("e2_handoff.owner_preview")),
-                  owner_invitation_path(invite), class: "rc-action rc-action--quiet rc-action--small" %>
-              <%= link_to rc_icon_label("download", t("e2_handoff.export")),
-                  owner_invitation_path(invite, format: :json), class: "rc-action rc-action--quiet rc-action--small" %>
-              <% if invite.claimed_at.nil? && (invite.revoked_at.present? || invite.expires_at <= Time.current) %>
-                <%= link_to rc_icon_label("copy", t("e2_handoff.reuse_as_new")),
-                    owner_invitations_path(from_invitation_id: invite.id),
-                    class: "rc-action rc-action--quiet rc-action--small" %>
-              <% end %>
-            </div>
-            <% if invite.claimed_at.nil? && invite.revoked_at.nil? && invite.expires_at.future? %>
-              <%= button_to t("e2.revoke_action"), revoke_owner_invitation_path(invite),
-                    method: :post, class: "rc-action rc-action--quiet rc-action--small" %>
-            <% end %>
-          </li>
-        <% end %>
-      </ul>
-    <% else %>
-      <div class="rc-empty-state"><i class="bi bi-envelope-paper" aria-hidden="true"></i><p><%= t("e2.none_yet") %></p></div>
-    <% end %>
+    <div id="invitation-history-records"><%= render "history", invitations: @invitations %></div>
     </div>
   </details>
 </div>

@@ -89,7 +89,8 @@ class OwnerInvitationsController < ApplicationController
           response.headers["Referrer-Policy"] = "no-referrer"
           render json: { invitation_id: @invitation.id, url: url,
             preview_url: owner_invitation_path(@invitation),
-            export_url: owner_invitation_path(@invitation, format: :json) }, status: :created
+            export_url: owner_invitation_path(@invitation, format: :json),
+            history_html: invitation_history_html }, status: :created
         end
         format.html do
           flash[:issued_invitation_url] = url
@@ -289,6 +290,11 @@ class OwnerInvitationsController < ApplicationController
   def require_owner!
     return redirect_to sign_in_path unless owner_signed_in?
     head :not_found unless current_user.owner_workspace
+  end
+
+  def invitation_history_html
+    render_to_string(partial: "owner_invitations/history", formats: [:html],
+      locals: { invitations: @workspace.client_request_invitations.order(created_at: :desc, id: :desc).limit(50) })
   end
 
   def load_index
