@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0 local launch PASS / manual reissue acceptance started
+
+- Operator terminal: schema recovery PASS, generated schema and diff preserved outside checkout (140 insertions, 2 deletions); only tracked schema restored to 286ea5c5f703f6ba010f5a15f7844cd9e308522b. Migration remains applied, nullable bigint ancestry column present, two invitations retained. Guarded JS/CSS build PASS (Node 22.23.4, npm 10.9.9), verified local review DB, Ruby 3.4.13 / Rails 8.1.4.1 / Puma 8.0.4 PID 1235445 listening 127.0.0.1:3003.
+- Operator screenshot: authenticated owner outgoing requests page renders, two incoming and two outgoing counters, expired and revoked historical invitations visible, expired card expanded with reuse action. Local launch and outgoing history smoke PASS; actual new invitation issuance, ancestry persistence, fresh token/TTL and client claim not yet manually verified. NEXT=CF0.2 click reuse on expired example, inspect prefilled composer before issuance, then test fresh link and verified-client lifecycle CF0.3. Schema reconciliation remains open. No production changes or paid AI calls evidenced. RELEASE_NEXT=REL.0 unchanged.
+
 ## 2026-11-29 — CF0 local migration applied / schema dump launch blocker
 
 - Operator terminal evidence: exact local HEAD 286ea5c5f703f6ba010f5a15f7844cd9e308522b; named review PostgreSQL 16.11 DB only. Custom-format backup created (11 MB DB, 256 KB backup directory), archive readable and SHA256 verified; actual restore not tested. Old review Puma stopped. Migration 20261129090000 applied successfully, nullable bigint reissued_from_invitation_id present; invitation count unchanged 2 -> 2.
