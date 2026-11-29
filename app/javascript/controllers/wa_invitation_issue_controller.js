@@ -3,15 +3,55 @@ import { Controller } from "@hotwired/stimulus"
 // E2: issue a one-time invitation without leaving the owner's working draft.
 // Token is intentionally only held in page memory and disappears on reload.
 export default class extends Controller {
-  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient"]
+  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient", "submitIcon", "submitLabel", "previewTitle", "previewCategory", "previewText", "previewServices", "editor"]
   static values = { error: String, issued: String }
 
-  connect() { this.recipientChanged() }
+  connect() {
+    this.recipientChanged()
+    this.refreshPreview = this.refreshPreview.bind(this)
+    this.revealInvalid = this.revealInvalid.bind(this)
+    this.element.addEventListener("input", this.refreshPreview)
+    this.element.addEventListener("change", this.refreshPreview)
+    this.element.addEventListener("invalid", this.revealInvalid, true)
+    this.refreshPreview()
+  }
+
+  disconnect() {
+    this.element.removeEventListener("input", this.refreshPreview)
+    this.element.removeEventListener("change", this.refreshPreview)
+    this.element.removeEventListener("invalid", this.revealInvalid, true)
+  }
+
+  revealInvalid(event) {
+    if (this.hasEditorTarget && this.editorTarget.contains(event.target)) this.editorTarget.open = true
+  }
+
+  chooseContact(event) {
+    if (!event.target.value) return
+    this.recipientTarget.value = event.target.value
+    this.recipientChanged()
+  }
+
+  refreshPreview() {
+    if (!this.hasPreviewTitleTarget) return
+    const form = this.element
+    this.previewTitleTarget.textContent = form.querySelector("#proposal_seed_title")?.value || ""
+    this.previewCategoryTarget.textContent = form.querySelector("#proposal_seed_project_type")?.selectedOptions[0]?.textContent || ""
+    this.previewTextTarget.textContent = form.querySelector("#proposal_share_preview")?.checked ?
+      form.querySelector("#proposal_approved_client_preview")?.value || "" : ""
+    this.previewServicesTarget.replaceChildren()
+    form.querySelectorAll('input[name="service_version_ids[]"]:checked').forEach(input => {
+      const item = document.createElement("li")
+      item.textContent = input.closest("label")?.lastElementChild?.textContent || ""
+      this.previewServicesTarget.append(item)
+    })
+  }
 
   recipientChanged() {
     if (!this.hasRecipientTarget || !this.hasSubmitTarget) return
     const label = this.recipientTarget.value.trim() ? this.submitTarget.dataset.sendLabel : this.submitTarget.dataset.linkLabel
-    if (label) this.submitTarget.textContent = label
+    if (label && this.hasSubmitLabelTarget) this.submitLabelTarget.textContent = label
+    if (this.hasSubmitIconTarget) this.submitIconTarget.className = this.recipientTarget.value.trim() ? "bi bi-send" : "bi bi-link-45deg"
   }
 
   async submit(event) {

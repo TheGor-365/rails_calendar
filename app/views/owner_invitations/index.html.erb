@@ -20,8 +20,7 @@
   <section class="wa-invite-compose mb-4">
     <div class="wa-invite-section-heading">
       <div>
-        <p class="eyebrow">01 / DRAFT</p>
-        <h2 class="h5"><%= t("e2.new_title") %></h2>
+        <h2 class="h5"><%= @invitation&.reissued_from_invitation_id ? t("invitation_compose.template", id: @invitation.reissued_from_invitation_id) : t("e2.new_title") %></h2>
       </div>
     </div>
     <% if @invitation&.errors&.any? %>
@@ -47,15 +46,47 @@
       <%= hidden_field_tag "proposal[owner_ai_entry_id]", @invitation&.owner_ai_entry_id, id: "proposal_owner_ai_entry_id" %>
       <% if @invitation&.reissued_from_invitation_id.present? %>
         <%= hidden_field_tag "proposal[reissued_from_invitation_id]", @invitation.reissued_from_invitation_id %>
-        <p class="rc-hint"><%= t("e2_handoff.reissued_from", id: @invitation.reissued_from_invitation_id) %></p>
+
       <% end %>
+      <div class="row g-3 align-items-start">
+      <div class="col-12 col-lg-7">
+        <section class="surface-panel p-3 p-sm-4">
+          <h3 class="h6"><i class="bi bi-eye" aria-hidden="true"></i> <%= t("e2_handoff.client_preview_title") %></h3>
+          <p class="rc-hint" data-wa-invitation-issue-target="previewCategory"></p>
+          <h4 class="h5" data-wa-invitation-issue-target="previewTitle"><%= @invitation&.seed_title %></h4>
+          <p class="text-break" style="white-space:pre-wrap" data-wa-invitation-issue-target="previewText"></p>
+          <ul class="mb-0" data-wa-invitation-issue-target="previewServices"></ul>
+          <p class="rc-hint mb-0 mt-3"><%= t("e2.not_agreement") %></p>
+        </section>
+      </div>
+      <div class="col-12 col-lg-5">
+      <section class="surface-panel p-3 p-sm-4">
       <div class="rc-field mb-3">
         <%= label_tag :recipient_email, t("addressed_invitation.recipient"), class: "rc-field-label" %>
+        <div class="d-flex align-items-center gap-2"><i class="bi bi-envelope" aria-hidden="true"></i>
         <%= email_field_tag :recipient_email, params[:recipient_email], class: "rc-input", maxlength: 254,
               data: { wa_invitation_issue_target: "recipient", action: "input->wa-invitation-issue#recipientChanged" } %>
+        </div>
+        <% if @known_contacts.any? %>
+          <%= label_tag :known_contact, t("invitation_compose.contacts"), class: "rc-field-label mt-3" %>
+          <%= select_tag :known_contact, options_for_select(@known_contacts.map { |contact| [contact.email, contact.email] }), include_blank: t("invitation_compose.choose"), class: "rc-input", data: { action: "change->wa-invitation-issue#chooseContact" } %>
+        <% end %>
         <%= hidden_field_tag :delivery_key, params[:delivery_key].presence || SecureRandom.hex(16) %>
-        <p class="rc-hint"><%= t("addressed_invitation.recipient_hint") %></p>
       </div>
+      <p class="rc-hint"><i class="bi bi-person-check" aria-hidden="true"></i> <%= t("invitation_compose.account") %></p>
+      <p class="rc-hint"><i class="bi bi-link-45deg" aria-hidden="true"></i> <%= t("invitation_compose.link") %></p>
+      <div class="wa-invite-submit">
+        <button type="submit" class="rc-action rc-action--primary w-100" data-wa-invitation-issue-target="submit" data-send-label="<%= t("addressed_invitation.send") %>" data-link-label="<%= t("e2.issue_action") %>">
+          <i class="bi bi-link-45deg" data-wa-invitation-issue-target="submitIcon" aria-hidden="true"></i>
+          <span data-wa-invitation-issue-target="submitLabel"><%= t("e2.issue_action") %></span>
+        </button>
+      </div>
+      </section>
+      </div>
+      </div>
+      <details class="surface-panel p-3 mt-3" data-controller="wa-accordion" data-wa-invitation-issue-target="editor" <%= "open" unless @invitation&.reissued_from_invitation_id && @invitation.errors.empty? %>>
+        <summary class="rc-field-label" data-action="click->wa-accordion#toggle"><i class="bi bi-pencil-square" aria-hidden="true"></i> <%= t("invitation_compose.edit") %></summary>
+        <div class="pt-3" data-wa-accordion-target="content">
       <div class="wa-invite-brief-grid">
       <div class="rc-field mb-3">
         <%= label_tag "proposal_seed_title", t("e2.seed_title"), class: "rc-field-label" %>
@@ -79,9 +110,9 @@
               </div>
         </div>
         <% InvitationBriefTaxonomy.sections.each do |group, options| %>
-          <details class="wa-invite-builder__group" <%= "open" if group == "tasks" %>>
-            <summary><i class="bi <%= InvitationBriefTaxonomy::ICONS.fetch(group) %>" aria-hidden="true"></i> <%= t("e2_builder.sections.#{group}") %> <i class="bi bi-chevron-down wa-invite-builder__chevron" aria-hidden="true"></i></summary>
-            <fieldset data-wa-brief-section>
+          <details class="wa-invite-builder__group" data-controller="wa-accordion" <%= "open" if group == "tasks" %>>
+            <summary data-action="click->wa-accordion#toggle"><i class="bi <%= InvitationBriefTaxonomy::ICONS.fetch(group) %>" aria-hidden="true"></i> <%= t("e2_builder.sections.#{group}") %> <i class="bi bi-chevron-down wa-invite-builder__chevron" aria-hidden="true"></i></summary>
+            <fieldset data-wa-brief-section data-wa-accordion-target="content">
               <legend><%= t("e2_builder.sections.#{group}") %></legend>
               <div class="wa-invite-builder__choices">
                 <% options.each do |option| %>
@@ -235,11 +266,8 @@
         <% end %>
         </div>
       </fieldset>
-      <div class="wa-invite-submit">
-        <button type="submit" class="rc-action rc-action--primary" data-wa-invitation-issue-target="submit" data-send-label="<%= t("addressed_invitation.send") %>" data-link-label="<%= t("e2.issue_action") %>">
-          <%= rc_icon_label("link-45deg", t("e2.issue_action")) %>
-        </button>
-      </div>
+        </div>
+      </details>
       <section class="wa-invite-issued" hidden data-wa-invitation-issue-target="result"
                aria-label="<%= t("e2_handoff.issued") %>">
         <h3><i class="bi bi-link-45deg" aria-hidden="true"></i> <%= t("e2_handoff.issued") %></h3>
@@ -264,7 +292,9 @@
     <% end %>
   </section>
 
-  <section class="wa-invite-history" id="invitation-history">
+  <details class="wa-invite-history surface-panel p-3" id="invitation-history" data-controller="wa-accordion">
+    <summary class="rc-field-label" data-action="click->wa-accordion#toggle"><i class="bi bi-clock-history" aria-hidden="true"></i> <%= t("e2.sent_title") %></summary>
+    <div class="pt-3" data-wa-accordion-target="content">
     <div class="wa-invite-section-heading">
       <span class="wa-invite-section-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
       <div><p class="eyebrow">02 / HISTORY</p><h2 class="h5"><%= t("e2.sent_title") %></h2></div>
@@ -298,5 +328,6 @@
     <% else %>
       <div class="rc-empty-state"><i class="bi bi-envelope-paper" aria-hidden="true"></i><p><%= t("e2.none_yet") %></p></div>
     <% end %>
-  </section>
+    </div>
+  </details>
 </div>

@@ -133,6 +133,7 @@ export default class extends Controller {
     field.dispatchEvent(new Event("input", { bubbles: true }))
     // A separate explicit checkbox is required before the text is shared.
     check.checked = false
+    check.dispatchEvent(new Event("change", { bubbles: true }))
     field.focus()
     this.notify(this.element.dataset.previewReady || "Review this preview and check the sharing confirmation.", false)
   }
