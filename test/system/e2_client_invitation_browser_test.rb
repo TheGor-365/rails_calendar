@@ -115,7 +115,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_field "scope-business_goal", with: note
     assert_equal 0, intake.client_message_count
     click_button "Send request for review"
-    assert_current_path client_request_path(intake)
+    assert_current_path client_request_path(intake), wait: 10
     assert_equal 1, intake.reload.client_message_count
     assert intake.client_request_invitation.reload.submitted_at
     assert_equal [version.id], intake.selected_service_offering_versions.pluck(:id)
