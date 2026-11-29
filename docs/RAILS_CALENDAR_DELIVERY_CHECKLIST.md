@@ -1,13 +1,13 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-11-29. NEXT = CF0.1 (finish existing lifecycle test/claim audit, then implement CF0.2/CF0.3); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-11-29. NEXT = CF0.2 (CI-green reissue; isolated local/browser acceptance pending, then CF0.3); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## Functional acceptance
 - [x] **BASE.1** — Local exact bc2dc85 launch; build and isolated DB guard. Local: PASS; production: N/A local baseline.
 - [ ] **BASE.2** — Confirmation Adapter 9/9 + Scroll Recovery automated gate. Local: CI PASS; manual partial; production: NOT VERIFIED.
 - [x] **BASE.3** — Workspace/Cabinet/Profile desktop/400 visual smoke. Local: PASS (limited scope); production: NOT VERIFIED.
 - [x] **BASE.4** — Branded discard warning renders. Local: PASS (display only); production: NOT VERIFIED.
-- [ ] **CF0.1** — Source/claim/controller and tests audited. 71652ddd adds targeted expiry reissue/claim tests. Model/controller stage and PG18 schema+upgrade PASS; full Chrome CI and local manual gate pending. Production: OPEN.
-- [ ] **CF0.2** — CODE SHA 71652ddd: nullable self-FK reissue ancestry, fresh token, owner-only history and RU/EN action, owner-scoped source and two synthetic integration tests. CI ongoing; manual local acceptance pending. No arbitrary client inbox assignment. Production: OPEN.
+- [x] **CF0.1** — Audit of source/claim/ACL/routes/tests finished; exact feature SHA 71652ddd Rails/Chrome + PG18 schema and deployed-baseline upgrade + Security Audit SUCCESS (push and PR). Code audit accepted; manual reissue browser acceptance remains CF0.2; production OPEN.
+- [ ] **CF0.2** — CODE SHA 71652ddd: nullable self-FK reissue ancestry, fresh token, owner-only history and RU/EN action, owner-scoped source and two synthetic integration tests. CI_PASS exact code SHA 71652ddd (push and PR); local manual acceptance pending. No arbitrary client inbox assignment. Production: OPEN.
 - [ ] **CF0.3** — Existing invite claim/edit/submit and owner inbox tests audited; 71652ddd adds fresh reissue to verified-client claim and cabinet draft test. Full combined flow and browser acceptance still TODO; production: OPEN.
 - [ ] **CF1.1** — Approved capability readiness and targeted missing-data questions. Local: TODO; production: OPEN.
 - [ ] **CF1.2** — Private availability/capacity and context projector. Local: TODO; production: OPEN.
@@ -49,8 +49,8 @@ BASE.1–4: local bc2dc85755e00524cd36a487da73ec9ebeb09593; CI 46194139753 (521 
 **2026-11-29 CF0 + REL.0 evidence:**
 - Feature commit: https://github.com/TheGor-365/rails_calendar/commit/71652dddf3c9a8bfcd4204a63ae3d7c225c06c92 (8 files, 2 new integration tests, additive migration 20261129090000).
 - Security audit PASS: https://github.com/TheGor-365/rails_calendar/actions/runs/46256711040
-- Exact code-SHA Rails CI: https://github.com/TheGor-365/rails_calendar/actions/runs/46256710967 (PG18 schema+upgrade PASS, model/controller stage passed, Chrome pending at last check).
-- NEXT CF0.1 until full CI, then CF0.2 manual release gate. RELEASE_NEXT REL.0 until scope/backup/baseline/authorization. No local review DB mutation, paid AI or production deployment.
+- Exact code-SHA Rails CI: https://github.com/TheGor-365/rails_calendar/actions/runs/46256710967 (PG18 schema+upgrade PASS, model/controller stage passed, Chrome Rails system and PG18 checks SUCCESS).
+- NEXT CF0.2 (exact code SHA green) manual release gate. RELEASE_NEXT REL.0 until scope/backup/baseline/authorization. No local review DB mutation, paid AI or production deployment.
 
 ## Per-item evidence template (append/update, not reset)
 ID | state (TODO/CODE/CI_PASS/LOCAL_PASS/RELEASE_READY/PROD_PASS/BLOCKED) | code SHA | CI URLs | local operator evidence | AI evidence or N/A | release SHA/URL/deployment/smoke or N/A | blockers | next action.
