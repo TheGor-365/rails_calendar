@@ -95,3 +95,6 @@ application.register("wa-activity-filter", WaActivityFilterController)
 
 import WaPageDialogController from "./wa_page_dialog_controller"
 application.register("wa-page-dialog", WaPageDialogController)
+
+import WaBadgesController from "./wa_badges_controller"
+application.register("wa-badges", WaBadgesController)

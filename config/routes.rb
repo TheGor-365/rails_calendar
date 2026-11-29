@@ -25,6 +25,7 @@ Rails.application.routes.draw do
   post "/client/avatar", to: "client_avatars#create", as: :client_avatars
   get "/client/avatar/:attachment_id", to: "client_avatars#file", as: :client_avatar_file
   # Verified-client, local-only, fictional request handoff pilot.
+  get "/workspace/badges", to: "workspace_badges#show", as: :workspace_badges
   get "/contacts", to: "workspace_contacts#index", as: :workspace_contacts
   get "/contacts/:id", to: "workspace_contacts#show", as: :workspace_contact
   patch "/contacts/:id", to: "workspace_contacts#update"

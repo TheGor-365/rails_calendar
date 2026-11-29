@@ -38,11 +38,11 @@
           <% unread_invites = ClientRequestInvitation.unread_addressed_to(current_user).count %>
           <%= link_to addressed_client_invitations_path, class: "rc-nav-link #{'active' if controller_path == 'addressed_client_invitations'}", aria: { current: ("page" if controller_path == "addressed_client_invitations") } do %>
             <%= rc_icon_label("inboxes", t("addressed_invitation.inbox")) %>
-            <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
+            <span data-wa-badge="client_invites" class="wa-unread-count <%= "d-none" if unread_invites.zero? %>" <%= "hidden" if unread_invites.zero? %>><%= unread_invites > 99 ? "99+" : unread_invites %></span>
           <% end %>
           <%= link_to client_notifications_path, class: "rc-nav-link #{'active' if controller_path == 'client_notifications'}", aria: { current: ("page" if controller_path == "client_notifications") } do %>
             <%= rc_icon_label("bell", t("notifications.title")) %>
-            <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
+            <span data-wa-badge="client_invites" class="wa-unread-count <%= "d-none" if unread_invites.zero? %>" <%= "hidden" if unread_invites.zero? %>><%= unread_invites > 99 ? "99+" : unread_invites %></span>
           <% end %>
           <%= link_to rc_icon_label("calendar3", t("nav.calendar")), client_calendar_path, class: "rc-nav-link #{'active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } %>
           <%= link_to rc_icon_label("clipboard2-plus", t("client_requests.new_action")), new_client_request_path,
@@ -61,8 +61,8 @@
         <%= link_to owner_notifications_path, class: "rc-nav-link #{'active' if owner_notifications_active}",
                     aria: { current: ("page" if owner_notifications_active) } do %>
           <%= rc_icon_label("bell", t("notifications.title")) %>
-          <% if owner_unread_activity_count.positive? %>
-            <span class="wa-unread-count" aria-label="<%= t("notifications.unread") %>"><%= [owner_unread_activity_count, 99].min %><%= '+' if owner_unread_activity_count > 99 %></span>
+          <% if owner_unread_activity_count.positive? || ClientRequestPilot.enabled?(request: request) %>
+            <span data-wa-badge="owner_activity" class="wa-unread-count <%= "d-none" if owner_unread_activity_count.zero? %>" <%= "hidden" if owner_unread_activity_count.zero? %> aria-label="<%= t("notifications.unread") %>"><%= [owner_unread_activity_count, 99].min %><%= '+' if owner_unread_activity_count > 99 %></span>
           <% end %>
         <% end %>
         <%= link_to rc_icon_label("collection", t("artifact_library.title")), owner_artifacts_path,
@@ -95,8 +95,8 @@
           <%= link_to admin_project_intakes_path,
                       class: "rc-nav-link wa-inbox-nav #{'active' if owner_requests_active}", aria: { current: ("page" if owner_requests_active) } do %>
             <%= rc_icon_label("inboxes", t("requests_hub.title")) %>
-            <% if owner_signed_in? && owner_unread_intake_count.positive? %>
-              <span class="wa-unread-count" aria-label="<%= t("intake.unread_count", count: owner_unread_intake_count) %>"><%= owner_unread_badge_label %></span>
+            <% if owner_signed_in? && (owner_unread_intake_count.positive? || ClientRequestPilot.enabled?(request: request)) %>
+              <span data-wa-badge="owner_requests" class="wa-unread-count <%= "d-none" if owner_unread_intake_count.zero? %>" <%= "hidden" if owner_unread_intake_count.zero? %> aria-label="<%= t("intake.unread_count", count: owner_unread_intake_count) %>"><%= owner_unread_badge_label %></span>
             <% end %>
           <% end %>
       <% end %>

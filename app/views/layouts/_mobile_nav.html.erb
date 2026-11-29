@@ -16,7 +16,7 @@
           <% unread_invites = ClientRequestInvitation.unread_addressed_to(current_user).count %>
           <%= link_to addressed_client_invitations_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'addressed_client_invitations'}", aria: { current: ("page" if controller_path == "addressed_client_invitations") } do %>
             <%= rc_icon_label("inboxes", t("addressed_invitation.inbox")) %>
-            <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
+            <span data-wa-badge="client_invites" class="wa-unread-count <%= "d-none" if unread_invites.zero? %>" <%= "hidden" if unread_invites.zero? %>><%= unread_invites > 99 ? "99+" : unread_invites %></span>
           <% end %>
     <%= link_to rc_icon_label("calendar3", t("nav.calendar")), client_calendar_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } %>
     <%= link_to rc_icon_label("clipboard2-plus", t("nav.new")), new_client_request_path,
@@ -55,8 +55,8 @@
                 aria: { label: t("requests_hub.title"), current: ("page" if ['admin/project_intakes', 'owner_invitations', 'owner_requirements'].include?(controller_path)) } do %>
       <span class="rc-mobile-dock-icon wa-unread-mobile-icon">
         <i class="bi bi-inboxes" aria-hidden="true"></i>
-        <% if owner_unread_intake_count.positive? %>
-          <span class="wa-unread-count wa-unread-count--mobile" aria-label="<%= t("intake.unread_count", count: owner_unread_intake_count) %>"><%= owner_unread_badge_label %></span>
+        <% if owner_unread_intake_count.positive? || ClientRequestPilot.enabled?(request: request) %>
+          <span data-wa-badge="owner_requests" class="wa-unread-count wa-unread-count--mobile <%= "d-none" if owner_unread_intake_count.zero? %>" <%= "hidden" if owner_unread_intake_count.zero? %> aria-label="<%= t("intake.unread_count", count: owner_unread_intake_count) %>"><%= owner_unread_badge_label %></span>
         <% end %>
       </span>
       <span class="rc-mobile-dock-label"><%= t("requests_hub.title") %></span>
