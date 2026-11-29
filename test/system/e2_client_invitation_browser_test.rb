@@ -146,6 +146,38 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
 
+  test "client badges follow canonical unread changes without page navigation" do
+    owner = make_test_owner("badge-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("badge-client-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    badge = "header [data-wa-badge='client_invites']"
+    assert_selector "#{badge}[hidden].d-none", visible: :all, count: 2
+    page.execute_script("document.body.dataset.badgeAcceptance = 'same-document'")
+    invite = workspace.client_request_invitations.create!(
+      recipient_user: client, delivery_key: SecureRandom.hex(16),
+      seed_title: "Synthetic badge invitation", seed_project_type: "rails_bugfix",
+      seed_goal: "Synthetic private owner hypothesis", service_version_ids: [],
+      expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{badge}:not([hidden])", text: "1", count: 2, wait: 25
+    assert_selector "nav.rc-mobile-dock--client [data-wa-badge='client_invites']:not([hidden])", text: "1", visible: :all
+    assert_nil invite.reload.recipient_read_at
+    invite.update!(recipient_read_at: Time.current)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{badge}[hidden].d-none", visible: :all, count: 2, wait: 25
+    assert_selector "nav.rc-mobile-dock--client [data-wa-badge='client_invites'][hidden].d-none", visible: :all
+    assert_selector "body[data-badge-acceptance='same-document']"
+    assert_current_path client_home_path
+  end
+
   test "compact composer sends selected contact a reviewed public proposal" do
     owner = make_test_owner("e2-compact-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, _, _, capabilities = approved_profile_for(owner)
