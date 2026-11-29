@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Live badge Chrome PASS; notification feed browser candidate
+
+- Exact b404937e544110a689885c5a5d6c39e782875e82 all four workflows SUCCESS: Rails push 46296143065 / PR 46296148216; Security push 46296143064 / PR 46296148183. Same-document zero/one/zero badge Chrome test passed. Feed implementation d263950 Security both PASS, Rails running at initial check.
+- CODE ea846badde6f174f72ec7f1c607e3bb233dbdd2e adds Chrome test for unread feed live insertion/removal, same document, no implicit read receipt, other recipient exclusion and all filter retention. Synthetic DB transitions exercise projection, not full multi-session delivery. CI pending. NEXT=confirm cumulative CI then owner notification projection, followed by request lists/calendar/library. Local c1909bd and PID 1612010 unchanged; manual visual/two-account acceptance still open. No migration, no production changes.
+
 ## 2026-11-29 — Badge hardening CI PASS; live client notification feed candidate
 
 - Exact c65885ff2e091a4b8f2e3cb3a3305f5fd896f7c1: Rails CI 46295855187 / 46295861112 and Security 46295855259 / 46295861102 all SUCCESS. Dedicated live badge Chrome test b404937e Security both PASS, Rails pending at initial check.
