@@ -1,0 +1,26 @@
+# CF0 — Invitation draft submission privacy, event projections and outbox metadata
+
+Audit date: 2026-11-29. Repository: `TheGor-365/rails_calendar`. Draft PR #81. This is a branch-only engineering checkpoint, **not** a production release or manual two-account acceptance.
+
+## Invariant
+Before a verified client explicitly submits an invitation-derived `ProjectIntake`, the owner may see their original proposal and the fact that it was claimed, **not** the client's edited title, goal, questionnaire/scope revisions, requirements, AI outputs linked to that intake, event-derived timestamps/titles, direct intake URLs or exportable draft IDs. On submission the normal workspace/role authorization applies. Existing immutable events and outbox records must not be purged.
+
+## Exact commits and automated evidence
+- `ebb0767b095634466eeda21dbfe14b2ccfbf8f02`: `ProjectIntake.submitted_for_owner` and owner route/list/library/AI gating. `fc399c10759ea29ea3225b76e066476ebff19c14`: first before/after test. `e2112fae2fa193dc7793b477be4508427e3afe2a`: original checkpoint. Initial Rails CI **failed** with three older tests expecting pre-submit owner visibility and one unhandled `RecordNotFound`, not a green release.
+- `9bda4376a9ed35003fe7383c2f12558a21bf796e`: direct hidden owner spec lookup returns HTTP 404; older owner-phase tests now explicitly submit first. **All four workflows SUCCESS** (Rails push 46302251101, PR 46302256129; Security push 46302251075, PR 46302256107).
+- `c92b43ce2306687ae33cbc3883105691d9a720ac`: owner-visible `ActivityEvent` SQL scope; journal/list/export, unread and read endpoints, notification all/live, calendar canonical and fallback sources, outgoing intake links and invitation linked-ID export gated until submit. Adds synthetic before/after controller regression. **All four workflows SUCCESS** (Rails push 46302516483, PR 46302521436; Security push 46302516510, PR 46302521423), including PG18 schema/upgrade jobs.
+- `6c3cad75eab3513da36a95d81a16179fcda0b800`: `DomainOutboxEvent.visible_for_owner` applied only to read-only `DomainOutbox::Health` metrics/preview; owner cabinet open-intake count now workspace scoped and excludes unsubmitted drafts. Replayer still sees the full queue; no replay or deletion performed.
+- `24d908099b19381a68fcbe34804af45c45272f5f`: corrected test assertion block precedence in outbox privacy regression. On initial review, Security Audit push/PR PASS, PG18 schema/upgrade and Rails model/controller steps PASS; Rails browser stage still running. Confirm exact-SHA completion separately.
+
+## Read-only source review
+- `OwnerArtifactsController` intake-linked AI entries and requirement exports already use `submitted_for_owner`; invitations retain only owner-authored seed and preliminary preview. Linked intake ID is withheld until explicit submission.
+- `OwnerAiAssistantController` uses owner professional-profile entries; `OwnerAiConversationsController` scopes conversations/files to signed-in owner's workspace; `OwnerAi::Navigator` dynamically searches owner service offerings, not draft intake titles. No provider calls made by this audit.
+- Outbox envelopes have identifiers/types/versions, not client answer bodies. Their owner-facing health view nevertheless disclosed early activity types, counts and timing, so it now redacts hidden draft rows. **Operator health totals are intentionally privacy-filtered and may differ from the raw replay backlog.** Do not use them as global queue reconciliation.
+- `ClientRequestInvitation` issued/claimed records remain owner-visible because they describe the owner's proposal and accepted invitation state. The client's `ProjectIntake` contents and revisions stay hidden.
+
+## Open acceptance / risks
+1. Verify all four workflows for exact `24d9080` and inspect failures if any. No claim of finished Rails/browser CI until confirmed.
+2. Fresh synthetic two-role Chrome test: owner and client across reissue/claim/draft edits/reload/submit; all direct links, JSON/TXT, unread counts, journal, month/day/hour calendar, Outbox, AI/library. Include other-owner and anonymous negative cases. The automated tests are not equivalent to operator acceptance.
+3. Review other cross-surface query paths (e.g. future project/calendar/AI source renderers), stale cache/history, and export content before a release. No migration, no historical event purge, no local review DB changes, no Railway/production changes.
+
+Next after privacy CI: dynamic calendar and library projection scoped by role; REL.0 backup/restore, production SHA and explicit release authorization remain independent hard gates.

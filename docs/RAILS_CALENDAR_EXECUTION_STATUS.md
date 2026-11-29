@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0 draft privacy: journal, notification, calendar and outbox read projections
+
+- Code `9bda437` fixes the prior red Rails CI without weakening the submission boundary (all four workflows PASS). Code `c92b43c` hides unsent client events in owner journal/export/notifications/live/calendar/outgoing links (all four workflows PASS). Code `6c3cad7` + regression correction `24d9080` redacts read-only outbox health metadata and owner cabinet counts; latest cumulative CI requires confirmation. Historical sources remain intact; replayer unmodified, no migrations, no local DB changes and no production deployment. Full evidence/risk register: [CF0 privacy projections](CF0_SUBMISSION_PRIVACY_PROJECTIONS_2026-11-29.md). NEXT=confirm latest CI, two-account negative acceptance, then dynamic calendar/library and scoped release gate.
+
 ## 2026-11-29 — Explicit submission privacy boundary, first slice
 
 - Previous HEAD 0969216 all four CI PASS; cd2c44a PR PASS, push failed once in unrelated WhiteAtlasSpecWorkbenchTest filter assertion (528 Rails tests / 8535 assertions PASS, browser 80 tests / one failure). Stability investigation remains open.
