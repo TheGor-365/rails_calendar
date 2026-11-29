@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Continuous product delivery and living checklist adopted
+
+- Owner directs functionality first, each new independently usable feature manually reviewed by operator after CI and incrementally released to Railway; production must not lag until CF8. Mandatory [delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md) and [living checklist](RAILS_CALENDAR_DELIVERY_CHECKLIST.md), NEXT CF0.1, RELEASE_NEXT REL.0 parallel. Existing CF0–CF8 scope and safety gates preserved. Prior release ordering superseded; production authorization remains exact SHA/target/migration scoped. Existing local bc2dc85 unchanged. No functional changes, deployment or production verification performed in this documentation commit.
+
+
 ## 2026-11-29 — Owner-directed commercial funnel priority and new-chat handoff
 
 - User screenshots: branded unsaved warning visible, verified client cabinet and public catalogue render; outgoing expired/revoked invitations. Client avatar broken persists. Manual cancel/discard/Back and exact 390/320 not established. Local exact bc2dc85 unchanged. Owner requests full two-entry funnel through spec/diff/agreement/project/calendar/delivery, competence readiness and private capacity, reversed role projections. Owner allows bounded real Grok tests with existing explicit consent/cap. New CF0–CF8 plan and handoff linked below; supersedes old next sequencing (standalone Email Composer folded into invitation slice). Start CF0 invitation expiry/claim/reissue and common lifecycle. No implementation, deployment or actual paid call in this docs commit.

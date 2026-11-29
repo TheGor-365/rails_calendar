@@ -1,5 +1,8 @@
 # Rails Calendar / White Atlas — PRODUCT-FIRST delivery plan
 
+> **2026-11-29 continuous-delivery decision:** [Living checklist](RAILS_CALENDAR_DELIVERY_CHECKLIST.md) is the execution cursor; [mandatory release protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md) governs each functional slice. Start CF0.1 + parallel REL.0. Develop functionality first, CI, operator browser acceptance, incremental safe production release and smoke; do not wait until CF8 to publish. Preserve historical scope and release safety gates. Older timing instructions below are superseded, not evidence of completion.
+
+
 > **2026-11-29 owner-directed priority update:** [Commercial Funnel Master Plan](RAILS_CALENDAR_COMMERCIAL_FUNNEL_MASTER_PLAN_2026-11-29.md) governs next implementation order CF0–CF8; [handoff](RAILS_CALENDAR_NEXT_CHAT_MASTER_2026-11-29.md). Historical sequencing below retained for context, existing safety/release gates remain. Start CF0 invitation lifecycle, not old immediate-next steps. This is a plan, not acceptance.
 
 
