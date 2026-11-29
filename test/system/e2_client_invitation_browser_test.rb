@@ -146,6 +146,52 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
 
+  test "owner notification feed refreshes in place and respects workspace and read state" do
+    owner = make_test_owner("owner-feed-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    other_owner = make_test_owner("foreign-feed-#{SecureRandom.hex(4)}@example.test")
+    other_workspace, = approved_profile_for(other_owner)
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit owner_notifications_path(filter: "unread")
+    assert_selector "[data-wa-live-notifications='unread']"
+    page.execute_script("document.body.dataset.ownerFeedAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live owner notification",
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = other_workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic owner notification",
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    event = workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
+      subject_id: invite.id, kind: "invitation_issued")
+    other_event = other_workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
+      subject_id: foreign.id, kind: "invitation_issued")
+    selector = "[data-owner-notification-id='#{event.id}']"
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{selector}.wa-notifications__unread", wait: 25
+    assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
+    refute ActivityEventRead.exists?(owner_user_id: owner.id, activity_event_id: event.id)
+    assert_selector "body[data-owner-feed-acceptance='same-document']"
+    Activity::Inbox.mark_read!(owner: owner, event: event)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_no_selector selector, wait: 25
+    assert_selector "body[data-owner-feed-acceptance='same-document']"
+    assert_current_path owner_notifications_path, ignore_query: true
+    click_link I18n.t("notifications.all")
+    assert_selector "#{selector}:not(.wa-notifications__unread)"
+    assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
+  end
+
   test "client notification feed refreshes without replacing the document or consuming read receipts" do
     owner = make_test_owner("feed-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)
