@@ -10,3 +10,6 @@ en:
     submitted: "Request submitted"
     revoked: "Invitation withdrawn"
     request_created: "Request created"
+    message: "Client message"
+    spec_published: "Specification published"
+    spec_reviewed: "Specification reviewed"

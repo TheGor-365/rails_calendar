@@ -45,6 +45,19 @@ class ClientCalendarController < ApplicationController
       .pluck(:id, :title, :created_at).each do |id, title, at|
         events << { kind: "request_created", title: title, at: at, path: client_request_path(id) }
       end
+    # Only client-authored messages and explicitly published specifications.
+    # Assistant acknowledgements and private owner drafts are not contact events.
+    IntakeMessage.where(project_intake_id: requests.select(:id), role: "client", created_at: range)
+      .joins(:project_intake).pluck(:project_intake_id, "project_intakes.title", "intake_messages.created_at").each do |id, title, at|
+        events << { kind: "message", title: title, at: at, path: client_request_path(id) }
+      end
+    specs = IntakeSpecVersion.where(project_intake_id: requests.select(:id)).where.not(owner_approved_at: nil)
+    { owner_approved_at: "spec_published", client_reviewed_at: "spec_reviewed" }.each do |column, kind|
+      specs.where(column => range).joins(:project_intake)
+        .pluck(:project_intake_id, "project_intakes.title", "intake_spec_versions.#{column}").each do |id, title, at|
+          events << { kind: kind, title: title, at: at, path: client_request_path(id) }
+        end
+    end
     events.sort_by { |event| [event[:at], event[:kind], event[:path]] }
   end
 

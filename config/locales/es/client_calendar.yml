@@ -10,3 +10,6 @@ es:
     submitted: "Solicitud enviada"
     revoked: "Invitación retirada"
     request_created: "Solicitud creada"
+    message: "Mensaje del cliente"
+    spec_published: "Especificación publicada"
+    spec_reviewed: "Especificación revisada"

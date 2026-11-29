@@ -10,3 +10,6 @@ ru:
     submitted: "Заявка отправлена"
     revoked: "Приглашение отозвано"
     request_created: "Заявка создана"
+    message: "Сообщение клиента"
+    spec_published: "ТЗ опубликовано"
+    spec_reviewed: "ТЗ просмотрено"
