@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0 local migration applied / schema dump launch blocker
+
+- Operator terminal evidence: exact local HEAD 286ea5c5f703f6ba010f5a15f7844cd9e308522b; named review PostgreSQL 16.11 DB only. Custom-format backup created (11 MB DB, 256 KB backup directory), archive readable and SHA256 verified; actual restore not tested. Old review Puma stopped. Migration 20261129090000 applied successfully, nullable bigint reissued_from_invitation_id present; invitation count unchanged 2 -> 2.
+- Local migration PASS, full rollout NOT PASS: Rails regenerated tracked db/schema.rb despite SCHEMA_DUMP=false; clean-tree guard correctly blocked preview, HTTP 000. Preserve generated schema and diff outside checkout, restore only tracked schema to exact HEAD after verifying sole modification, then launch existing guarded preview. Generated schema reconciliation remains open; no repeat migration, no DB rollback, no production or AI calls. NEXT=CF0.2 local launch and browser acceptance, then CF0.3. RELEASE_NEXT=REL.0 unchanged.
+
 ## 2026-11-29 — CF0 reissue code and real REL.0 production inventory
 - **CI final readback 2026-11-29:** exact feature SHA 71652dddf3c9a8bfcd4204a63ae3d7c225c06c92: Rails CI push SUCCESS [46256710967](https://github.com/TheGor-365/rails_calendar/actions/runs/46256710967), PR SUCCESS [46256716121](https://github.com/TheGor-365/rails_calendar/actions/runs/46256716121); Security push SUCCESS [46256711040](https://github.com/TheGor-365/rails_calendar/actions/runs/46256711040), PR SUCCESS [46256716096](https://github.com/TheGor-365/rails_calendar/actions/runs/46256716096). CF0.1 DONE as source audit; CF0.2 CI_PASS but not LOCAL_PASS; no production deployment.
 
