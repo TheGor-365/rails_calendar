@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Cumulative contact package CI PASS and dedicated browser coverage
+
+- Exact 87bcf376cee07a9daf67fd177e81fa334381c372: Rails CI push 46287991158 and PR 46287995576 SUCCESS; Security push 46287991169 and PR 46287995562 SUCCESS. Both PG18 jobs, model/controller and browser stages passed. Contact registry/cards, identity binding, compact composer and shared preview now CI_PASS at this SHA, not LOCAL_PASS.
+- CODE c1909bd63a1b37a56fd78b1a7a5fbf6708eac906 adds Chrome scenario for preselected known contact, collapsed reissue editor, live approved preview, addressed send, recipient notification/read, private seed exclusion and no provider calls. Dedicated new browser scenario CI pending. No runtime code or migration in this commit. NEXT=verify dedicated Chrome scenario, then guarded local update from 517cdea with migration 20261129110000 and fresh backup, before extending lifecycle/event scope. Contact blocking and full event automation remain open. Production unchanged.
+
 ## 2026-11-29 — Contact CI throttle regression isolation
 
 - Exact f0891fd Rails CI push/PR failed; both Security audits and PG18 clean/upgrade jobs passed. Rails 524 runs / 8219 assertions / 0 failures / 1 error. Log points to login helper on sixth login within the extended addressed-delivery scenario; AccountSessionsController enforces AdminLoginWindow MAX_ATTEMPTS=5 per IP/minute. No production throttle changes. CODE 87bcf376cee07a9daf67fd177e81fa334381c372 splits contact ACL into separate integration scenario (four logins), retains addressed replay and calendar checks in original scenario (five logins), adds explicit redirect assertion to login helper. Exact CI pending. NEXT=green cumulative CI before additional contact lifecycle scope or local migration; local 517cdea and production unchanged.
