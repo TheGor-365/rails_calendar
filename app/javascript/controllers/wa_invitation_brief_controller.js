@@ -69,6 +69,7 @@ export default class extends Controller {
     for (const input of this.serviceTargets) {
       if (!this.manualServiceIds.has(input.value)) input.checked = suggested.has(input.value)
     }
+    this.element.dispatchEvent(new CustomEvent("wa:services-updated", { bubbles: true }))
   }
 
   compose(event) {

@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // E2: issue a one-time invitation without leaving the owner's working draft.
 // Token is intentionally only held in page memory and disappears on reload.
 export default class extends Controller {
-  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient", "submitIcon", "submitLabel", "previewTitle", "previewCategory", "previewText", "previewServices", "editor"]
+  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient", "submitIcon", "submitLabel", "previewTitle", "previewCategory", "previewText", "previewServices", "previewSummary", "previewServiceSection", "editor"]
   static values = { error: String, issued: String }
 
   connect() {
@@ -12,6 +12,7 @@ export default class extends Controller {
     this.revealInvalid = this.revealInvalid.bind(this)
     this.element.addEventListener("input", this.refreshPreview)
     this.element.addEventListener("change", this.refreshPreview)
+    this.element.addEventListener("wa:services-updated", this.refreshPreview)
     this.element.addEventListener("invalid", this.revealInvalid, true)
     this.refreshPreview()
   }
@@ -19,6 +20,7 @@ export default class extends Controller {
   disconnect() {
     this.element.removeEventListener("input", this.refreshPreview)
     this.element.removeEventListener("change", this.refreshPreview)
+    this.element.removeEventListener("wa:services-updated", this.refreshPreview)
     this.element.removeEventListener("invalid", this.revealInvalid, true)
   }
 
@@ -38,13 +40,22 @@ export default class extends Controller {
     this.previewTitleTarget.textContent = form.querySelector("#proposal_seed_title")?.value || ""
     this.previewCategoryTarget.textContent = form.querySelector("#proposal_seed_project_type")?.selectedOptions[0]?.textContent || ""
     this.previewTextTarget.textContent = form.querySelector("#proposal_share_preview")?.checked ?
-      form.querySelector("#proposal_approved_client_preview")?.value || "" : ""
+      form.querySelector("#proposal_approved_client_preview")?.value.trim() || "" : ""
+    this.previewSummaryTarget.hidden = !this.previewTextTarget.textContent
     this.previewServicesTarget.replaceChildren()
-    form.querySelectorAll('input[name="service_version_ids[]"]:checked').forEach(input => {
+    const selected = Array.from(form.querySelectorAll('input[name="service_version_ids[]"]:checked'))
+      .sort((a, b) => Number(a.value) - Number(b.value))
+    selected.forEach(input => {
       const item = document.createElement("li")
-      item.textContent = input.closest("label")?.lastElementChild?.textContent || ""
+      const icon = document.createElement("i")
+      icon.className = "bi bi-check2-circle"
+      icon.setAttribute("aria-hidden", "true")
+      const label = document.createElement("span")
+      label.textContent = input.closest("label")?.lastElementChild?.textContent || ""
+      item.append(icon, label)
       this.previewServicesTarget.append(item)
     })
+    this.previewServiceSectionTarget.hidden = !selected.length
   }
 
   recipientChanged() {

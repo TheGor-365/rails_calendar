@@ -25,17 +25,8 @@
       <h2><%= t("e2_handoff.client_view_heading") %></h2>
     </div>
     <p class="rc-hint"><%= t("e2_handoff.client_view_hint") %></p>
-    <p class="rc-hint"><%= t("e2.preview_category", category: rc_intake_type(@invitation.seed_project_type)) %></p>
-    <h3><%= @invitation.seed_title %></h3>
-    <% if @invitation.approved_client_preview.present? %>
-      <p class="wa-invite-owner-artifact__text"><%= @invitation.approved_client_preview %></p>
-    <% else %>
-      <p class="rc-hint"><%= t("e2_handoff.not_shared") %></p>
-    <% end %>
-    <% if @invitation.published_versions.any? %>
-      <h3><%= t("e2.services") %></h3>
-      <ul><% @invitation.published_versions.each do |version| %><li><%= version.title %></li><% end %></ul>
-    <% end %>
+    <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: @invitation.approved_client_preview, services: @invitation.published_versions.map(&:title), live: false %>
+    <% if @invitation.approved_client_preview.blank? %><p class="rc-hint"><%= t("e2_handoff.not_shared") %></p><% end %>
     <p class="rc-hint"><%= t("e2.not_agreement") %></p>
   </section>
 
