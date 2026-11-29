@@ -628,6 +628,73 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+
+  test "CF0 expired invitation reissue links the history and creates one verified client draft" do
+    login(@owner)
+    original_token = issue_invitation
+    source = ClientRequestInvitation.order(:id).last
+    source.update!(expires_at: 1.minute.ago)
+
+    get owner_invitations_path
+    assert_response :success
+    assert_select "a[href=?]", owner_invitations_path(from_invitation_id: source.id), minimum: 1
+    get owner_invitations_path(from_invitation_id: source.id)
+    assert_response :success
+    assert_select "input[name='proposal[reissued_from_invitation_id]'][value=?]", source.id.to_s
+
+    assert_difference("ClientRequestInvitation.count", 1) do
+      post owner_invitations_path, as: :json, params: {
+        proposal: proposal.merge(reissued_from_invitation_id: source.id),
+        service_version_ids: [@offering.published_version_id]
+      }
+      assert_response :created
+    end
+    fresh_token = URI(response.parsed_body.fetch("url")).fragment.delete_prefix("token=")
+    fresh = ClientRequestInvitation.order(:id).last
+    assert_equal source.id, fresh.reissued_from_invitation_id
+    assert_equal [fresh.id], source.reissued_invitations.pluck(:id)
+    assert_equal :expired, source.reload.state
+    assert_equal ClientRequestInvitation.digest_for(original_token), source.token_digest
+    refute_equal fresh.token_digest, source.token_digest
+    assert_equal :invited, fresh.state
+
+    get owner_invitation_path(fresh)
+    assert_response :success
+    assert_select "a[href=?]", owner_invitation_path(source), minimum: 1
+
+    sign_out
+    post client_invitation_preview_path, params: { invite_token: original_token }
+    assert_response :gone
+    post client_invitation_preview_path, params: { invite_token: fresh_token }
+    assert_redirected_to client_invitation_preview_path
+    login(@client)
+    assert_difference("ProjectIntake.count", 1) { post claim_client_invitation_path }
+    intake = @client.client_project_intakes.order(:id).last
+    assert_redirected_to edit_client_request_path(intake)
+    get client_home_path
+    assert_response :success
+    assert_select "a[href=?]", edit_client_request_path(intake), minimum: 1
+    assert_no_difference("ProjectIntake.count") { post claim_client_invitation_path }
+  end
+
+  test "CF0 reissue rejects forged foreign workspace sources and malformed ids" do
+    login(@owner)
+    issue_invitation
+    source = ClientRequestInvitation.last
+    sign_out
+    login(@owner_b)
+
+    [source.id.to_s, "invalid"].each do |forged_id|
+      assert_no_difference("ClientRequestInvitation.count") do
+        post owner_invitations_path, as: :json, params: {
+          proposal: proposal.merge(reissued_from_invitation_id: forged_id),
+          service_version_ids: []
+        }
+        assert_response :not_found
+      end
+    end
+  end
+
   test "reused invitation shows saved AI draft but does not publish client preview or generate again" do
     login(@owner)
     issue_invitation

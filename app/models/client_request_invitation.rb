@@ -9,6 +9,9 @@ class ClientRequestInvitation < ApplicationRecord
   belongs_to :owner_ai_entry, class_name: "AiSpendEntry", optional: true
   belongs_to :claimed_by_user, class_name: "User", optional: true
   belongs_to :project_intake, optional: true
+  belongs_to :reissued_from_invitation, class_name: "ClientRequestInvitation", optional: true
+  has_many :reissued_invitations, class_name: "ClientRequestInvitation",
+           foreign_key: :reissued_from_invitation_id, inverse_of: :reissued_from_invitation
 
   validates :token_digest, presence: true, uniqueness: true,
             format: { with: /\A[0-9a-f]{64}\z/ }
@@ -22,6 +25,7 @@ class ClientRequestInvitation < ApplicationRecord
   validates :brief_notes, length: { maximum: 350 }
   validates :approved_client_preview, length: { maximum: 1200 }
   validate :owner_ai_entry_is_scoped
+  validate :reissue_source_is_scoped, on: :create
 
   def self.digest_for(raw_token)
     OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, "rc-e2-invitation-v1:#{raw_token}")
@@ -89,6 +93,15 @@ class ClientRequestInvitation < ApplicationRecord
 
 
   private
+
+  def reissue_source_is_scoped
+    return unless reissued_from_invitation_id
+
+    source = reissued_from_invitation
+    if source.nil? || source.workspace_id != workspace_id || source.id == id
+      errors.add(:reissued_from_invitation, "must belong to the same workspace")
+    end
+  end
 
   def valid_fact_reviews
     ok = client_fact_reviews.is_a?(Hash) &&

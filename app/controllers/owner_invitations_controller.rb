@@ -23,7 +23,8 @@ class OwnerInvitationsController < ApplicationController
         brief_notes: source.brief_notes,
         owner_ai_entry_id: source.owner_ai_entry_id,
         approved_client_preview: source.approved_client_preview,
-        service_version_ids: source.valid_published_versions? ? source.service_version_ids : []
+        service_version_ids: source.valid_published_versions? ? source.service_version_ids : [],
+        reissued_from_invitation: source
       )
     elsif params.key?(:from_invitation_id)
       return head :not_found
@@ -36,6 +37,14 @@ class OwnerInvitationsController < ApplicationController
     ids_valid = raw_ids.length <= 6 && raw_ids.uniq.length == raw_ids.length &&
       raw_ids.all? { |id| id.to_s.match?(/\A[1-9]\d*\z/) }
     @invitation = @workspace.client_request_invitations.new(proposal_params)
+    source_id = params[:proposal].is_a?(ActionController::Parameters) ?
+      params[:proposal][:reissued_from_invitation_id].to_s : ""
+    if source_id.present?
+      return head :not_found unless source_id.match?(/\A[1-9]\d*\z/)
+      source = @workspace.client_request_invitations.find_by(id: source_id)
+      return head :not_found unless source
+      @invitation.reissued_from_invitation = source
+    end
     raw_proposal = params[:proposal]
     raw_selections = raw_proposal.is_a?(ActionController::Parameters) ? raw_proposal[:brief_selections] : nil
     raw_decisions = raw_proposal.is_a?(ActionController::Parameters) ? raw_proposal[:brief_decisions] : nil
@@ -98,6 +107,7 @@ class OwnerInvitationsController < ApplicationController
         payload = {
           type: "rails_calendar_invitation_v1",
           invitation_id: @invitation.id,
+          reissued_from_invitation_id: @invitation.reissued_from_invitation_id,
           title: @invitation.seed_title,
           project_category: @invitation.seed_project_type,
           owner_hypothesis: @invitation.seed_goal,

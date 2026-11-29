@@ -45,6 +45,10 @@
       }
     } do %>
       <%= hidden_field_tag "proposal[owner_ai_entry_id]", @invitation&.owner_ai_entry_id, id: "proposal_owner_ai_entry_id" %>
+      <% if @invitation&.reissued_from_invitation_id.present? %>
+        <%= hidden_field_tag "proposal[reissued_from_invitation_id]", @invitation.reissued_from_invitation_id %>
+        <p class="rc-hint"><%= t("e2_handoff.reissued_from", id: @invitation.reissued_from_invitation_id) %></p>
+      <% end %>
       <div class="wa-invite-brief-grid">
       <div class="rc-field mb-3">
         <%= label_tag "proposal_seed_title", t("e2.seed_title"), class: "rc-field-label" %>
@@ -271,6 +275,11 @@
                   owner_invitation_path(invite), class: "rc-action rc-action--quiet rc-action--small" %>
               <%= link_to rc_icon_label("download", t("e2_handoff.export")),
                   owner_invitation_path(invite, format: :json), class: "rc-action rc-action--quiet rc-action--small" %>
+              <% if invite.claimed_at.nil? && (invite.revoked_at.present? || invite.expires_at <= Time.current) %>
+                <%= link_to rc_icon_label("copy", t("e2_handoff.reuse_as_new")),
+                    owner_invitations_path(from_invitation_id: invite.id),
+                    class: "rc-action rc-action--quiet rc-action--small" %>
+              <% end %>
             </div>
             <% if invite.claimed_at.nil? && invite.revoked_at.nil? && invite.expires_at.future? %>
               <%= button_to t("e2.revoke_action"), revoke_owner_invitation_path(invite),

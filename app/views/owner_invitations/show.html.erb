@@ -11,6 +11,11 @@
   <% end %>
   <%= render "shared/wa_banner", variant: :detail, icon: "send", path: t("e2.owner_eyebrow") + " / " + @invitation.id.to_s, title: @invitation.seed_title, extra_class: "wa-invite-hero mb-4", metadata: banner_metadata, actions: banner_actions %>
 
+  <% if @invitation.reissued_from_invitation_id.present? %>
+    <p class="rc-hint"><%= link_to t("e2_handoff.reissued_from", id: @invitation.reissued_from_invitation_id),
+          owner_invitation_path(@invitation.reissued_from_invitation_id) %></p>
+  <% end %>
+
   <section class="wa-invite-owner-artifact">
     <div class="wa-invite-owner-artifact__heading">
       <i class="bi bi-eye" aria-hidden="true"></i>
