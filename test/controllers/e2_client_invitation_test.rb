@@ -1405,6 +1405,46 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     refute response.parsed_body.key?("requests")
   end
 
+  test "owner intake routes and live lists exclude private invitation drafts until submission" do
+    invite = @workspace.client_request_invitations.create!(
+      seed_title: "Synthetic private draft boundary", seed_project_type: "rails_bugfix",
+      seed_goal: @seed, recipient_user: @client, delivery_key: SecureRandom.hex(16),
+      service_version_ids: [], expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    intake = OwnerInvitations::Claim.call(invitation: invite, client: @client)
+    intake.update!(title: "Private synthetic unsent title", goal: "Private synthetic unsent client requirements")
+    login(@owner)
+    get admin_project_intakes_path
+    assert_response :success
+    assert_select "[data-owner-request-id='#{intake.id}']", count: 0
+    get workspace_badges_path(participant: @owner.id, requests: "owner")
+    assert_response :success
+    refute_includes response.parsed_body.dig("requests", "html"), intake.title
+    get project_intake_path(intake)
+    assert_response :not_found
+    get edit_spec_admin_project_intake_path(intake)
+    assert_response :not_found
+    get owner_requirements_path(intake)
+    assert_response :not_found
+    post owner_requirements_path(intake)
+    assert_response :not_found
+    sign_out
+    login(@client)
+    get edit_client_request_path(intake)
+    assert_response :success
+    invite.update!(client_fact_reviews: { "title" => "confirmed", "project_type" => "confirmed", "goal" => "confirmed" })
+    post submit_client_request_path(intake)
+    assert_redirected_to client_request_path(intake)
+    sign_out
+    login(@owner)
+    get project_intake_path(intake)
+    assert_response :success
+    get workspace_badges_path(participant: @owner.id, requests: "owner")
+    assert_response :success
+    assert_includes response.parsed_body.dig("requests", "html"), intake.title
+  end
+
   test "badge snapshot is read only and scoped to the authenticated participant" do
     get workspace_badges_path(participant: @owner.id)
     assert_response :not_found
