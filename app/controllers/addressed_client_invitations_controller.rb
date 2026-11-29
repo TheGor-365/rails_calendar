@@ -6,6 +6,7 @@ class AddressedClientInvitationsController < ApplicationController
 
   def index
     @invitations = ClientRequestInvitation.addressed_to(current_user).order(created_at: :desc, id: :desc).limit(50)
+    @requests = current_user.client_project_intakes.includes(:client_request_invitation).order(created_at: :desc, id: :desc).limit(50)
   end
 
   def show

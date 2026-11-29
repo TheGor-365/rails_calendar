@@ -14,10 +14,11 @@
               aria: { current: ("page" if [client_home_path, client_cabinet_path].include?(request.path)) } %>
   <% if ClientRequestPilot.enabled?(request: request) %>
           <% unread_invites = ClientRequestInvitation.unread_addressed_to(current_user).count %>
-          <%= link_to addressed_client_invitations_path, class: "rc-mobile-dock-item" do %>
+          <%= link_to addressed_client_invitations_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'addressed_client_invitations'}", aria: { current: ("page" if controller_path == "addressed_client_invitations") } do %>
             <%= rc_icon_label("inboxes", t("addressed_invitation.inbox")) %>
             <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
           <% end %>
+    <%= link_to rc_icon_label("calendar3", t("nav.calendar")), client_calendar_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } %>
     <%= link_to rc_icon_label("clipboard2-plus", t("nav.new")), new_client_request_path,
                 class: "rc-mobile-dock-item #{'is-active' if client_creation_active}",
                 aria: { label: t("client_requests.new_action"), current: ("page" if client_creation_active) } %>

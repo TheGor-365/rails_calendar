@@ -1347,9 +1347,25 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     post claim_addressed_client_invitation_path(invite)
     assert_response :not_found
+    get client_calendar_day_path(date: invite.created_at.in_time_zone.to_date.iso8601)
+    assert_response :success
+    assert_select "[data-client-event='received'] a[href=?]", addressed_client_invitation_path(invite), count: 0
+    refute_includes response.body, invite.seed_title
     sign_out
     login(@client)
     assert_equal 1, ClientRequestInvitation.unread_addressed_to(@client).count
+    date = invite.created_at.in_time_zone.to_date.iso8601
+    assert_no_difference(["ProjectIntake.count", "ActivityEvent.count"]) do
+      get client_calendar_path(date: date)
+      assert_response :success
+      assert_select "a[data-client-calendar-date=?]", date, count: 1
+      get client_calendar_day_path(date: date)
+      assert_response :success
+      assert_select "[data-client-event='received'] a[href=?]", addressed_client_invitation_path(invite), count: 1
+      refute_includes response.body, @seed
+      get client_calendar_day_path(date: "2026-02-30")
+      assert_response :bad_request
+    end
     get addressed_client_invitation_path(invite)
     assert_response :success
     refute_includes response.body, @seed

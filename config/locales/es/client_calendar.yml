@@ -1,0 +1,12 @@
+es:
+  client_calendar:
+    previous: "Periodo anterior"
+    next: "Periodo siguiente"
+    events: "Eventos"
+    empty: "No hay eventos este día"
+    received: "Invitación recibida"
+    read: "Invitación abierta"
+    claimed: "Solicitud iniciada"
+    submitted: "Solicitud enviada"
+    revoked: "Invitación retirada"
+    request_created: "Solicitud creada"
