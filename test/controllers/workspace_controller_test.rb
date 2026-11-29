@@ -40,7 +40,7 @@ class WorkspaceControllerTest < ActionDispatch::IntegrationTest
     assert_select "header.app-header form[action=?]", sign_out_path, count: 1
   end
 
-  test "client dock has three links and sign-out remains in the header" do
+  test "client dock adds requests and creation links only when enabled" do
     client = User.create!(email: "qa-mobile-client@example.test", role: "client",
                           password: "qa-mobile-client-password-2026",
                           email_verified_at: Time.current, signup_consent_at: Time.current,
@@ -50,6 +50,7 @@ class WorkspaceControllerTest < ActionDispatch::IntegrationTest
     get client_cabinet_path
     assert_response :success
     assert_select "nav.rc-mobile-dock--client a.rc-mobile-dock-item", count: 2
+    assert_select "nav.rc-mobile-dock--client a[href=?]", addressed_client_invitations_path, count: 0
     assert_select "nav.rc-mobile-dock--client form[action=?]", sign_out_path, count: 0
     assert_select "header.app-header form[action=?]", sign_out_path, count: 1
 
@@ -58,7 +59,9 @@ class WorkspaceControllerTest < ActionDispatch::IntegrationTest
       ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
       get client_cabinet_path
       assert_response :success
-      assert_select "nav.rc-mobile-dock--client a.rc-mobile-dock-item", count: 3
+      assert_select "nav.rc-mobile-dock--client a.rc-mobile-dock-item", count: 4
+      assert_select "nav.rc-mobile-dock--client a[href=?]", addressed_client_invitations_path, count: 1
+      assert_select "nav.rc-mobile-dock--client a[href=?]", new_client_request_path, count: 1
       assert_select "nav.rc-mobile-dock--client form[action=?]", sign_out_path, count: 0
     ensure
       ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = old_pilot

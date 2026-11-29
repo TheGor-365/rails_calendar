@@ -1367,6 +1367,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     refute_includes response.body, @seed
     refute_includes response.body, "Private owner note"
+    get client_request_path(intake)
+    assert_response :success
+    refute_includes response.body, @seed
+    refute_includes response.body, "Private owner note"
     assert_no_difference("ProjectIntake.count") do
       post claim_addressed_client_invitation_path(invite)
       assert_response :see_other
