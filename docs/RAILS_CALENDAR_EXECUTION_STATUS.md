@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Live client badge browser acceptance candidate
+
+- CODE b404937e544110a689885c5a5d6c39e782875e82 adds Chrome test for zero→one→zero unread badge transitions on the same client document, desktop/mobile DOM, canonical synthetic invitation creation and read timestamp changes, no implicit read on polling. Focus event triggers refresh, up to 25s allowance for scheduled poll. This verifies UI projection, not full two-account network timing or measured load. Prior c65885f Security push/PR PASS; Rails pending at initial check. New browser CI pending. NEXT=green cumulative CI then safe list refresh. Local c1909bd unchanged; visual/two-account manual acceptance and preference migration remain open. No production changes.
+
 ## 2026-11-29 — History refresh CI PASS; badge regression and stale-session hardening
 
 - Exact 7714f1f4d9d939fca565369dc4f6c6562e54582a: Rails CI 46294740886 / 46294746325 and Security 46294740883 / 46294746313 all SUCCESS. In-place anonymous invitation history refresh CI_PASS.
