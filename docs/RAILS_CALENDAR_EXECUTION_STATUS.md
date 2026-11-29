@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Client feed Chrome PASS; owner feed Chrome candidate
+
+- Exact ea846badde6f174f72ec7f1c607e3bb233dbdd2e: Rails CI push 46296713000 / PR 46296718429 and Security push 46296713023 / PR 46296718523 all SUCCESS. Dedicated client live notification feed browser acceptance passed (synthetic data transitions, not full two-account delivery). Owner feed implementation f47e068 Security both PASS; Rails still running at initial check.
+- CODE f88a40b6964d1250ca96f83a3c54cae90942eefa adds dedicated Chrome test of owner notification live insertion/removal, workspace isolation, no implicit read receipt, same-document persistence and all-filter retention with read styling. Uses canonical invitation events and explicit Activity::Inbox receipt; no paid calls or production operations. New CI pending. NEXT=confirm cumulative CI, then live requests projection; calendar/library and manual visual/two-account acceptance remain open. Local c1909bd unchanged; no migration in this slice. Production untouched.
+
 ## 2026-11-29 — Owner notification live projection candidate
 
 - Client feed implementation d263950 previously confirmed all four CI workflows SUCCESS (Rails 46296487560 / 46296492016; Security 46296487604 / 46296492069). At initial check docs HEAD 5f47448 Security both PASS, Rails still running; dedicated client feed Chrome acceptance not yet confirmed.
