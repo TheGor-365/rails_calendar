@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Client request Chrome PASS; owner request browser candidate
+
+- Exact 0ad6a87df92443c4d632e238261f64a61d19c08c all four workflows SUCCESS (Rails 46299535595 / 46299540907; Security 46299535532 / 46299540903). Client incoming invitation and outgoing draft live browser coverage passed. Owner projection test commit 524abfb Security both PASS, Rails still running at initial check.
+- CODE cd2c44ac86cd937082b1d6f89c18517834690be4 adds Chrome scenario for owner request projection: selected outgoing tab, expanded record retained during update attempt, new outgoing records appear after close, foreign workspace excluded, new incoming unread request appears even in inactive panel, selected tab and document retained. Uses synthetic canonical records, not full multi-session delivery. CI pending. NEXT=confirm cumulative CI and audit owner unsubmitted draft visibility/scope before extending calendar and library. Existing local c1909bd and production unchanged; manual acceptance and preference migration open. No new migration.
+
 ## 2026-11-29 — Client request list CI PASS; owner request projection candidate
 
 - Exact 75c0159ef12533de37665300b69ff9eed86ec790 all four workflows SUCCESS (Rails 46299246657 / 46299252268; Security 46299246608 / 46299252281). Dedicated client list Chrome test 0ad6a87 Security both PASS, Rails running at initial check.
