@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Client request lists browser acceptance candidate
+
+- Exact 75c0159ef12533de37665300b69ff9eed86ec790 Security push/PR SUCCESS (46299246608 / 46299252281); Rails 46299246657 / 46299252268 still running at initial check.
+- CODE 0ad6a87df92443c4d632e238261f64a61d19c08c adds Chrome coverage for live incoming invitation, unread marker, canonical claim creating outgoing draft with edit link, removal of unread marker, cross-recipient exclusion for both lists, private seed exclusion and same-document persistence. Uses real Claim service with synthetic fixtures; no full two-account manual acceptance claimed. CI pending. NEXT=confirm cumulative CI and implement owner request lists projection with filter/tab preservation. Calendar/library and local visual acceptance remain open; local c1909bd unchanged, no migration or production changes.
+
 ## 2026-11-29 — Owner notification Chrome PASS; client request lists live candidate
 
 - Exact f47e068d9729111bd0e158f25b3f29617ea5d36b and f88a40b6964d1250ca96f83a3c54cae90942eefa and docs cf4d7e2df986abb1f7c3c2dca654705b7f89eeae: all 12 workflows SUCCESS. Owner feed and dedicated Chrome acceptance CI_PASS.
