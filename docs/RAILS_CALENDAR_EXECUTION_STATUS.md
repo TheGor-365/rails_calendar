@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0.2a addressed delivery code candidate
+
+- Exact terminology SHA 3c0cbe9567f66f1d9d6011ebd996c1e41a6718d4: Rails CI push/PR 46267592780/46267597178 and Security 46267592779/46267597094 all SUCCESS. Local copy not yet updated.
+- CODE SHA e480dfb6c3a859d9407200cb686c75aaaa45236e (21 files): additive migration 20261129100000, recipient FK, read timestamp, workspace-scoped delivery-key unique index; exact known verified client email under local pilot and owner throttling, generic failure (no directory; successful delivery inherently confirms account availability, production contact policy still required). Addressed send does not return a bearer link, duplicate same-key same-recipient returns existing invitation, recipient-only index/preview/read/claim, GET does not mutate read state, desktop/mobile Requests link with unread count, four locales. Addressed claim copies only approved client text or neutral placeholder, not private seed/notes/technical choices; anonymous legacy flow unchanged and privacy review still required. One new integration test covers issue/replay, foreign account denial, unread/read and claim replay/private seed. Additional negative expiry/revoke, approved preview, browser, full submit tests pending. Existing anonymous #3 not silently reassigned.
+- CI queued exact code SHA: Rails 46268211081, Security 46268211071/46268214829. No local migration or browser acceptance yet, no external mail or paid AI. NEXT=CF0.2a exact CI and hardening, then CF0.2b client month/day and unified incoming/outgoing navigation, CF0.3 full submit. Production unchanged; REL.0 still blocked. Schema reconciliation pending.
+
 ## 2026-11-29 — Commercial UI terminology / verified client gap
 
 - Owner requires production-quality commercial names from first implementation across all user-facing locales; no test/demo/pilot/synthetic naming in navigation, page titles or workflow actions. Preserve truthful environment safety consent, backend pilot guards, limits, contracts and technical test identifiers. Do not remove legitimate QA/service testing terminology. Screenshot of authenticated verified client confirms two existing requests only, no new invitation #3, no requests inbox/calendar badge; avatar broken persists. NEXT=CF0.2a, then CF0.2b and CF0.3.
