@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Owner notification live projection candidate
+
+- Client feed implementation d263950 previously confirmed all four CI workflows SUCCESS (Rails 46296487560 / 46296492016; Security 46296487604 / 46296492069). At initial check docs HEAD 5f47448 Security both PASS, Rails still running; dedicated client feed Chrome acceptance not yet confirmed.
+- CODE f47e068d9729111bd0e158f25b3f29617ea5d36b extends existing participant-scoped polling API to owner notifications, shared owner feed partial for initial render and refresh, stable digest of filter/locale/count/event IDs/read receipt flags; preserves mark-all and open actions and selected filter. Existing Stimulus focus/submission guard reused, no additional interval or migration. Integration assertions cover owner feed, unchanged revision and absence of implicit read receipts. CI and dedicated owner browser coverage pending. NEXT=verify cumulative CI and owner live-feed Chrome test, then requests/calendar/library projections. Local c1909bd and production unchanged; manual visual and two-account acceptance remain open.
+
 ## 2026-11-29 — Live badge Chrome PASS; notification feed browser candidate
 
 - Exact b404937e544110a689885c5a5d6c39e782875e82 all four workflows SUCCESS: Rails push 46296143065 / PR 46296148216; Security push 46296143064 / PR 46296148183. Same-document zero/one/zero badge Chrome test passed. Feed implementation d263950 Security both PASS, Rails running at initial check.
