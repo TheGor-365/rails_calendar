@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Commercial UI terminology / verified client gap
+
+- Owner requires production-quality commercial names from first implementation across all user-facing locales; no test/demo/pilot/synthetic naming in navigation, page titles or workflow actions. Preserve truthful environment safety consent, backend pilot guards, limits, contracts and technical test identifiers. Do not remove legitimate QA/service testing terminology. Screenshot of authenticated verified client confirms two existing requests only, no new invitation #3, no requests inbox/calendar badge; avatar broken persists. NEXT=CF0.2a, then CF0.2b and CF0.3.
+- First terminology code slice updates client_requests locales EN/RU/ES/HY (labels, descriptions, examples and workflow copy); safety consent and warnings retained. Full app copy audit, CI and local acceptance pending; not a production release. No recipient delivery code in this slice.
+
 ## 2026-11-29 — Owner reissue browser PASS; addressed client contact priority
 
 - Operator screenshots: source #2 prefilled title/category/brief/services, existing AI draft restored, share approval reset, explicit issue created #3 with one-time link and source link #2. Owner preview excludes unapproved client text; private AI draft remains visible to owner. New invitation appears in owner notifications, month/day calendar and library (3 invitations). History immediately after issue displayed old two records; library later shows three; investigate stale history rendering. No actual provider call evidenced. Do not store the bearer secret shown in screenshot in public repo; treat this local test link as exposed.
