@@ -5,6 +5,7 @@ export default class extends Controller {
   static values = { url: String, role: String }
   connect() {
     if (window.self !== window.top) return
+    this.connected = true
     this.refresh = this.refresh.bind(this)
     this.visibilityChanged = this.visibilityChanged.bind(this)
     document.addEventListener("visibilitychange", this.visibilityChanged)
@@ -15,6 +16,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.connected = false
     window.clearInterval(this.timer)
     this.abort?.abort()
     document.removeEventListener("visibilitychange", this.visibilityChanged)
@@ -27,8 +29,17 @@ export default class extends Controller {
     else this.abort?.abort()
   }
 
+  clearBadges() {
+    this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
+      node.textContent = ""
+      node.removeAttribute("aria-label")
+      node.hidden = true
+      node.classList.add("d-none")
+    })
+  }
+
   async refresh() {
-    if (!this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
+    if (!this.connected || !this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
     const controller = new AbortController()
     this.abort = controller
     try {
@@ -36,9 +47,15 @@ export default class extends Controller {
         credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json" }, signal: controller.signal
       })
-      if (!response.ok || response.redirected) return
+      if (controller.signal.aborted || !this.connected) return
+      if ([401, 403, 404].includes(response.status) || response.redirected) {
+        this.clearBadges()
+        return
+      }
+      if (!response.ok) return
       const data = await response.json()
-      if (data.role !== this.roleValue || controller.signal.aborted) return
+      if (controller.signal.aborted || !this.connected) return
+      if (data.role !== this.roleValue) { this.clearBadges(); return }
       this.element.querySelectorAll("[data-wa-badge]").forEach(node => {
         const badge = data.badges?.[node.dataset.waBadge]
         if (!badge || !Number.isInteger(badge.count) || badge.count < 0) return

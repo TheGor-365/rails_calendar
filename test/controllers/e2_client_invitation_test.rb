@@ -1378,7 +1378,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
   end
 
   test "badge snapshot is read only and scoped to the authenticated participant" do
-    get workspace_badges_path
+    get workspace_badges_path(participant: @owner.id)
     assert_response :not_found
     login(@owner)
     post owner_invitations_path, as: :json, params: { proposal: proposal,
@@ -1386,20 +1386,22 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       service_version_ids: [@offering.published_version_id] }
     assert_response :created
     invite = @workspace.client_request_invitations.order(:id).last
-    get workspace_badges_path
+    get workspace_badges_path(participant: @owner.id)
     assert_response :success
     assert_equal "owner", response.parsed_body.fetch("role")
     assert_equal %w[owner_activity owner_requests], response.parsed_body.fetch("badges").keys.sort
     sign_out
     login(@client_b)
-    get workspace_badges_path
+    get workspace_badges_path(participant: @client.id)
+    assert_response :not_found
+    get workspace_badges_path(participant: @client_b.id)
     assert_response :success
     assert_equal "client", response.parsed_body.fetch("role")
     assert_equal 0, response.parsed_body.dig("badges", "client_invites", "count")
     sign_out
     login(@client)
     assert_no_difference(["ActivityEvent.count", "ProjectIntake.count"]) do
-      get workspace_badges_path
+      get workspace_badges_path(participant: @client.id)
       assert_response :success
       assert_includes response.headers["Cache-Control"], "no-store"
       assert_equal ["client_invites"], response.parsed_body.fetch("badges").keys
@@ -1408,7 +1410,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
     post read_addressed_client_invitation_path(invite)
     assert_redirected_to addressed_client_invitation_path(invite)
-    get workspace_badges_path
+    get workspace_badges_path(participant: @client.id)
     assert_response :success
     assert_equal 0, response.parsed_body.dig("badges", "client_invites", "count")
   end

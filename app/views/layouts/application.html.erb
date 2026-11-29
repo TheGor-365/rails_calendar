@@ -16,7 +16,7 @@
   </head>
 
   <body class="app-shell <%= "wa-ai-enabled" if owner_signed_in? %>" data-controller="ui-feedback rc-select wa-page-dialog<%= " wa-badges" if ClientRequestPilot.enabled?(request: request) && (owner_signed_in? || client_signed_in?) %>"
-        <% if ClientRequestPilot.enabled?(request: request) && (owner_signed_in? || client_signed_in?) %>data-wa-badges-url-value="<%= workspace_badges_path %>" data-wa-badges-role-value="<%= owner_signed_in? ? "owner" : "client" %>"<% end %>
+        <% if ClientRequestPilot.enabled?(request: request) && (owner_signed_in? || client_signed_in?) %>data-wa-badges-url-value="<%= workspace_badges_path(participant: current_user.id) %>" data-wa-badges-role-value="<%= owner_signed_in? ? "owner" : "client" %>"<% end %>
         data-action="turbo:submit-start->ui-feedback#start turbo:submit-end->ui-feedback#finish turbo:load@document->ui-feedback#reset">
     <a class="skip-link" href="#main-content"><%= t("nav.skip") %></a>
     <header class="app-header">

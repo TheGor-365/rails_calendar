@@ -57,8 +57,10 @@ class OwnerIntakeUnreadTest < ActionDispatch::IntegrationTest
     assert_equal @b_first.id,
       OwnerIntakeReadState.find_by!(owner_user: @owner, project_intake: @request_b).last_seen_client_message_id
     assert_equal 0, OwnerIntakeInbox.unread_for(owner: @owner).count
-    assert_select "header.app-header a.wa-inbox-nav .wa-unread-count", count: 0
-    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile .wa-unread-count", count: 0
+    assert_select "header.app-header a.wa-inbox-nav .wa-unread-count:not([hidden])", count: 0
+    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile .wa-unread-count:not([hidden])", count: 0
+    assert_select "header.app-header a.wa-inbox-nav [data-wa-badge='owner_requests'][hidden].d-none", text: "0", count: 1
+    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile [data-wa-badge='owner_requests'][hidden].d-none", text: "0", count: 1
   end
 
   test "a newer client message restores the unread badge and stale tabs cannot rewind a cursor" do

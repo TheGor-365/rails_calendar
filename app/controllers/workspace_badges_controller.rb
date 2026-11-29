@@ -5,6 +5,9 @@ class WorkspaceBadgesController < ApplicationController
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return head :not_found unless ClientRequestPilot.enabled?(request: request)
 
+    return head :not_found unless current_user &&
+      params[:participant].is_a?(String) && params[:participant] == current_user.id.to_s
+
     if owner_signed_in?
       requests = OwnerIntakeInbox.unread_for(owner: current_user).count
       activity = current_user.owner_workspace ? Activity::Inbox.unread_for(owner: current_user).count : 0
