@@ -60,12 +60,12 @@
         <%= label_tag :recipient_email, t("addressed_invitation.recipient"), class: "rc-field-label" %>
         <div class="d-flex align-items-center gap-2"><i class="bi bi-envelope" aria-hidden="true"></i>
         <%= email_field_tag :recipient_email, (@recipient_email || params[:recipient_email]), class: "rc-input", maxlength: 254,
-              data: { wa_invitation_issue_target: "recipient", action: "input->wa-invitation-issue#recipientChanged" } %>
+              data: { wa_invitation_issue_target: "recipient", action: "input->wa-invitation-issue#manualRecipient" } %>
         </div>
         <% if @known_contacts.any? %>
           <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-text-link d-block mt-2" %>
           <%= label_tag :known_contact, t("invitation_compose.contacts"), class: "rc-field-label mt-3" %>
-          <%= select_tag :known_contact, options_for_select(@known_contacts.map { |contact| [contact.email, contact.email] }), include_blank: t("invitation_compose.choose"), class: "rc-input", data: { action: "change->wa-invitation-issue#chooseContact" } %>
+          <%= select_tag :recipient_contact_id, options_for_select(@known_contacts.map { |contact| [contact.client_user.email, contact.id, { data: { email: contact.client_user.email } }] }, @recipient_contact&.id), id: "known_contact", include_blank: t("invitation_compose.choose"), class: "rc-input", data: { wa_invitation_issue_target: "contact", action: "change->wa-invitation-issue#chooseContact" } %>
         <% end %>
         <%= hidden_field_tag :delivery_key, params[:delivery_key].presence || SecureRandom.hex(16) %>
       </div>

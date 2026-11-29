@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // E2: issue a one-time invitation without leaving the owner's working draft.
 // Token is intentionally only held in page memory and disappears on reload.
 export default class extends Controller {
-  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient", "submitIcon", "submitLabel", "previewTitle", "previewCategory", "previewText", "previewServices", "previewSummary", "previewServiceSection", "editor"]
+  static targets = ["submit", "result", "link", "preview", "download", "status", "recipient", "submitIcon", "submitLabel", "previewTitle", "previewCategory", "previewText", "previewServices", "previewSummary", "previewServiceSection", "editor", "contact"]
   static values = { error: String, issued: String }
 
   connect() {
@@ -29,8 +29,17 @@ export default class extends Controller {
   }
 
   chooseContact(event) {
-    if (!event.target.value) return
-    this.recipientTarget.value = event.target.value
+    if (!this.clearingContact) this.recipientTarget.value = event.target.selectedOptions[0]?.dataset.email || ""
+    this.recipientChanged()
+  }
+
+  manualRecipient() {
+    if (this.hasContactTarget && this.contactTarget.value) {
+      this.contactTarget.value = ""
+      this.clearingContact = true
+      this.contactTarget.dispatchEvent(new Event("change", { bubbles: true }))
+      this.clearingContact = false
+    }
     this.recipientChanged()
   }
 

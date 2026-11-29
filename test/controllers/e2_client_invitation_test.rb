@@ -1344,12 +1344,17 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     get owner_invitations_path(contact_id: contact.id)
     assert_response :success
     assert_select "input#recipient_email[value=?]", @client.email, count: 1
+    assert_select "select#known_contact option[selected][value=?]", contact.id.to_s, count: 1
     sign_out
     login(@owner_b)
     get workspace_contact_path(contact)
     assert_response :not_found
     get owner_invitations_path(contact_id: contact.id)
     assert_response :not_found
+    assert_no_difference("ClientRequestInvitation.count") do
+      post owner_invitations_path, params: payload.merge(recipient_contact_id: contact.id.to_s), as: :json
+      assert_response :unprocessable_entity
+    end
     sign_out
     login(@client_b)
     get workspace_contact_path(contact)
@@ -1366,11 +1371,11 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     get owner_invitations_path(from_invitation_id: invite.id)
     assert_response :success
     assert_select "details[data-wa-invitation-issue-target='editor'][open]", count: 0
-    assert_select "select#known_contact option[value=?]", @client.email, count: 1
-    assert_select "select#known_contact option[value=?]", @client_b.email, count: 0
+    assert_select "select#known_contact option[value=?]", contact.id.to_s, count: 1
+    assert_select "select#known_contact option[data-email=?]", @client_b.email, count: 0
     assert_select "[data-wa-invitation-issue-target='previewText']", text: "", count: 1
     assert_no_difference("ClientRequestInvitation.count") do
-      post owner_invitations_path, params: payload, as: :json
+      post owner_invitations_path, params: payload.merge(recipient_contact_id: contact.id.to_s, recipient_email: @client_b.email), as: :json
       assert_response :created
       assert_equal invite.id, response.parsed_body["invitation_id"]
     end

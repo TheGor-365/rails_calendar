@@ -8,6 +8,7 @@ class OwnerInvitationsController < ApplicationController
     if params.key?(:contact_id)
       contact = @workspace.workspace_contacts.find_by(id: params[:contact_id])
       return head :not_found unless contact && contact.client_user.verified_client?
+      @recipient_contact = contact
       @recipient_email = contact.client_user.email
     end
     # Reuse only this owner's saved fictional brief; never revive its bearer token.
@@ -64,6 +65,14 @@ class OwnerInvitationsController < ApplicationController
     @invitation.owner_ai_entry_id = raw_proposal[:owner_ai_entry_id].presence if raw_proposal.is_a?(ActionController::Parameters)
     @invitation.approved_client_preview = raw_proposal[:approved_client_preview].to_s.strip.presence if
       raw_proposal.is_a?(ActionController::Parameters) && raw_proposal[:share_preview] == "1"
+    contact_id = params[:recipient_contact_id]
+    if contact_id.present?
+      return addressed_error unless contact_id.is_a?(String) && contact_id.match?(/\A[1-9]\d*\z/)
+      @recipient_contact = @workspace.workspace_contacts.includes(:client_user).find_by(id: contact_id)
+      return addressed_error unless @recipient_contact&.client_user&.verified_client?
+      @recipient_email = @recipient_contact.client_user.email
+      return issue_addressed(@recipient_email, recipient: @recipient_contact.client_user)
+    end
     email = params[:recipient_email]
     return head :unprocessable_entity if email.present? && !email.is_a?(String)
     return issue_addressed(email.strip.downcase) if email.to_s.strip.present?
@@ -229,7 +238,7 @@ class OwnerInvitationsController < ApplicationController
   private
 
   # Local pilot only; exact known address, no account directory or search API.
-  def issue_addressed(email)
+  def issue_addressed(email, recipient: nil)
     key = params[:delivery_key].to_s
     return addressed_error unless email.length <= 254 && email.match?(URI::MailTo::EMAIL_REGEXP) &&
       key.match?(/\A[0-9a-f]{32}\z/)
@@ -237,7 +246,7 @@ class OwnerInvitationsController < ApplicationController
       identifier: current_user.id.to_s, seconds: 60, limit: 10)
       return head :too_many_requests
     end
-    recipient = User.find_by(email: email, role: "client")
+    recipient ||= User.find_by(email: email, role: "client")
     return addressed_error unless recipient&.verified_client?
 
     outcome = @workspace.with_lock do
@@ -284,8 +293,8 @@ class OwnerInvitationsController < ApplicationController
     @workspace = current_user.owner_workspace
     @invitations = @workspace.client_request_invitations.order(created_at: :desc).limit(50)
     # Only clients already associated with this workspace, never a global directory.
-    @known_contacts = User.where(id: @workspace.workspace_contacts.select(:client_user_id), role: "client")
-      .where.not(email_verified_at: nil).order(:email).limit(100)
+    @known_contacts = @workspace.workspace_contacts.joins(:client_user).includes(:client_user)
+      .where(users: { role: "client" }).where.not(users: { email_verified_at: nil }).order("users.email").limit(100)
     @offerings = @workspace.service_offerings.where.not(published_version_id: nil)
       .includes(:published_version).order(:position, :id)
   end
