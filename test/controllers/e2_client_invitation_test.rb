@@ -1341,6 +1341,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     get addressed_client_invitations_path
     assert_response :success
     refute_includes response.body, invite.seed_title
+    get client_notifications_path(filter: "all")
+    assert_response :success
+    assert_select "[data-client-notification-id=?]", invite.id.to_s, count: 0
     get addressed_client_invitation_path(invite)
     assert_response :not_found
     post read_addressed_client_invitation_path(invite)
@@ -1354,6 +1357,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     sign_out
     login(@client)
     assert_equal 1, ClientRequestInvitation.unread_addressed_to(@client).count
+    get client_notifications_path
+    assert_response :success
+    assert_select "[data-client-notification-id=?]", invite.id.to_s, count: 1
+    assert_nil invite.reload.recipient_read_at
     date = invite.created_at.in_time_zone.to_date.iso8601
     assert_no_difference(["ProjectIntake.count", "ActivityEvent.count"]) do
       get client_calendar_path(date: date)
@@ -1373,6 +1380,12 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     post read_addressed_client_invitation_path(invite)
     assert_redirected_to addressed_client_invitation_path(invite)
     assert_equal 0, ClientRequestInvitation.unread_addressed_to(@client).count
+    get client_notifications_path
+    assert_response :success
+    assert_select "[data-client-notification-id=?]", invite.id.to_s, count: 0
+    get client_notifications_path(filter: "all")
+    assert_response :success
+    assert_select "[data-client-notification-id=?]", invite.id.to_s, count: 1
     assert_difference("ProjectIntake.count", 1) do
       post claim_addressed_client_invitation_path(invite)
       assert_response :see_other

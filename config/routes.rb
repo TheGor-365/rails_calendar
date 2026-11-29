@@ -25,6 +25,7 @@ Rails.application.routes.draw do
   post "/client/avatar", to: "client_avatars#create", as: :client_avatars
   get "/client/avatar/:attachment_id", to: "client_avatars#file", as: :client_avatar_file
   # Verified-client, local-only, fictional request handoff pilot.
+  get "/client/notifications", to: "client_notifications#index", as: :client_notifications
   get "/client/calendar", to: "client_calendar#month", as: :client_calendar
   get "/client/calendar/day", to: "client_calendar#day", as: :client_calendar_day
   get "/client/invitations", to: "addressed_client_invitations#index", as: :addressed_client_invitations

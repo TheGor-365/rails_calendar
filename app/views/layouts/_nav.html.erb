@@ -40,6 +40,10 @@
             <%= rc_icon_label("inboxes", t("addressed_invitation.inbox")) %>
             <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
           <% end %>
+          <%= link_to client_notifications_path, class: "rc-nav-link #{'active' if controller_path == 'client_notifications'}", aria: { current: ("page" if controller_path == "client_notifications") } do %>
+            <%= rc_icon_label("bell", t("notifications.title")) %>
+            <% if unread_invites.positive? %><span class="wa-unread-count"><%= [unread_invites, 99].min %></span><% end %>
+          <% end %>
           <%= link_to rc_icon_label("calendar3", t("nav.calendar")), client_calendar_path, class: "rc-nav-link #{'active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } %>
           <%= link_to rc_icon_label("clipboard2-plus", t("client_requests.new_action")), new_client_request_path,
                       class: "rc-nav-link #{'active' if client_creation_active}",
