@@ -1400,6 +1400,29 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     refute_includes response.body, @seed
     refute_includes response.body, "Private owner note"
+    # Calendar contains only explicit client messages and published specifications.
+    intake.intake_messages.create!(role: "client", body: "Synthetic clarification")
+    intake.intake_messages.create!(role: "assistant", body: "Private automated acknowledgement")
+    document = { "summary" => "Synthetic specification", "goals" => [], "deliverables" => [],
+      "acceptance_criteria" => [], "unknowns" => [], "exclusions" => [], "milestones" => [] }
+    intake.intake_spec_versions.create!(version: 1, source: "human", document: document)
+    published = intake.intake_spec_versions.create!(version: 2, source: "human", document: document,
+      owner_approved_at: Time.current, client_reviewed_at: Time.current)
+    get client_calendar_day_path(date: Time.zone.today.iso8601)
+    assert_response :success
+    assert_select "[data-client-event='message'] a[href=?]", client_request_path(intake), count: 1
+    assert_select "[data-client-event='spec_published'] a[href=?]", client_request_path(intake), count: 1
+    assert_select "[data-client-event='spec_reviewed'] a[href=?]", client_request_path(intake), count: 1
+    refute_includes response.body, "Private automated acknowledgement"
+    refute_includes response.body, document["summary"]
+    sign_out
+    login(@client_b)
+    get client_calendar_day_path(date: published.owner_approved_at.in_time_zone.to_date.iso8601)
+    assert_response :success
+    assert_select "a[href=?]", client_request_path(intake), count: 0
+    sign_out
+    login(@client)
+
     assert_no_difference("ProjectIntake.count") do
       post claim_addressed_client_invitation_path(invite)
       assert_response :see_other
