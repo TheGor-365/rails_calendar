@@ -1331,6 +1331,12 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
     invite = @workspace.client_request_invitations.find_by!(delivery_key: key)
     assert_equal @client.id, invite.recipient_user_id
+    get owner_invitations_path(from_invitation_id: invite.id)
+    assert_response :success
+    assert_select "details[data-wa-invitation-issue-target='editor'][open]", count: 0
+    assert_select "select#known_contact option[value=?]", @client.email, count: 1
+    assert_select "select#known_contact option[value=?]", @client_b.email, count: 0
+    assert_select "[data-wa-invitation-issue-target='previewText']", text: "", count: 1
     assert_no_difference("ClientRequestInvitation.count") do
       post owner_invitations_path, params: payload, as: :json
       assert_response :created
