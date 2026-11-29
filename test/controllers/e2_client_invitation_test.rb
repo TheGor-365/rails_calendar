@@ -1337,6 +1337,32 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_equal @client.id, invite.recipient_user_id
     assert_equal 1, @workspace.workspace_contacts.where(client_user: @client).count
     assert_equal 0, @workspace_b.workspace_contacts.where(client_user: @client).count
+    contact = @workspace.workspace_contacts.find_by!(client_user: @client)
+    get workspace_contact_path(contact)
+    assert_response :success
+    assert_select "a[href=?]", owner_invitation_path(invite), count: 1
+    get owner_invitations_path(contact_id: contact.id)
+    assert_response :success
+    assert_select "input#recipient_email[value=?]", @client.email, count: 1
+    sign_out
+    login(@owner_b)
+    get workspace_contact_path(contact)
+    assert_response :not_found
+    get owner_invitations_path(contact_id: contact.id)
+    assert_response :not_found
+    sign_out
+    login(@client_b)
+    get workspace_contact_path(contact)
+    assert_response :not_found
+    sign_out
+    login(@client)
+    get workspace_contact_path(contact)
+    assert_response :success
+    assert_select "a[href=?]", addressed_client_invitation_path(invite), count: 1
+    refute_includes response.body, @seed
+    sign_out
+    login(@owner)
+
     get owner_invitations_path(from_invitation_id: invite.id)
     assert_response :success
     assert_select "details[data-wa-invitation-issue-target='editor'][open]", count: 0

@@ -16,6 +16,7 @@
         </li>
       <% end %>
     </ul>
+    <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-action rc-action--quiet" %>
     <%= link_to t("notifications.title"), client_notifications_path, class: "rc-action rc-action--quiet" %>
     <%= link_to t("client_requests.new_action"), new_client_request_path, class: "rc-action rc-action--quiet" %>
     <%= link_to t("nav.calendar"), client_calendar_path, class: "rc-action rc-action--quiet" %>

@@ -5,6 +5,11 @@ class OwnerInvitationsController < ApplicationController
 
   def index
     load_index
+    if params.key?(:contact_id)
+      contact = @workspace.workspace_contacts.find_by(id: params[:contact_id])
+      return head :not_found unless contact && contact.client_user.verified_client?
+      @recipient_email = contact.client_user.email
+    end
     # Reuse only this owner's saved fictional brief; never revive its bearer token.
     source_id = params[:from_invitation_id].to_s
     if source_id.match?(/\A[1-9]\d*\z/)
