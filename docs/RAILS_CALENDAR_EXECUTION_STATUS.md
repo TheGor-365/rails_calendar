@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0.2a CI regression repair and detail privacy hardening
+
+- Exact e480dfb Rails CI push 46268211081 and PR 46268214693 FAILED; PG18 clean and deployed-baseline upgrade jobs SUCCESS, both Security runs SUCCESS. Model/controller results 524 tests / 8201 assertions / 1 failure / 0 errors / 0 skips. Sole reported failure WorkspaceControllerTest expected 3 client mobile dock links after adding a fourth Requests link. Browser suite not executed in failed push job.
+- Corrective code SHA 6b22fe00164952b2c66bd0b48650c2cd1542a50e: update old dock expectation with exact Requests and New request destinations, keep pilot-disabled absence and logout assertions; fix second private owner seed exposure on addressed client request show view (edit already guarded), extend addressed integration test to verify show and edit exclude private seed/notes. Exact Rails CI 46268584704/46268589608 queued; not accepted yet. Anonymous legacy projection remains separate and needs review. Local remains 286ea5c5; no migration, deploy, provider call or browser acceptance in this turn. NEXT=CF0.2a exact CI, additional negative tests and guarded local acceptance; CF0.2b calendar/inbox still open; REL.0 unchanged.
+
 ## 2026-11-29 — CF0.2a addressed delivery code candidate
 
 - Exact terminology SHA 3c0cbe9567f66f1d9d6011ebd996c1e41a6718d4: Rails CI push/PR 46267592780/46267597178 and Security 46267592779/46267597094 all SUCCESS. Local copy not yet updated.
