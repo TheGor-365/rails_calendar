@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — CF0 cumulative local migration and guarded launch PASS
+
+- Operator terminal evidence: exact CI-green local HEAD 517cdeaca2d017a01ebfe4852728461755eb2fad; fresh backup checksum verified, previous review Puma stopped. Migration 20261129100000 applied successfully (0.0345s); recipient_user_id bigint, recipient_read_at timestamp, delivery_key varchar all nullable; partial unique index idx_invites_workspace_delivery_key verified. Counts unchanged: invitations 3 -> 3, project intakes 2 -> 2. Generated schema preserved outside checkout (146 insertions, 2 deletions), tracked schema restored only after verification; clean detached checkout. CF02A_MIGRATION/SCHEMA/DATA_PRESERVED PASS. Schema reconciliation in repository remains open.
+- Guarded JS/CSS build PASS (Node 22.23.4, npm 10.9.9), named review DB verified; Ruby 3.4.13, Rails 8.1.4.1, Puma 8.0.4 PID 1465844 listening 127.0.0.1:3003. No paid provider call evidenced. NEXT=CF0.2a/2b browser acceptance: prepare addressed proposal to existing verified synthetic client, inspect before issue, then verify delivery/read badge, notifications, month/day, claim/save/submit and owner inbox CF0.3. No full functional acceptance yet, no production deployment, REL.0 unchanged.
+
 ## 2026-11-29 — CF0 cumulative local preflight and fresh backup PASS
 
 - Operator terminal evidence: local 286ea5c checkout clean, exact CI-green 517cdeac fetched and ancestor verified; 40 files changed, only new migration 20261129100000. Named local review DB reachable; prior migration 20261129090000 present, new migration absent; 3 invitations, 2 project intakes, DB 11 MB. Fresh custom archive directory 256 KB, archive readable and checksum verified; restore rehearsal not performed. Disk 17 GB available (94% used). Review Puma PID 1235445 listening localhost:3003.
