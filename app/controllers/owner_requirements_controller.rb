@@ -149,7 +149,7 @@ class OwnerRequirementsController < ApplicationController
     workspace = current_user.owner_workspace
     return head :not_found unless workspace
 
-    @intake = ProjectIntake.where(workspace_id: workspace.id).find_by(id: params[:id])
+    @intake = ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id).find_by(id: params[:id])
     head :not_found unless @intake
   end
 end

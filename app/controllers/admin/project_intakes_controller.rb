@@ -181,9 +181,9 @@ module Admin
     end
 
     def intake_scope
-      return ProjectIntake.all unless owner_signed_in?
-      assigned = ProjectIntake.where(workspace_id: current_user.owner_workspace&.id)
-      User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.where(workspace_id: nil)) : assigned
+      return ProjectIntake.submitted_for_owner unless owner_signed_in?
+      assigned = ProjectIntake.submitted_for_owner.where(workspace_id: current_user.owner_workspace&.id)
+      User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil)) : assigned
     end
   end
 end

@@ -62,7 +62,7 @@ class OwnerArtifactsController < ApplicationController
         author: current_user.email, source: "service offering #{version.service_offering_id}",
         version: version.version, digest: version.digest, content: version.canonical_data }
     when "requirements"
-      set = IntakeRequirementSet.joins(:project_intake)
+      set = IntakeRequirementSet.joins(:project_intake).where(project_intake_id: ProjectIntake.submitted_for_owner.select(:id))
         .where(project_intakes: { workspace_id: workspace.id }).find_by(id: id)
       return head :not_found unless set
       { type: "requirements", id: set.id, created_at: set.created_at.iso8601,
@@ -92,7 +92,7 @@ class OwnerArtifactsController < ApplicationController
 
   def owner_ai_entries
     profile_id = workspace.professional_profile&.id
-    own_intakes = ProjectIntake.where(workspace_id: workspace.id).select(:id)
+    own_intakes = ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id).select(:id)
     owner_profile_entries = profile_id ? AiSpendEntry.where(professional_profile_id: profile_id, project_intake_id: nil) : AiSpendEntry.none
     owner_profile_entries.or(AiSpendEntry.where(project_intake_id: own_intakes, professional_profile_id: nil))
   end
@@ -114,7 +114,7 @@ class OwnerArtifactsController < ApplicationController
               owner_ai_assistant_path(entry_id: entry.id) : owner_ai_activity_path),
           preview: JSON.pretty_generate(result) }
     end
-    IntakeRequirementSet.joins(:project_intake)
+    IntakeRequirementSet.joins(:project_intake).where(project_intake_id: ProjectIntake.submitted_for_owner.select(:id))
       .where(project_intakes: { workspace_id: workspace.id })
       .includes(:project_intake).order(id: :desc).limit(100).each do |set|
       records << { kind: "requirements", id: set.id,

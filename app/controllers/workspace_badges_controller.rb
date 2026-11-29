@@ -31,8 +31,8 @@ class WorkspaceBadgesController < ApplicationController
         end
       end
       if params[:requests] == "owner" && current_user.owner_workspace
-        assigned = ProjectIntake.where(workspace_id: current_user.owner_workspace.id)
-        scope = User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.where(workspace_id: nil)) : assigned
+        assigned = ProjectIntake.submitted_for_owner.where(workspace_id: current_user.owner_workspace.id)
+        scope = User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil)) : assigned
         invitations = current_user.owner_workspace.client_request_invitations
         intakes = scope.includes(:client_user).order(created_at: :desc, id: :desc).limit(50).to_a
         outgoing = invitations.includes(:project_intake).order(created_at: :desc, id: :desc).limit(30).to_a

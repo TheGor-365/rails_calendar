@@ -36,6 +36,11 @@ class ProjectIntake < ApplicationRecord
   validates :goal, presence: true, length: { minimum: 10, maximum: 3000 }
   validates :demo_consent_at, presence: true
 
+  # Invitation drafts are private until the client explicitly submits.
+  scope :submitted_for_owner, -> {
+    where.not(id: ClientRequestInvitation.where(submitted_at: nil).where.not(project_intake_id: nil).select(:project_intake_id))
+  }
+
   def latest_spec
     intake_spec_versions.order(version: :desc).first
   end

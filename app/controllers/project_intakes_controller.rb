@@ -101,6 +101,8 @@ class ProjectIntakesController < ApplicationController
   end
 
   def require_intake_access!
+    return head :not_found unless ProjectIntake.submitted_for_owner.exists?(id: @intake.id)
+
     if owner_signed_in?
       return if @intake.workspace_id.present? &&
                 @intake.workspace_id == current_user.owner_workspace&.id
