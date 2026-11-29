@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Exact scroll/confirmation candidate local launch PASS
+
+- Operator output confirms guarded switch from 8acb840 to exact bc2dc85755e00524cd36a487da73ec9ebeb09593, protected path diff and ancestry checks passed, JS/CSS build PASS, named local review DB verified, Ruby 3.4.13 / Rails 8.1.4.1 / Puma 8.0.4 PID 1058782 listening on 127.0.0.1:3003. Initial occupied-port guard stopped safely; subsequent launch succeeded with pilot flag. HTTP/browser acceptance on this candidate not yet evidenced.
+- NEXT owner desktop cabinet -> contextual practice -> capabilities -> Back/close scroll and focus verification, then 390/320 mobile and deferred confirmation UX/embedded gates; avatar missing-media QA remains open. No real mutations, paid calls or production deployment authorized by this launch.
+
+
 ## 2026-11-29 — Scroll recovery exact CI GREEN / guarded local rollout next
 
 - Exact bc2dc85755e00524cd36a487da73ec9ebeb09593 Rails CI #46194139753 and Security #46194139773 SUCCESS; 521 Rails tests/8083 assertions and 74 Chrome tests/1196 assertions, zero failures/errors/skips. PG18 schema and upgrade jobs green. Targeted Back/parent scroll regression now passed. All nine confirmation sites and scroll recovery automated gate green; manual UX acceptance remains open.
