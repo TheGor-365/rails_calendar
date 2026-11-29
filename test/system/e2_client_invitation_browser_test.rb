@@ -192,6 +192,57 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
   end
 
+  test "owner request lists refresh while retaining selected tab and open record" do
+    owner = make_test_owner("owner-lists-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    other_owner = make_test_owner("foreign-lists-#{SecureRandom.hex(4)}@example.test")
+    other_workspace, = approved_profile_for(other_owner)
+    client = make_test_client("owner-lists-client-#{SecureRandom.hex(4)}@example.test")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Synthetic owner list hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    issue = ->(target, title) do
+      target.client_request_invitations.create!(attributes.merge(
+        seed_title: title, token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+      ))
+    end
+    initial = issue.call(workspace, "Initial synthetic outgoing record")
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit admin_project_intakes_path(view: "outgoing")
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "[data-wa-live-requests='owner']"
+    page.execute_script("document.body.dataset.ownerRequestsAcceptance = 'same-document'")
+    initial_selector = "[data-owner-invitation-id='#{initial.id}']"
+    find("#{initial_selector} > summary").click
+    assert_selector "#{initial_selector}[open]"
+    invite = issue.call(workspace, "New synthetic outgoing record")
+    foreign = issue.call(other_workspace, "Foreign synthetic outgoing record")
+    page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{initial_selector}[open]"
+    find("#{initial_selector} > summary").click
+    page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-owner-invitation-id='#{invite.id}']", wait: 25
+    assert_no_selector "[data-owner-invitation-id='#{foreign.id}']", visible: :all
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "#wa-requests-incoming[hidden]", visible: :all
+    intake = client.client_project_intakes.create!(
+      workspace: workspace, title: "Synthetic incoming request", project_type: "rails_bugfix",
+      goal: "Synthetic client request with a bounded scope.", demo_consent_at: Time.current, status: "interviewing"
+    )
+    intake.intake_messages.create!(role: "client", body: "Synthetic incoming client message")
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-owner-request-id='#{intake.id}'].wa-requests__record--unread", visible: :all, wait: 25
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "body[data-owner-requests-acceptance='same-document']"
+    assert_current_path admin_project_intakes_path(view: "outgoing")
+  end
+
   test "client request lists update invitation and draft transitions without navigation" do
     owner = make_test_owner("lists-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)
