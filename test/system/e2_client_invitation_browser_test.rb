@@ -143,6 +143,73 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
 
+  test "compact composer sends selected contact a reviewed public proposal" do
+    owner = make_test_owner("e2-compact-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, _, _, capabilities = approved_profile_for(owner)
+    client = make_test_client("e2-compact-client-#{SecureRandom.hex(4)}@example.test")
+    contact = WorkspaceContact.record!(workspace_id: workspace.id, client_user_id: client.id)
+    offering = OwnerServices::Catalogue.new(workspace: workspace).create_draft!(
+      service_fields(capabilities.first, title: "Synthetic form repair")
+    )
+    version = offering.latest_version
+    version.update!(approved_at: Time.current)
+    offering.update!(approved_version: version, published_version: version)
+    source = workspace.client_request_invitations.create!(
+      seed_title: "Synthetic compact proposal", seed_project_type: "rails_bugfix",
+      seed_goal: "Private synthetic owner hypothesis", service_version_ids: [version.id],
+      expires_at: 1.hour.ago,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit owner_invitations_path(from_invitation_id: source.id, contact_id: contact.id)
+    assert_selector "details[data-wa-invitation-issue-target='editor']:not([open])"
+    assert_field "recipient_email", with: client.email
+    assert_selector "#known_contact option:checked[value='#{contact.id}']", visible: :all
+    within(".wa-e2-entry__proposal") do
+      assert_text source.seed_title
+      assert_text version.title
+      assert_no_text source.seed_goal
+    end
+    assert_selector "button[data-wa-invitation-issue-target='submit']"
+    find("details[data-wa-invitation-issue-target='editor'] > summary").click
+    assert_selector "details[data-wa-invitation-issue-target='editor'][open]"
+    fill_in "proposal_approved_client_preview", with: "Reviewed synthetic public proposal"
+    within(".wa-e2-entry__proposal") { assert_no_text "Reviewed synthetic public proposal" }
+    find("#proposal_share_preview").check
+    within(".wa-e2-entry__proposal") { assert_text "Reviewed synthetic public proposal" }
+    find("details[data-wa-invitation-issue-target='editor'] > summary").click
+    assert_selector "details[data-wa-invitation-issue-target='editor']:not([open])", wait: 3
+    find("button[data-wa-invitation-issue-target='submit']").click
+    assert_selector ".wa-invite-owner-artifact", wait: 10
+    invite = workspace.client_request_invitations.find_by!(reissued_from_invitation_id: source.id)
+    assert_current_path owner_invitation_path(invite)
+    assert_equal client.id, invite.recipient_user_id
+    assert_equal "Reviewed synthetic public proposal", invite.approved_client_preview
+    assert_equal 1, workspace.workspace_contacts.where(client_user_id: client.id).count
+
+    click_button "Sign out"
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit client_notifications_path
+    assert_selector "[data-client-notification-id='#{invite.id}']"
+    within("[data-client-notification-id='#{invite.id}']") { click_button I18n.t("notifications.read_open") }
+    assert_current_path addressed_client_invitation_path(invite), wait: 10
+    within(".wa-e2-entry__proposal") do
+      assert_text "Reviewed synthetic public proposal"
+      assert_no_text source.seed_goal
+    end
+    assert invite.reload.recipient_read_at
+    assert_equal 0, AiSpendEntry.count
+  end
+
   test "invitation overwrite uses explicit shared confirmation without paid generation" do
     owner = make_test_owner("e2-overwrite-#{SecureRandom.hex(4)}@example.test")
     approved_profile_for(owner)
