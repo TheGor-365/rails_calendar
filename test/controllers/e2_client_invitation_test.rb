@@ -1390,6 +1390,15 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "owner", response.parsed_body.fetch("role")
     assert_equal %w[owner_activity owner_requests], response.parsed_body.fetch("badges").keys.sort
+    get workspace_badges_path(participant: @owner.id, notifications: "all")
+    assert_response :success
+    owner_feed = response.parsed_body.fetch("notifications")
+    assert_includes owner_feed.fetch("html"), invite.seed_title
+    assert_includes owner_feed.fetch("html"), "data-owner-notification-id"
+    get workspace_badges_path(participant: @owner.id, notifications: "all", notifications_revision: owner_feed.fetch("revision"))
+    assert_response :success
+    refute response.parsed_body.fetch("notifications").key?("html")
+    assert_equal 0, ActivityEventRead.where(owner_user_id: @owner.id).count
     sign_out
     login(@client_b)
     get workspace_badges_path(participant: @client.id)

@@ -11,10 +11,26 @@ class WorkspaceBadgesController < ApplicationController
     if owner_signed_in?
       requests = OwnerIntakeInbox.unread_for(owner: current_user).count
       activity = current_user.owner_workspace ? Activity::Inbox.unread_for(owner: current_user).count : 0
-      render json: { role: "owner", badges: {
+      payload = { role: "owner", badges: {
         owner_requests: badge(requests, I18n.t("intake.unread_count", count: requests)),
         owner_activity: badge(activity, I18n.t("notifications.unread"))
       } }
+      if current_user.owner_workspace && %w[all unread].include?(params[:notifications])
+        filter = params[:notifications]
+        scope = filter == "unread" ? Activity::Inbox.unread_for(owner: current_user) :
+          current_user.owner_workspace.activity_events
+        events = scope.order(occurred_at: :desc, id: :desc).limit(100).to_a
+        read_ids = ActivityEventRead.where(owner_user_id: current_user.id,
+          activity_event_id: events.map(&:id)).pluck(:activity_event_id).to_set
+        revision = Digest::SHA256.hexdigest([filter, I18n.locale, activity,
+          events.map { |event| [event.id, read_ids.include?(event.id)] }].to_json)
+        payload[:notifications] = { revision: revision }
+        unless params[:notifications_revision] == revision
+          payload[:notifications][:html] = render_to_string(partial: "owner_notifications/feed", formats: [:html],
+            locals: { filter: filter, unread_count: activity, events: events, read_ids: read_ids })
+        end
+      end
+      render json: payload
     elsif client_signed_in?
       count = ClientRequestInvitation.unread_addressed_to(current_user).count
       payload = { role: "client", badges: { client_invites: badge(count, I18n.t("notifications.unread")) } }
