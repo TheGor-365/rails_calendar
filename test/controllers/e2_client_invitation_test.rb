@@ -1323,20 +1323,14 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "addressed delivery is recipient scoped idempotent and excludes private seed" do
+  test "contact cards and recipient identity are isolated across both roles" do
     login(@owner)
     key = SecureRandom.hex(16)
-    payload = { proposal: proposal.merge(brief_notes: "Private owner note"),
-      recipient_email: @client.email, delivery_key: key, service_version_ids: [@offering.published_version_id] }
-    assert_difference("ClientRequestInvitation.count", 1) do
-      post owner_invitations_path, params: payload, as: :json
-      assert_response :created
-      refute response.parsed_body.key?("url")
-    end
+    payload = { proposal: proposal, recipient_email: @client.email, delivery_key: key,
+      service_version_ids: [@offering.published_version_id] }
+    post owner_invitations_path, params: payload, as: :json
+    assert_response :created
     invite = @workspace.client_request_invitations.find_by!(delivery_key: key)
-    assert_equal @client.id, invite.recipient_user_id
-    assert_equal 1, @workspace.workspace_contacts.where(client_user: @client).count
-    assert_equal 0, @workspace_b.workspace_contacts.where(client_user: @client).count
     contact = @workspace.workspace_contacts.find_by!(client_user: @client)
     get workspace_contact_path(contact)
     assert_response :success
@@ -1365,9 +1359,24 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href=?]", addressed_client_invitation_path(invite), count: 1
     refute_includes response.body, @seed
-    sign_out
-    login(@owner)
 
+  end
+
+  test "addressed delivery is recipient scoped idempotent and excludes private seed" do
+    login(@owner)
+    key = SecureRandom.hex(16)
+    payload = { proposal: proposal.merge(brief_notes: "Private owner note"),
+      recipient_email: @client.email, delivery_key: key, service_version_ids: [@offering.published_version_id] }
+    assert_difference("ClientRequestInvitation.count", 1) do
+      post owner_invitations_path, params: payload, as: :json
+      assert_response :created
+      refute response.parsed_body.key?("url")
+    end
+    invite = @workspace.client_request_invitations.find_by!(delivery_key: key)
+    assert_equal @client.id, invite.recipient_user_id
+    assert_equal 1, @workspace.workspace_contacts.where(client_user: @client).count
+    assert_equal 0, @workspace_b.workspace_contacts.where(client_user: @client).count
+    contact = @workspace.workspace_contacts.find_by!(client_user: @client)
     get owner_invitations_path(from_invitation_id: invite.id)
     assert_response :success
     assert_select "details[data-wa-invitation-issue-target='editor'][open]", count: 0
@@ -1511,6 +1520,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
 
   def login(user)
     post account_session_path, params: { email: user.email, password: PASSWORD }
+    assert_response :redirect
     assert_redirected_to(user.role == "owner" ? workspace_path :
                          (ClientRequestInvitation.exists? && response.headers["Location"].include?("invite") ?
                            client_invitation_preview_path : client_home_path))
