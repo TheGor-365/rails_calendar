@@ -950,6 +950,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
     assert_equal 2, intake.latest_scope_revision.version
 
+    post submit_client_request_path(intake)
+    assert_redirected_to client_request_path(intake)
     sign_out
     login(@owner)
     get project_intake_path(intake)
@@ -1002,6 +1004,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       }
     }
     assert_redirected_to edit_client_request_path(intake)
+    post submit_client_request_path(intake)
+    assert_redirected_to client_request_path(intake)
     sign_out
     login(@owner)
 
@@ -1058,6 +1062,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       } }
     }
     assert_redirected_to edit_client_request_path(intake)
+    post submit_client_request_path(intake)
+    assert_redirected_to client_request_path(intake)
     sign_out
     login(@owner)
     post owner_requirements_path(intake)

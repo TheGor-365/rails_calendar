@@ -177,7 +177,8 @@ module Admin
     end
 
     def set_intake
-      @intake = intake_scope.find(params[:id])
+      @intake = intake_scope.find_by(id: params[:id])
+      head :not_found unless @intake
     end
 
     def intake_scope
