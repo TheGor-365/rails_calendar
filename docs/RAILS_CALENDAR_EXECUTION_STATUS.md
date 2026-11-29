@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Cumulative CF0 notification and calendar CI PASS / local acceptance gate
+
+- Exact functional SHA 517cdeaca2d017a01ebfe4852728461755eb2fad: Rails CI push 46269711764 and PR 46269717157 SUCCESS; Security push 46269711726 and PR 46269717122 SUCCESS. Includes addressed delivery, shared read state, invitation notifications, requests hub, month/day projection and published-spec/client-message events. Local acceptance still open.
+- NEXT=guarded local rollout from last evidenced 286ea5c5 to exact CI-green 517cdeac, named review DB and port 3003 only. Fresh custom-format backup required (local records changed since prior archive); verify archive, preserve generated schema diff if any, apply only 20261129100000 after confirming current DB migration state. No production deployment or AI invocation. Then two-account addressed issue/read/claim/save/submit and owner inbox acceptance. Full notification types and other unresolved gates remain open. REL.0 unchanged.
+
 ## 2026-11-29 — CF0.2b notifications and contact timeline extension
 
 - Exact a289a7ed1334cb9ec8644b3fc86b79191355f7e4 Rails CI push/PR 46269197835/46269205229 and Security 46269197818/46269205278 all SUCCESS. Addressed delivery, requests hub and first month/day projection CI_PASS; not LOCAL_PASS.
