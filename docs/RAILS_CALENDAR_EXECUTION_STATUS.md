@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Contact CI throttle regression isolation
+
+- Exact f0891fd Rails CI push/PR failed; both Security audits and PG18 clean/upgrade jobs passed. Rails 524 runs / 8219 assertions / 0 failures / 1 error. Log points to login helper on sixth login within the extended addressed-delivery scenario; AccountSessionsController enforces AdminLoginWindow MAX_ATTEMPTS=5 per IP/minute. No production throttle changes. CODE 87bcf376cee07a9daf67fd177e81fa334381c372 splits contact ACL into separate integration scenario (four logins), retains addressed replay and calendar checks in original scenario (five logins), adds explicit redirect assertion to login helper. Exact CI pending. NEXT=green cumulative CI before additional contact lifecycle scope or local migration; local 517cdea and production unchanged.
+
 ## 2026-11-29 — Contact identity binding candidate
 
 - CODE f0891fdb8571b9bdae952d3c31a0cc42c58d3a1e: selected contact submits workspace contact ID, server resolves current verified client from scoped registry, ignores conflicting email when ID selected, rejects foreign/malformed IDs without creating invite; manual email edits clear selection; themed select displays email but stores ID. Integration checks foreign POST denial, selected ID prefill and same-key replay with conflicting email. Exact cumulative CI pending; previous contact slice Security push/PR passed, Rails queued/running at initial check. No new migration; local remains 517cdea. NEXT=CI and local browser acceptance, contact lifecycle/blocking and event refresh remain open; no production or AI calls.
