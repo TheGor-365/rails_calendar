@@ -88,6 +88,33 @@ class DomainOutboxHealthTest < ActiveSupport::TestCase
     end
   end
 
+  test "owner queue diagnostics hide unsent client intake events while retaining source history" do
+    invitation = @workspace.client_request_invitations.create!(
+      seed_title: "Synthetic private draft", seed_project_type: "rails_bugfix",
+      seed_goal: "Fictional unsent client work details for private testing",
+      recipient_user: @client, delivery_key: SecureRandom.hex(16),
+      service_version_ids: [], expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    intake = OwnerInvitations::Claim.call(invitation: invitation, client: @client)
+    row = DomainOutboxEvent.find_by!(
+      workspace_id: @workspace.id, source_type: "ProjectIntake",
+      source_id: intake.id, kind: "intake_created"
+    )
+    assert_not DomainOutboxEvent.visible_for_owner.exists?(id: row.id)
+    before = DomainOutbox::Health.snapshot(owner: @owner)
+    assert_equal DomainOutboxEvent.where(workspace_id: @workspace.id).count - 1, before.fetch(:total)
+    assert_no_difference("DomainOutboxEvent.count") do
+      assert_not DomainOutbox::Health.preview(owner: @owner).any? do |candidate|
+        candidate.fetch(:source_type) == "ProjectIntake"
+      end
+    end
+    invitation.update!(submitted_at: Time.current)
+    assert DomainOutboxEvent.visible_for_owner.exists?(id: row.id)
+    assert_equal DomainOutboxEvent.where(workspace_id: @workspace.id).count,
+      DomainOutbox::Health.snapshot(owner: @owner).fetch(:total)
+  end
+
   test "C2.3b6a rejects client, nil workspace owner and unbounded preview" do
     owner_without_workspace = make_test_owner("outbox-health-empty-#{SecureRandom.hex(6)}@example.test")
     [@client, owner_without_workspace, nil].each do |actor|

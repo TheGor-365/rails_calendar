@@ -29,6 +29,18 @@ class DomainOutboxEvent < ApplicationRecord
   }
   validate :allowed_kind
 
+  # Owner-facing diagnostics must not disclose a client's unsent drafts.
+  # Replay continues to use the full queue; only observable metrics are scoped.
+  scope :visible_for_owner, -> {
+    private_intakes = ClientRequestInvitation.where(submitted_at: nil)
+      .where.not(project_intake_id: nil).select(:project_intake_id)
+    where.not(source_type: "ProjectIntake", source_id: private_intakes)
+      .where.not(source_type: "IntakeScopeRevision",
+        source_id: IntakeScopeRevision.where(project_intake_id: private_intakes).select(:id))
+      .where.not(source_type: "IntakeRequirementSet",
+        source_id: IntakeRequirementSet.where(project_intake_id: private_intakes).select(:id))
+  }
+
   scope :due, ->(now = Time.current) {
     where(state: %w[pending failed]).where("attempts < ?", MAX_ATTEMPTS)
       .where("next_attempt_at IS NULL OR next_attempt_at <= ?", now)

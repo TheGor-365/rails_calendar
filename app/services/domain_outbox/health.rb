@@ -46,7 +46,7 @@ module DomainOutbox
 
     def self.scoped_events(owner)
       workspace = OperatorAccess.workspace_for!(owner: owner)
-      DomainOutboxEvent.where(workspace_id: workspace.id)
+      DomainOutboxEvent.visible_for_owner.where(workspace_id: workspace.id)
     end
     private_class_method :scoped_events
   end
