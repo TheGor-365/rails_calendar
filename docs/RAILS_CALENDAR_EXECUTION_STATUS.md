@@ -1,5 +1,10 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — History refresh CI PASS; badge regression and stale-session hardening
+
+- Exact 7714f1f4d9d939fca565369dc4f6c6562e54582a: Rails CI 46294740886 / 46294746325 and Security 46294740883 / 46294746313 all SUCCESS. In-place anonymous invitation history refresh CI_PASS.
+- Exact 4dd4d579b8b5c94bb0a791e1a3df2579041e8f6f Rails push/PR failed, Security both PASS, PG18 fresh/upgrade PASS. Log job 141446983699: 527 runs, 8485 assertions, 1 failure, 0 errors. OwnerIntakeUnreadTest expected zero DOM nodes after last request read; new live badge uses a persistent hidden placeholder. CODE c65885ff2e091a4b8f2e3cb3a3305f5fd896f7c1 updates regression assertion to require hidden zero desktop/mobile placeholders and no visible badge; also binds endpoint to authenticated participant matching page participant, clears stale badges on access denial/role mismatch, ignores aborted/disconnected responses, extends integration test for same-role cross-account mismatch. CI pending; browser live timing not yet covered. NEXT=verify cumulative CI, then browser synchronization coverage before expanding list projections. Local c1909bd and production unchanged; local acceptance open.
+
 ## 2026-11-29 — Role-scoped badge synchronization candidate
 
 - Exact 1d2da8549bc01ffcebb4bc67201905563b5ea709: Rails CI 46294434698 / 46294441146 and Security 46294434794 / 46294441134 all SUCCESS. Contact invitation preferences CI_PASS, not local applied. History refresh 7714f1f CI queued at initial check.
