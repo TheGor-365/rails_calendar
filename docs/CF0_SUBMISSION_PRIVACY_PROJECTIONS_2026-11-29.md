@@ -24,3 +24,8 @@ Before a verified client explicitly submits an invitation-derived `ProjectIntake
 3. Review other cross-surface query paths (e.g. future project/calendar/AI source renderers), stale cache/history, and export content before a release. No migration, no historical event purge, no local review DB changes, no Railway/production changes.
 
 Next after privacy CI: dynamic calendar and library projection scoped by role; REL.0 backup/restore, production SHA and explicit release authorization remain independent hard gates.
+
+## Local review preparation — operator evidence 2026-11-29
+- Exact branch HEAD `8c6ce88e76d2d7e2eb89766dc0c051e3b1951a21`: all four CI workflows SUCCESS (Rails push 46303078198, PR 46303085447; Security push 46303078189, PR 46303085414).
+- Operator terminal: clean detached `c1909bd63a1b37a56fd78b1a7a5fbf6708eac906`, fetched target, 42 commits ahead, ancestor check PASS; running review Puma Ruby 3.4.13, development, local client pilot enabled, loopback port 3003.
+- Local review database archive created in restricted directory; SHA256 and pg_restore read checks PASS (203 KiB, 2026-11-29T20:13:27Z). Not a restore rehearsal. Version comparison found exactly one pending additive migration `20261129120000` (two nullable invitation pause timestamps), no applied versions absent from target. Checkout, migration, restart and browser acceptance remain OPEN. Production backup/restore and release authorization remain OPEN; no production changes.
