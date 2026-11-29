@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Contact identity binding candidate
+
+- CODE f0891fdb8571b9bdae952d3c31a0cc42c58d3a1e: selected contact submits workspace contact ID, server resolves current verified client from scoped registry, ignores conflicting email when ID selected, rejects foreign/malformed IDs without creating invite; manual email edits clear selection; themed select displays email but stores ID. Integration checks foreign POST denial, selected ID prefill and same-key replay with conflicting email. Exact cumulative CI pending; previous contact slice Security push/PR passed, Rails queued/running at initial check. No new migration; local remains 517cdea. NEXT=CI and local browser acceptance, contact lifecycle/blocking and event refresh remain open; no production or AI calls.
+
 ## 2026-11-29 — Contact cards and preview test contract correction
 
 - Registry SHA 874502d: both Rails CI failed, both Security passed, clean PG18 and upgrade PG18 passed. Rails 524 runs / 8229 assertions / 1 failure / 0 errors. Source inspection clarified failure: old owner-page selector now matches private owner section after shared preview refactor; not evidence of client leakage. 6ffdd750a01d5a154a83ed99e78944ae29e09c1c corrects selector and separately asserts public approved copy and absence of private seed within public component; existing guest checks retained.
