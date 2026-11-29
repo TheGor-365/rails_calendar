@@ -146,6 +146,49 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
 
+  test "client notification feed refreshes without replacing the document or consuming read receipts" do
+    owner = make_test_owner("feed-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("feed-client-#{SecureRandom.hex(4)}@example.test")
+    other = make_test_client("feed-other-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit client_notifications_path(filter: "unread")
+    assert_selector "[data-wa-live-notifications='unread']"
+    assert_no_selector "[data-client-notification-id]"
+    page.execute_script("document.body.dataset.feedAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live feed invitation", recipient_user: client,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic invitation", recipient_user: other,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-wa-live-notifications] [data-client-notification-id='#{invite.id}']", wait: 25
+    assert_no_selector "[data-client-notification-id='#{foreign.id}']"
+    assert_no_text "Private synthetic owner hypothesis"
+    assert_nil invite.reload.recipient_read_at
+    assert_selector "body[data-feed-acceptance='same-document']"
+    invite.update!(recipient_read_at: Time.current)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_no_selector "[data-client-notification-id='#{invite.id}']", wait: 25
+    assert_selector "body[data-feed-acceptance='same-document']"
+    assert_current_path client_notifications_path, ignore_query: true
+    click_link I18n.t("notifications.all")
+    assert_selector "[data-client-notification-id='#{invite.id}']"
+    assert_no_selector "[data-client-notification-id='#{foreign.id}']"
+  end
+
   test "client badges follow canonical unread changes without page navigation" do
     owner = make_test_owner("badge-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)
