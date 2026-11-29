@@ -1,5 +1,11 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Local White Atlas visual smoke partial PASS
+
+- Operator screenshots at exact local bc2dc85 show authenticated workspace and cabinet desktop and responsive 400x793, profile contextual modal desktop/mobile and internal scrolling to version history. Visual smoke PASS for these surfaces only; 390/320 and Back/close restoration manual proof remain open (automated green). Correct RU practice opener is «Открыть профиль», modal «Мой профиль»; capabilities link currently displays «Edit Link» (localization defect). Console error badge visible, actual messages not supplied. Owner avatar placeholder visible; missing storage diagnosis still open. No paid call or mutation evidenced.
+- NEXT use profile modal Edit Link to capabilities, Back, then safe unsaved interview cancel/discard test; collect console error text and 390/320 evidence. Do not repeat completed dashboard smoke. No production or DB changes.
+
+
 ## 2026-11-29 — Exact scroll/confirmation candidate local launch PASS
 
 - Operator output confirms guarded switch from 8acb840 to exact bc2dc85755e00524cd36a487da73ec9ebeb09593, protected path diff and ancestry checks passed, JS/CSS build PASS, named local review DB verified, Ruby 3.4.13 / Rails 8.1.4.1 / Puma 8.0.4 PID 1058782 listening on 127.0.0.1:3003. Initial occupied-port guard stopped safely; subsequent launch succeeded with pilot flag. HTTP/browser acceptance on this candidate not yet evidenced.
