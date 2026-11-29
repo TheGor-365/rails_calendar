@@ -6,9 +6,9 @@ Updated 2026-11-29. NEXT = CF0.1 (finish existing lifecycle test/claim audit, th
 - [ ] **BASE.2** — Confirmation Adapter 9/9 + Scroll Recovery automated gate. Local: CI PASS; manual partial; production: NOT VERIFIED.
 - [x] **BASE.3** — Workspace/Cabinet/Profile desktop/400 visual smoke. Local: PASS (limited scope); production: NOT VERIFIED.
 - [x] **BASE.4** — Branded discard warning renders. Local: PASS (display only); production: NOT VERIFIED.
-- [ ] **CF0.1** — Audit lifecycle, source, tests and actual missing claim. Local: PARTIAL source inspected; targeted tests/claim evidence pending; production: OPEN.
-- [ ] **CF0.2** — Expiry/revoke/claim/reissue history and safe recipient binding if needed. Local: TODO; production: OPEN.
-- [ ] **CF0.3** — Invite → verified claim → persisted draft → submit → owner inbox. Local: TODO; production: OPEN.
+- [ ] **CF0.1** — Source/claim/controller and tests audited. 71652ddd adds targeted expiry reissue/claim tests. Model/controller stage and PG18 schema+upgrade PASS; full Chrome CI and local manual gate pending. Production: OPEN.
+- [ ] **CF0.2** — CODE SHA 71652ddd: nullable self-FK reissue ancestry, fresh token, owner-only history and RU/EN action, owner-scoped source and two synthetic integration tests. CI ongoing; manual local acceptance pending. No arbitrary client inbox assignment. Production: OPEN.
+- [ ] **CF0.3** — Existing invite claim/edit/submit and owner inbox tests audited; 71652ddd adds fresh reissue to verified-client claim and cabinet draft test. Full combined flow and browser acceptance still TODO; production: OPEN.
 - [ ] **CF1.1** — Approved capability readiness and targeted missing-data questions. Local: TODO; production: OPEN.
 - [ ] **CF1.2** — Private availability/capacity and context projector. Local: TODO; production: OPEN.
 - [ ] **CF1.3** — Versioned operation schemas/prompts/consent/budget tests. Local: TODO; production: OPEN.
@@ -33,7 +33,7 @@ Updated 2026-11-29. NEXT = CF0.1 (finish existing lifecycle test/claim audit, th
 - [ ] **CF8.2** — Authorized real-client pilot and commercial metrics. Local: TODO; production: OPEN.
  
 ## Production release queue
-- [ ] REL.0 — verify actual deployed SHA/service/branch/health, PR82, delta and release prerequisites; safe catch-up candidate. No current live verification in this planning turn.
+- [ ] REL.0 — Read-only Railway VERIFIED 2026-11-29: web deployed 90d7a817 (branch feat/client-owner-pilot-2026-11-13), SLEEPING, Postgres online with volume, no staged change, no recent warning/failure. R1A PR82 SHA 558cf80b: 13 commits ahead, one additive AI ledger migration, historical six CI/security/upgrade checks green. NOT RELEASE_READY: no verified production backup/restore, browser baseline, targeted approval or smoke. Production not touched.
 - [ ] REL.1 — earliest accepted shell/CF0 slice available in production.
 - [ ] REL.2 — CF1 readiness/capacity/owner AI accepted slices available.
 - [ ] REL.3 — CF2/CF3 both entry slices available.
@@ -46,5 +46,11 @@ Expand each release group into per-slice IDs as features are accepted; record ex
 ## Evidence / unresolved
 BASE.1–4: local bc2dc85755e00524cd36a487da73ec9ebeb09593; CI 46194139753 (521 Rails + 74 Chrome; 9279 assertions, no errors/failures/skips; both PG18 jobs), Security 46194139773; operator Nov29 launch and screenshots, docs 36165c4,69df2f2,ecbc198. BASE.2 automated accepted only; manual Back/cancel/discard/other confirmations open; exact 390/320 pending; client avatar broken, owner placeholder, Edit Link and console messages outstanding. BASE.4 only warning display, not outcome. Keep these scoped and address on relevant slices. Existing production reported running but deployed SHA/health not reverified; no production checkboxes earned. Grok connected per operator, actual new real test not evidenced. No code/deploy in this documentation revision.
  
+**2026-11-29 CF0 + REL.0 evidence:**
+- Feature commit: https://github.com/TheGor-365/rails_calendar/commit/71652dddf3c9a8bfcd4204a63ae3d7c225c06c92 (8 files, 2 new integration tests, additive migration 20261129090000).
+- Security audit PASS: https://github.com/TheGor-365/rails_calendar/actions/runs/46256711040
+- Exact code-SHA Rails CI: https://github.com/TheGor-365/rails_calendar/actions/runs/46256710967 (PG18 schema+upgrade PASS, model/controller stage passed, Chrome pending at last check).
+- NEXT CF0.1 until full CI, then CF0.2 manual release gate. RELEASE_NEXT REL.0 until scope/backup/baseline/authorization. No local review DB mutation, paid AI or production deployment.
+
 ## Per-item evidence template (append/update, not reset)
 ID | state (TODO/CODE/CI_PASS/LOCAL_PASS/RELEASE_READY/PROD_PASS/BLOCKED) | code SHA | CI URLs | local operator evidence | AI evidence or N/A | release SHA/URL/deployment/smoke or N/A | blockers | next action.
