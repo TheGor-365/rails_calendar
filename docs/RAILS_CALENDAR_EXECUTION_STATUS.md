@@ -1,5 +1,9 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
+## 2026-11-29 — Shared public invitation preview
+
+- CODE 18767163477cc1039b843994c05771b8725b94e3: common public proposal partial used by composer, stored owner review and recipient preview; only title, category, explicitly approved text and published service titles are passed to it. Live composer trims approved text, hides unapproved/empty sections, orders services by version ID consistently and updates after deterministic service suggestions via DOM event. No new migration or provider calls. CI for prior compact composer bd7e3a0 was still running at initial check (push Security PASS); exact cumulative candidate not yet accepted. NEXT=CI and browser parity/compactness, persistent contact lifecycle and client counterpart remain open, then addressed send/claim/submit CF0.3. Local remains 517cdea; production unchanged.
+
 ## 2026-11-29 — Preview-first composer and contact architecture priority
 
 - Operator screenshots on local 517cdea: reissue from #3 renders recipient email, retained proposal/services, dynamic Send invitation button; actual send not yet performed. Synthetic verified account exists; no real mailbox needed for in-app delivery. Owner rejects long default editor, redundant provenance prose and off-screen primary CTA. Product contract: compact preview-first composition, explicit editing with animated disclosure, themed selects, structured deduplicated contacts on both roles, dynamic automation and consistent event projections; no implicit paid calls or private disclosure. Preserve technical pilot boundaries and explicit share review.
