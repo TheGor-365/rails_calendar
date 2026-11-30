@@ -144,7 +144,7 @@ class InvitationDraftCompositionTest < ActiveSupport::TestCase
 
   def with_provider(&handler)
     http = Object.new
-    http.define_singleton_method(:request, &handler)
+    http.define_singleton_method(:request) { |request| handler.call(request) }
     network = ->(*_args, **_kwargs, &block) { block.call(http) }
     ->(&body) do
       OwnerIntelligence::Grok.stub(:enabled?, true) do
