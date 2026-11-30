@@ -57,3 +57,9 @@ BASE.1–4: local bc2dc85755e00524cd36a487da73ec9ebeb09593; CI 46194139753 (521 
 
 ## Per-item evidence template (append/update, not reset)
 ID | state (TODO/CODE/CI_PASS/LOCAL_PASS/RELEASE_READY/PROD_PASS/BLOCKED) | code SHA | CI URLs | local operator evidence | AI evidence or N/A | release SHA/URL/deployment/smoke or N/A | blockers | next action.
+
+## 2026-11-30 — CF0 local migration checkpoint (operator terminal)
+- Functional checkout `8c6ce88e76d2d7e2eb89766dc0c051e3b1951a21` verified; exact SHA CI 4/4 PASS previously recorded.
+- ActiveRecord local development review database guard PASS via Unix socket. PostgreSQL server major 16; explicit matching pg_dump/pg_restore 16.11 resolved incompatible archive-header error from previous mixed toolchain. Fresh restricted backup at UTC 17:44:49; archive read and SHA256 PASS; full restore rehearsal NOT performed.
+- Old review Puma stopped; additive migration `20261129120000` applied and version row verified (two nullable invitation pause timestamps). No need to repeat migration.
+- New Puma launch attempted; `/up` HTTP 200 not obtained within script health window. Runtime/HTTP cause and current listener not yet established. Worktree became dirty; inspect diff, do not assume or discard changes. Status: DB_MIGRATION_PASS / LOCAL_START_BLOCKED / browser acceptance OPEN. Next: read-only listener, HTTP status, sanitized Puma startup log and git diff diagnostics; then targeted recovery. CF0.2a/2b/3 remain unchecked. No production deployment, provider call or production backup/restore evidence.
