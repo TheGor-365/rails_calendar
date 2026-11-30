@@ -55,8 +55,8 @@ class InvitationDraftRevisionTest < ActiveSupport::TestCase
     assert_equal 2, second.number
     refute_equal first.package_digest, second.package_digest
     assert_equal client, first.reload.document_for("client")
-    assert_raises(ActiveRecord::ReadOnlyError) { first.update!(owner_document: "changed") }
-    assert_raises(ActiveRecord::ReadOnlyError) { first.destroy! }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { first.update!(owner_document: "changed") }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { first.destroy! }
     invalid_pair = first.dup
     invalid_pair.number = 3
     invalid_pair.client_document = "Different content"
