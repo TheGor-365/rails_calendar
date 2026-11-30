@@ -41,6 +41,8 @@ class InvitationDraftRevisionTest < ActiveSupport::TestCase
     end
     assert_operator client.index("Восстановить"), :<, client.index("Проверить")
     assert_operator owner.index("Проверить"), :<, owner.index("Восстановить")
+    assert_includes client, "Версия:"
+    assert_includes client, "Функции · Предложено"
     assert_equal Digest::SHA256.hexdigest(client), first.client_digest
     assert_equal Digest::SHA256.hexdigest(owner), first.owner_digest
     assert_no_difference "InvitationDraftRevision.count" do
@@ -55,6 +57,13 @@ class InvitationDraftRevisionTest < ActiveSupport::TestCase
     assert_equal client, first.reload.document_for("client")
     assert_raises(ActiveRecord::ReadOnlyError) { first.update!(owner_document: "changed") }
     assert_raises(ActiveRecord::ReadOnlyError) { first.destroy! }
+    invalid_pair = first.dup
+    invalid_pair.number = 3
+    invalid_pair.client_document = "Different content"
+    invalid_pair.client_digest = Digest::SHA256.hexdigest(invalid_pair.client_document)
+    assert_no_difference "InvitationDraftRevision.count" do
+      assert_raises(ActiveRecord::RecordInvalid) { invalid_pair.save! }
+    end
   end
 
   test "invalid payload and rendering failure leave no partial record" do

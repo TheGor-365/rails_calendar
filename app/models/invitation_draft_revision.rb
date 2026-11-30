@@ -15,6 +15,7 @@ class InvitationDraftRevision < ApplicationRecord
     format: { with: /\A[0-9a-f]{64}\z/ }
   validates :client_document, :owner_document, presence: true
   validate :snapshot_belongs_to_workspace
+  validate :pair_matches_package, on: :create
 
   def readonly?
     persisted? || super
@@ -37,6 +38,24 @@ class InvitationDraftRevision < ApplicationRecord
   end
 
   private
+
+  def pair_matches_package
+    unless allowed_evidence_ids.is_a?(Array) && allowed_evidence_ids.all? { |id| id.is_a?(String) } &&
+           protocol_version == InvitationDraft::Protocol::VERSION
+      errors.add(:package, "invalid document contract")
+      return
+    end
+    canonical = InvitationDraft::Protocol::Package.new(package, allowed_evidence_ids: allowed_evidence_ids)
+    expected = canonical.documents(locale: locale)
+    unless package_digest == canonical.digest && client_document == expected.fetch("client") &&
+           owner_document == expected.fetch("owner") &&
+           client_digest == Digest::SHA256.hexdigest(expected.fetch("client")) &&
+           owner_digest == Digest::SHA256.hexdigest(expected.fetch("owner"))
+      errors.add(:package, "document pair does not match canonical content")
+    end
+  rescue ArgumentError, KeyError, TypeError, NoMethodError
+    errors.add(:package, "invalid document contract")
+  end
 
   def snapshot_belongs_to_workspace
     unless professional_context_snapshot&.professional_profile&.workspace_id == invitation_draft_session&.workspace_id

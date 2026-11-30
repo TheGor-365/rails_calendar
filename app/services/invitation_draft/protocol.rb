@@ -89,6 +89,17 @@ module InvitationDraft
       "hy" => ["Հաճախորդի արդյունքը", "Տեխնիկական իրականացում"]
     }.freeze
 
+    DOCUMENT_HEADINGS = {
+      "en" => ["Revision", %w[Objective Scope Functions Implementation Dependencies Acceptance Exclusions Risks],
+               ["Known", "Proposed", "Unknown", "Excluded"]],
+      "ru" => ["Версия", ["Цель", "Объём работ", "Функции", "Реализация", "Зависимости", "Приёмка", "Исключения", "Риски"],
+               ["Известно", "Предложено", "Неизвестно", "Исключено"]],
+      "es" => ["Versión", ["Objetivo", "Alcance", "Funciones", "Implementación", "Dependencias", "Aceptación", "Exclusiones", "Riesgos"],
+               ["Conocido", "Propuesto", "Desconocido", "Excluido"]],
+      "hy" => ["Տարբերակ", ["Նպատակ", "Աշխատանքի ծավալ", "Գործառույթներ", "Իրականացում", "Կախվածություններ", "Ընդունում", "Բացառություններ", "Ռիսկեր"],
+               ["Հայտնի է", "Առաջարկված է", "Անհայտ է", "Բացառված է"]]
+    }.freeze
+
     # Unknown is a reserved server-side option, not a model-generated choice.
     # The provider cannot omit it or transform it into confirmed facts.
     def self.question_cards(result)
@@ -146,9 +157,10 @@ module InvitationDraft
       def documents(locale:)
         human_label, technical_label = LABELS.fetch(locale.to_s)
         data = JSON.parse(@payload)
+        headings = DOCUMENT_HEADINGS.fetch(locale.to_s)
         {
-          "client" => render(data, [[human_label, "human"], [technical_label, "technical"]]),
-          "owner" => render(data, [[technical_label, "technical"], [human_label, "human"]])
+          "client" => render(data, [[human_label, "human"], [technical_label, "technical"]], headings),
+          "owner" => render(data, [[technical_label, "technical"], [human_label, "human"]], headings)
         }
       end
 
@@ -164,10 +176,13 @@ module InvitationDraft
           evidence.all? { |id| id.is_a?(String) && allowed.include?(id) }
       end
 
-      def render(data, ordering)
-        lines = ["# #{data.fetch("title")}", "", "Revision: #{@digest}", ""]
+      def render(data, ordering, headings)
+        version_label, sections, statuses = headings
+        lines = ["# #{data.fetch("title")}", "", "#{version_label}: #{@digest}", ""]
         data.fetch("blocks").each do |block|
-          lines << "## #{block.fetch("id")} · #{block.fetch("section")} · #{block.fetch("status")}"
+          section = sections.fetch(SECTIONS.index(block.fetch("section")))
+          status = statuses.fetch(STATES.index(block.fetch("status")))
+          lines << "## #{block.fetch("id")} · #{section} · #{status}"
           ordering.each do |label, key|
             lines << "**#{label}**"
             lines << block.fetch(key)
