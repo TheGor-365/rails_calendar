@@ -88,7 +88,8 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
 
     find(".wa-requests__more > summary").click
     assert_selector ".wa-requests__more-panel a[href='#{owner_services_path}']"
-    assert_selector ".wa-requests__more-panel a[href='#{new_project_intake_path}']"
+    # Commercial pilot has one creation entry; the legacy form is deliberately absent.
+    assert_no_selector ".wa-requests__more-panel a[href='#{new_project_intake_path}']", visible: :all
 
     [390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 932)
