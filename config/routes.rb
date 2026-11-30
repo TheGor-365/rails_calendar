@@ -76,6 +76,9 @@ Rails.application.routes.draw do
     post :discover, on: :member
     post :followup, on: :member
     post :recover, on: :member
+    post :compose, on: :member
+    post :recover_composition, on: :member
+    get "revisions/:number/preview", action: :preview, as: :preview, on: :member
     patch :answer, on: :member
     get :revisions, on: :member
     get "revisions/:number/:audience", action: :document, as: :document, on: :member

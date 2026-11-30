@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover followup recover answer revisions document]
+  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -57,6 +57,33 @@ class OwnerInvitationDraftsController < ApplicationController
     head :conflict
   end
 
+  def compose
+    return invalid unless params[:paid_consent] == true
+    row = InvitationDraft::Composition.new(owner: current_user, draft: @draft).generate!(
+      revision: params[:revision], paid_consent: true)
+    render_composition(row)
+  rescue InvitationDraft::Composition::Unavailable
+    render json: { draft: @draft.reload.private_projection, error: "composition_unavailable" }, status: :service_unavailable
+  end
+
+  def recover_composition
+    row = InvitationDraft::Composition.new(owner: current_user, draft: @draft).recover!
+    render_composition(row)
+  rescue InvitationDraft::Composition::Unavailable
+    head :service_unavailable
+  end
+
+  def preview
+    number = params[:number].to_s
+    return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
+    row = @draft.invitation_draft_revisions.find_by(number: number.to_i)
+    return head :not_found unless row
+    render json: { revision: row.metadata, documents: {
+      client: row.document_for("client"), owner: row.document_for("owner") } }
+  rescue InvitationDraftRevision::IntegrityError
+    head :conflict
+  end
+
   def discover
     run_discovery(followup: false)
   end
@@ -79,6 +106,11 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   private
+
+  def render_composition(row)
+    render json: { draft: @draft.reload.private_projection, document_revision: row&.metadata },
+      status: row ? :ok : :accepted
+  end
 
   def run_discovery(followup:)
     return invalid unless params[:paid_consent] == true

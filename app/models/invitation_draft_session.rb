@@ -79,6 +79,7 @@ class InvitationDraftSession < ApplicationRecord
     { id: id, title: title, goal: goal, locale: locale, state: state,
       revision: lock_version, questions: questions, answers: answers,
       discovery_round: discovery_round, max_discovery_rounds: MAX_DISCOVERY_ROUNDS,
+      composition_status: composition_request["status"],
       updated_at: updated_at }
   end
 
