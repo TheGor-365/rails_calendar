@@ -1,0 +1,38 @@
+require "test_helper"
+
+class InvitationDraftProtocolTest < ActiveSupport::TestCase
+  test "unknown and custom answers are available even when provider omits them" do
+    result = { "questions" => [{ "id" => "Q-1", "text" => "Which result matters?",
+      "options" => ["Restore", "Improve"], "multiple" => false }] }
+    card = InvitationDraft::Protocol.question_cards(result).first
+    assert card.fetch("allow_unknown")
+    assert card.fetch("allow_custom")
+    refute result.fetch("questions").first.key?("allow_unknown")
+    assert_raises(ArgumentError) do
+      InvitationDraft::Protocol.question_cards("questions" => result.fetch("questions") * 2)
+    end
+  end
+
+  test "both documents derive from same exact package with different order" do
+    payload = { "title" => "Repair form", "blocks" => [{
+      "id" => "R-1", "section" => "functions", "status" => "proposed",
+      "human" => "Restore form submission.", "technical" => "Inspect controller validations.",
+      "evidence_ids" => ["CAP-1"]
+    }] }
+    package = InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: ["CAP-1"])
+    docs = package.documents(locale: :en)
+    docs.each_value do |body|
+      assert_includes body, package.digest
+      assert_includes body, "R-1"
+      assert_includes body, "Restore form submission."
+      assert_includes body, "Inspect controller validations."
+    end
+    assert_operator docs.fetch("client").index("Restore"), :<, docs.fetch("client").index("Inspect")
+    assert_operator docs.fetch("owner").index("Inspect"), :<, docs.fetch("owner").index("Restore")
+    payload.fetch("blocks").first["human"] = "Changed"
+    refute_includes package.documents(locale: :en).fetch("client"), "Changed"
+    assert_raises(ArgumentError) do
+      InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
+    end
+  end
+end
