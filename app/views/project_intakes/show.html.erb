@@ -7,17 +7,18 @@
         <span class="rc-status-pill rc-status-pill--muted"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><%= t("intake.spec_eyebrow", version: @latest_spec.version) %></span>
       <% end %>
     </div>
-    <% if owner_signed_in? %>
+  <% end %>
+  <% banner_actions = capture do %>
+    <% if owner_signed_in? && @intake.client_user_id.nil? %>
       <% quiz_questions = Intake::QuizCatalog.for(@intake.project_type) %>
       <% quiz_saved = @intake.intake_answers.where(question_key: quiz_questions.map { |question| question.fetch(:key) }).count %>
       <% quiz_label = quiz_saved.zero? ? t("intake.quiz_start") : (quiz_saved < quiz_questions.size ? t("intake.quiz_resume") : t("intake.quiz_review")) %>
       <div class="rc-quiz-intake-entry">
         <%= link_to rc_icon_label("ui-checks-grid", quiz_label), project_intake_quiz_path(@intake), class: "rc-action rc-action--quiet" %>
-        <p class="rc-hint mb-0 mt-2"><%= t("intake.quiz_saved", saved: quiz_saved, total: quiz_questions.size) %></p>
       </div>
     <% end %>
   <% end %>
-  <%= render "shared/wa_banner", variant: :detail, icon: "kanban", path: t("intake.show_eyebrow", id: @intake.id), title: @intake.title, extra_class: "rc-page-hero mb-4", metadata: banner_metadata %>
+  <%= render "shared/wa_banner", icon: "kanban", path: t("intake.show_eyebrow", id: @intake.id), title: @intake.title, extra_class: "rc-page-hero mb-4", metadata: banner_metadata, actions: banner_actions %>
   <% owner_nav_sections = [
     ["intake-current", "pin-angle", t("intake_context.current_title")],
     ["intake-workflow", "diagram-3", t("intake.workflow_show")],
@@ -44,7 +45,7 @@
     <div class="wa-owner-intake__section-heading">
       <span class="wa-owner-intake__icon" aria-hidden="true"><i class="bi bi-card-text"></i></span>
       <div><h2 id="intake-brief-heading"><%= t("intake.owner_view.brief") %></h2>
-      <p class="rc-hint mb-0"><%= t("intake.owner_view.brief_help") %></p></div>
+      <p class="rc-hint mb-0"><%= @intake.title %></p></div>
     </div>
     <% if (invite = @intake.client_request_invitation) %>
       <p class="rc-status-pill rc-status-pill--muted"><%= t("e2.state_#{invite.state}") %></p>

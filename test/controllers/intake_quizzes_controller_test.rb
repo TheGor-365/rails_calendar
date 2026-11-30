@@ -143,7 +143,8 @@ class IntakeQuizzesControllerTest < ActionDispatch::IntegrationTest
     get project_intake_path(@intake)
     assert_response :success
     assert_select "a", text: /Continue saved Quiz/
-    assert_select ".rc-quiz-intake-entry", text: /1 \/ 2 quiz answers saved locally/
+    assert_select "header[data-wa-banner] .wa-banner__actions .rc-quiz-intake-entry", count: 1
+    assert_select "header[data-wa-banner] .rc-quiz-intake-entry .rc-hint", count: 0
   end
 
   test "invalid choices do not save and preserve submitted input" do

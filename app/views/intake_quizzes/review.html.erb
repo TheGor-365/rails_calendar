@@ -1,10 +1,5 @@
 <div class="container my-4 my-sm-5">
-  <% banner_meta = capture do %>
-    <p class="rc-muted"><%= t("quiz.review_sub", title: @intake.title, type: rc_intake_type(@intake.project_type)) %></p>
-    <p class="rc-hint"><%= t("quiz.review_hint") %></p>
-<span class="rc-status-pill"><i class="bi bi-database-check" aria-hidden="true"></i><%= t("quiz.saved_locally") %></span>
-  <% end %>
-  <%= render "shared/wa_banner", icon: "clipboard2-check", path: t("quiz.review_eyebrow") + " / " + t("quiz.review_title"), title: t("quiz.review_title"), extra_class: "rc-page-hero mb-4", metadata: banner_meta %>
+  <%= render "shared/wa_banner", icon: "clipboard2-check", path: t("quiz.review_eyebrow"), title: t("quiz.review_title"), extra_class: "rc-page-hero mb-4" %>
 
   <%= render "progress", questions: @questions, saved_answers: @saved_answers, current_key: "review" %>
 
