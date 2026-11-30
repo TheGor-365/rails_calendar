@@ -18,7 +18,7 @@ class InvitationDraftSession < ApplicationRecord
   def begin_discovery!(revision:, followup: false)
     with_lock do
       return false if state == "generating"
-      return false unless followup ? (state == "ready" && discovery_round == 1) : state == "draft"
+      return false unless followup ? (state == "ready" && discovery_round == 1 && questions.any?) : state == "draft"
       check_revision!(revision)
       update!(state: "generating", authorized_at: Time.current,
         pending_request_digest: nil, discovery_round: followup ? 2 : 1)
@@ -96,7 +96,15 @@ class InvitationDraftSession < ApplicationRecord
     if discovery_round == 2
       previous_text = questions.map { |card| card.fetch("text").strip.downcase }
       cards = cards.reject { |card| previous_text.include?(card.fetch("text").strip.downcase) }
-      cards = cards.each_with_index.map { |card, index| card.merge("id" => "Q-#{100 + index}") }
+        .uniq { |card| card.fetch("text").strip.downcase }
+      used_ids = questions.map { |card| card.fetch("id") }
+      next_id = 1
+      cards = cards.map do |card|
+        next_id += 1 while used_ids.include?("Q-#{next_id}")
+        id = "Q-#{next_id}"
+        used_ids << id
+        card.merge("id" => id)
+      end
     end
     combined = discovery_round == 2 ? questions + cards : cards
     next_state = combined.all? { |card| answers.key?(card.fetch("id")) } ? "ready" : "questions"

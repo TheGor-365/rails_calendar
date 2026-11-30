@@ -29,8 +29,8 @@ module InvitationDraft
       system = Protocol::SYSTEM + "\n" + Protocol::INSTRUCTIONS.fetch("discover")
       input = JSON.generate("title" => title.strip, "goal" => goal.strip,
         "question_language" => locale.to_s, "context" => context.payload)
+      raise Unavailable, "Invalid previous answers" unless answered_questions.is_a?(Array) && answered_questions.size <= 6
       if answered_questions.any?
-        raise Unavailable, "Invalid previous answers" unless answered_questions.is_a?(Array) && answered_questions.size <= 6
         system += "\nAsk only NEW essential questions. Explicit unknown answers are deferred to the client; do not ask the owner the same question again."
         input = JSON.generate(JSON.parse(input).merge("previous_questions_and_answers" => answered_questions))
       end

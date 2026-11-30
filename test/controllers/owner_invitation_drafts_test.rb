@@ -142,6 +142,86 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "one explicit followup keeps earlier answers and filters repeated questions" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    id, revision = data.values_at("id", "revision")
+    calls = []
+    cards = [
+      [{ id: "Q-100", text: "What fails?", options: ["Save", "Validate"], multiple: false }],
+      [{ id: "Q-100", text: "What fails?", options: ["Save", "Validate"], multiple: false },
+       { id: "Q-1", text: "Which framework?", options: ["Turbo", "Other"], multiple: false }]
+    ]
+    http = Object.new
+    http.define_singleton_method(:request) do |request|
+      calls << JSON.parse(request.body)
+      Struct.new(:code, :body).new("200", JSON.generate(
+        status: "completed", id: "followup-#{calls.size}",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(questions: cards.fetch(calls.size - 1)) }] }],
+        usage: { input_tokens: 100, output_tokens: 80, cost_in_usd_ticks: 100_000 }
+      ))
+    end
+    network = ->(*_args, **_kwargs, &block) { block.call(http) }
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, network) do
+        post discover_owner_invitation_draft_path(id), params: { paid_consent: true, revision: revision }, as: :json
+        assert_response :success
+        patch answer_owner_invitation_draft_path(id), params: {
+          revision: data.fetch("revision"), question_id: "Q-100",
+          answer: { selected: [], custom: "", unknown: true }
+        }, as: :json
+        assert_response :success
+        revision = data.fetch("revision")
+        post followup_owner_invitation_draft_path(id), params: { paid_consent: false, revision: revision }, as: :json
+        assert_response :unprocessable_entity
+        post followup_owner_invitation_draft_path(id), params: { paid_consent: true, revision: revision }, as: :json
+        assert_response :success
+        assert_equal 2, data.fetch("discovery_round")
+        assert_equal ["Q-100", "Q-1"], data.fetch("questions").map { |q| q.fetch("id") }
+        assert data.fetch("answers").fetch("Q-100").fetch("unknown")
+        assert_equal "questions", data.fetch("state")
+        post followup_owner_invitation_draft_path(id), params: { paid_consent: true, revision: revision }, as: :json
+        assert_response :success
+      end
+    end
+    assert_equal 2, calls.size
+    input = JSON.parse(calls.last.fetch("input").last.fetch("content"))
+    assert input.fetch("previous_questions_and_answers").first.fetch("answer").fetch("unknown")
+    assert_equal 2, AiSpendEntry.count
+  end
+
+  test "recover attaches only the exact settled ledger result without provider or new spend" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    draft = @workspace.invitation_draft_sessions.find(data.fetch("id"))
+    assert draft.begin_discovery!(revision: draft.lock_version)
+    digest = "b" * 64
+    draft.bind_discovery!(digest)
+    entry = AiSpendEntry.create!(professional_profile: @profile, operation: InvitationDraft::Discovery::VERSION,
+      model: "grok-test", request_digest: digest, reserved_ticks: 100_000, status: "reserved")
+    assert_no_difference "AiSpendEntry.count" do
+      post recover_owner_invitation_draft_path(draft), as: :json
+      assert_response :success
+      assert_equal "generating", data.fetch("state")
+      AiSpendLedger.settle!(entry: entry, response: { "usage" => { "cost_in_usd_ticks" => 100_000 } },
+        result: { "locale" => "ru", "questions" => [{ "id" => "Q-1", "text" => "What fails?",
+          "options" => ["Save", "Validate"], "multiple" => false }] })
+      Net::HTTP.stub(:start, ->(*) { flunk "recovery must not call provider" }) do
+        2.times do
+          post recover_owner_invitation_draft_path(draft), as: :json
+          assert_response :success
+          assert_equal "questions", data.fetch("state")
+        end
+      end
+    end
+    assert_equal entry.id, draft.reload.discovery_entry_id
+    assert_nil draft.pending_request_digest
+    delete sign_out_path
+    login(@other)
+    post recover_owner_invitation_draft_path(draft), as: :json
+    assert_response :not_found
+  end
+
   private
 
   def attributes
