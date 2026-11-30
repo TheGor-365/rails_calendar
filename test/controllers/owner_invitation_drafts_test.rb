@@ -313,6 +313,31 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_equal "no-store", response.headers["Cache-Control"]
   end
 
+  test "refinement endpoints require owner scope and explicit consent" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    id = data.fetch("id")
+    revision = data.fetch("revision")
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"] do
+      post refine_owner_invitation_draft_path(id), params: { paid_consent: false }, as: :json
+      assert_response :unprocessable_entity
+      post refinement_candidate_owner_invitation_draft_path(id), as: :json
+      assert_response :accepted
+      post apply_refinement_owner_invitation_draft_path(id), params: { revision: revision, candidate_digest: "f" * 64 }, as: :json
+      assert_response :conflict
+      delete sign_out_path
+      login(@other)
+      %i[refine refinement_candidate apply_refinement discard_refinement].each do |action|
+        post public_send("#{action}_owner_invitation_draft_path", id), as: :json
+        assert_response :not_found
+      end
+      delete sign_out_path
+      login(@client)
+      post refinement_candidate_owner_invitation_draft_path(id), as: :json
+      assert_response :unauthorized
+    end
+  end
+
   private
 
   def attributes
