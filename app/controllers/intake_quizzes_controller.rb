@@ -87,9 +87,7 @@ class IntakeQuizzesController < ApplicationController
 
   def set_intake
     workspace = current_user.owner_workspace
-    return head :not_found unless workspace
-
-    scope = ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id)
+    scope = workspace ? ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id) : ProjectIntake.none
     if User.where(role: "owner").count == 1
       scope = scope.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil, client_user_id: nil))
     end

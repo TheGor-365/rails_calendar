@@ -181,8 +181,9 @@ class IntakeQuizzesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :not_found
 
-    @intake.update!(workspace: owner.owner_workspace)
-    owner.owner_workspace.client_request_invitations.create!(
+    own_workspace = owner.owner_workspace || Workspace.create!(owner_user: owner, name: "Own workspace")
+    @intake.update!(workspace: own_workspace)
+    own_workspace.client_request_invitations.create!(
       project_intake: @intake, seed_title: "Private invitation", seed_project_type: "website",
       seed_goal: "Private proposal awaiting submission", expires_at: 1.hour.from_now,
       token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
