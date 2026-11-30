@@ -271,6 +271,48 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "compose and recovery remain owner private and require explicit authorization" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    id = data.fetch("id")
+    revision = data.fetch("revision")
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"] do
+      post compose_owner_invitation_draft_path(id), params: { revision: revision, paid_consent: false }, as: :json
+      assert_response :unprocessable_entity
+      post recover_composition_owner_invitation_draft_path(id), as: :json
+      assert_response :accepted
+      delete sign_out_path
+      login(@other)
+      post compose_owner_invitation_draft_path(id), params: { revision: revision, paid_consent: true }, as: :json
+      assert_response :not_found
+      post recover_composition_owner_invitation_draft_path(id), as: :json
+      assert_response :not_found
+      get preview_owner_invitation_draft_path(id, number: 1)
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      get preview_owner_invitation_draft_path(id, number: 1)
+      assert_response :unauthorized
+    end
+  end
+
+  test "owner can preview exact paired documents as private JSON" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    draft = @workspace.invitation_draft_sessions.find(data.fetch("id"))
+    draft.update!(state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [{ "id" => "R-1", "section" => "objective",
+        "status" => "proposed", "human" => "Repair form", "technical" => "Check Rails controller",
+        "evidence_ids" => context.evidence_ids.take(1) }] })
+    get preview_owner_invitation_draft_path(draft, number: row.number)
+    assert_response :success
+    assert_equal row.document_for("client"), data.fetch("documents").fetch("client")
+    assert_equal row.document_for("owner"), data.fetch("documents").fetch("owner")
+    assert_equal "no-store", response.headers["Cache-Control"]
+  end
+
   private
 
   def attributes
