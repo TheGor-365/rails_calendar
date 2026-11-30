@@ -43,6 +43,7 @@ class InvitationDraftRefinementTest < ActiveSupport::TestCase
           assert_includes candidate.fetch(:documents).fetch("owner"), "Turbo"
           assert_equal candidate, @service.candidate!
           assert_equal candidate, generate
+          assert_raises(InvitationDraftSession::Conflict) { generate(instruction: "Different edit") }
         end
       end
       assert_equal 1, calls.size
@@ -69,6 +70,11 @@ class InvitationDraftRefinementTest < ActiveSupport::TestCase
     end
     assert_equal original, @base.reload.document_for("client")
     assert_equal "applied", @draft.reload.refinement_request["status"]
+    assert_no_difference "AiSpendEntry.count" do
+      current = InvitationDraft::Composition.new(owner: @owner, draft: @draft).generate!(
+        revision: @draft.lock_version, paid_consent: true)
+      assert_equal 2, current.number
+    end
   end
 
   test "provider cannot modify unselected blocks or change package shape" do

@@ -30,11 +30,11 @@ module InvitationDraft
             @draft.questions.all? { |card| @draft.answers.key?(card.fetch("id")) }
           context = current_context
           source = RevisionWriter.source_digest(@draft)
-          previous = @draft.composition_request
-          if previous["status"] == "applied" && previous["source_digest"] == source &&
-             previous["context_digest"] == context.digest
-            return @draft.invitation_draft_revisions.find_by!(number: previous.fetch("number"))
+          latest = @draft.invitation_draft_revisions.order(number: :desc).first
+          if latest && latest.source_digest == source && latest.context_digest == context.digest
+            return latest
           end
+          raise InvitationDraftSession::Conflict if %w[pending candidate].include?(@draft.refinement_request["status"])
           raise Unavailable, "AI unavailable" unless OwnerIntelligence::Grok.enabled?
           system = Protocol::SYSTEM + "\n" + Protocol::INSTRUCTIONS.fetch("compose") +
             "\nExplicit unknown answers must remain open for client clarification. Do not present any proposed scope as agreed."
@@ -106,7 +106,7 @@ module InvitationDraft
       row = @draft.with_lock do
         binding = @draft.composition_request
         if binding["status"] == "applied"
-          @draft.invitation_draft_revisions.find_by!(number: binding.fetch("number"))
+          @draft.invitation_draft_revisions.order(number: :desc).first
         elsif binding["status"] == "pending"
           entry = AiSpendEntry.find_by(professional_profile_id: binding.fetch("profile_id"),
             request_digest: binding.fetch("request_digest"), operation: VERSION, status: "settled")

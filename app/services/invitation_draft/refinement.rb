@@ -27,6 +27,11 @@ module InvitationDraft
       prepared = @draft.with_lock do
         old = @draft.refinement_request
         if %w[pending candidate].include?(old["status"])
+          # Repeated clicks can recover only the same explicitly requested edit.
+          same_request = old["base_number"] == base_number && old["base_digest"] == base_digest &&
+            old["block_ids"] == block_ids.sort &&
+            old["instruction_digest"] == Digest::SHA256.hexdigest(instruction.strip)
+          raise InvitationDraftSession::Conflict unless same_request
           next nil
         end
         check_revision!(revision)
@@ -54,7 +59,8 @@ module InvitationDraft
           "base_number" => base.number, "base_digest" => base.package_digest,
           "source_digest" => source, "context_digest" => context.digest,
           "snapshot_id" => context.snapshot.id, "profile_id" => context.profile.id,
-          "block_ids" => block_ids.sort, "bound_revision" => @draft.lock_version + 1 }
+          "block_ids" => block_ids.sort, "instruction_digest" => Digest::SHA256.hexdigest(instruction.strip),
+          "bound_revision" => @draft.lock_version + 1 }
         @draft.update!(refinement_request: binding)
         { binding: binding, base: base, context: context, model: model, system: system, input: input }
       end
