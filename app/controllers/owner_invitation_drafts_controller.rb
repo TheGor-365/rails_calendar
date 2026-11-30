@@ -1,0 +1,89 @@
+# Local commercial pilot only. JSON API for the forthcoming single-screen composer.
+class OwnerInvitationDraftsController < ApplicationController
+  before_action :require_draft_owner!
+  before_action :load_draft, only: %i[show discover answer]
+  rescue_from InvitationDraftSession::Conflict, with: :conflict
+  rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
+
+  def index
+    rows = @workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(50)
+    render json: rows.map { |draft| draft.private_projection.slice(:id, :title, :state, :revision, :updated_at) }
+  end
+
+  def create
+    key = params[:creation_key]
+    title = params[:title]
+    goal = params[:goal]
+    locale = params[:locale]
+    unless key.is_a?(String) && key.match?(/\A[0-9a-f]{32}\z/) &&
+           title.is_a?(String) && goal.is_a?(String) && locale.is_a?(String)
+      return invalid
+    end
+    attributes = { title: title.strip, goal: goal.strip, locale: locale }
+    draft = @workspace.with_lock do
+      existing = @workspace.invitation_draft_sessions.find_by(creation_key: key)
+      if existing
+        raise InvitationDraftSession::Conflict unless attributes.all? { |name, value| existing.public_send(name) == value }
+        existing
+      else
+        @workspace.invitation_draft_sessions.create!(attributes.merge(creation_key: key))
+      end
+    end
+    render json: draft.private_projection, status: :created
+  end
+
+  def show
+    render json: @draft.private_projection
+  end
+
+  def discover
+    # One explicit authorization for one bounded discovery attempt. Further
+    # rounds/session budget will use a separate versioned operation.
+    return invalid unless params[:paid_consent] == true
+    started = @draft.begin_discovery!(revision: params[:revision])
+    return render(json: @draft.private_projection) unless started
+
+    begin
+      entry = InvitationDraft::Discovery.new(owner: current_user, workspace: @workspace).generate!(
+        title: @draft.title, goal: @draft.goal, locale: @draft.locale, paid_consent: true
+      )
+      @draft.complete_discovery!(entry)
+    rescue InvitationDraft::Discovery::Unavailable, InvitationDraftSession::Invalid,
+           ArgumentError, KeyError, TypeError, ActiveRecord::RecordInvalid
+      @draft.fail_discovery!
+      return render json: @draft.private_projection, status: :service_unavailable
+    end
+    render json: @draft.private_projection
+  end
+
+  def answer
+    data = params[:answer]
+    return invalid unless data.is_a?(ActionController::Parameters)
+    @draft.save_answer!(question_id: params[:question_id], answer: data.to_unsafe_h,
+      revision: params[:revision])
+    render json: @draft.private_projection
+  end
+
+  private
+
+  def require_draft_owner!
+    response.headers["Cache-Control"] = "no-store"
+    return head :not_found unless ClientRequestPilot.enabled?(request: request)
+    return head :unauthorized unless owner_signed_in?
+    @workspace = current_user.owner_workspace
+    head :not_found unless @workspace
+  end
+
+  def load_draft
+    @draft = @workspace.invitation_draft_sessions.find_by(id: params[:id])
+    head :not_found unless @draft
+  end
+
+  def conflict
+    render json: { error: "stale_or_conflicting_revision" }, status: :conflict
+  end
+
+  def invalid
+    render json: { error: "invalid_draft_input" }, status: :unprocessable_entity
+  end
+end
