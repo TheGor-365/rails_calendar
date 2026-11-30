@@ -164,6 +164,39 @@ class IntakeQuizzesControllerTest < ActionDispatch::IntegrationTest
     assert_equal ["contact_form"], @intake.intake_answers.find_by!(question_key: "features").selected_options
   end
 
+  test "owner quiz rejects foreign workspaces and unsubmitted invitation drafts" do
+    sign_in_as_owner
+    owner = User.find_by!(email: "quiz-owner@example.test")
+    foreign = User.create!(email: "foreign-quiz-owner@example.test", role: "owner", password: "long-foreign-quiz-test-password")
+    workspace = Workspace.create!(owner_user: foreign, name: "Other workspace")
+    @intake.update!(workspace: workspace)
+    get project_intake_quiz_path(@intake)
+    assert_response :not_found
+    get review_project_intake_quiz_path(@intake)
+    assert_response :not_found
+    assert_no_difference "IntakeAnswer.count" do
+      patch project_intake_quiz_answer_path(@intake, question_key: "outcome"),
+            params: { quiz: { selected_options: ["leads"] } }
+    end
+    assert_response :not_found
+
+    @intake.update!(workspace: owner.owner_workspace)
+    owner.owner_workspace.client_request_invitations.create!(
+      project_intake: @intake, seed_title: "Private invitation", seed_project_type: "website",
+      seed_goal: "Private proposal awaiting submission", expires_at: 1.hour.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    get project_intake_quiz_path(@intake)
+    assert_response :not_found
+    get review_project_intake_quiz_path(@intake)
+    assert_response :not_found
+    assert_no_difference "IntakeAnswer.count" do
+      patch project_intake_quiz_answer_path(@intake, question_key: "outcome"),
+            params: { quiz: { selected_options: ["leads"] } }
+    end
+    assert_response :not_found
+  end
+
   private
 
   def sign_in_as_owner

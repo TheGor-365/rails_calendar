@@ -4,10 +4,14 @@ class ProjectIntakesController < ApplicationController
   before_action :require_intake_access!, only: %i[show reply acknowledge]
 
   def new
+    return redirect_to owner_invitations_path if owner_invitation_entry?
+
     @intake = ProjectIntake.new
   end
 
   def create
+    return redirect_to owner_invitations_path, status: :see_other if owner_invitation_entry?
+
     @intake = ProjectIntake.new(intake_params)
     if params[:demo_consent] == "1"
       @intake.demo_consent_at = Time.current
@@ -85,6 +89,11 @@ class ProjectIntakesController < ApplicationController
   end
 
   private
+
+  # Commercial owner creation uses the invitation composer, not the legacy standalone form.
+  def owner_invitation_entry?
+    owner_signed_in? && ClientRequestPilot.enabled?(request: request)
+  end
 
   def intake_params
     params.require(:project_intake).permit(:title, :project_type, :goal)

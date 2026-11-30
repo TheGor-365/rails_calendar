@@ -88,6 +88,23 @@ class OwnerQuizI18nTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", project_intakes_path
   end
 
+  test "local commercial owner entry redirects old creation to invitations without storing a request" do
+    previous = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
+    get new_project_intake_path
+    assert_redirected_to owner_invitations_path
+    assert_no_difference ["ProjectIntake.count", "AiSpendEntry.count"] do
+      post project_intakes_path, params: {
+        project_intake: { title: "Commercial request", project_type: "website", goal: "A concise commercial website brief" },
+        demo_consent: "1"
+      }
+    end
+    assert_response :see_other
+    assert_redirected_to owner_invitations_path
+  ensure
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = previous
+  end
+
   test "client and unauthenticated access remain isolated under another locale" do
     delete sign_out_path
     post language_path, params: {locale: "es", return_to: workspace_path}

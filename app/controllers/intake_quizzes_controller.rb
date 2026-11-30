@@ -86,7 +86,15 @@ class IntakeQuizzesController < ApplicationController
   end
 
   def set_intake
-    @intake = ProjectIntake.find(params[:project_intake_id])
+    workspace = current_user.owner_workspace
+    return head :not_found unless workspace
+
+    scope = ProjectIntake.submitted_for_owner.where(workspace_id: workspace.id)
+    if User.where(role: "owner").count == 1
+      scope = scope.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil, client_user_id: nil))
+    end
+    @intake = scope.find_by(id: params[:project_intake_id])
+    head :not_found unless @intake
   end
 
   def set_questions
