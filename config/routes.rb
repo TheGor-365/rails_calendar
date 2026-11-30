@@ -78,6 +78,10 @@ Rails.application.routes.draw do
     post :recover, on: :member
     post :compose, on: :member
     post :recover_composition, on: :member
+    post :refine, on: :member
+    post :refinement_candidate, on: :member
+    post :apply_refinement, on: :member
+    post :discard_refinement, on: :member
     get "revisions/:number/preview", action: :preview, as: :preview, on: :member
     patch :answer, on: :member
     get :revisions, on: :member

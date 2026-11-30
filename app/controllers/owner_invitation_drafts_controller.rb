@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview]
+  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -84,6 +84,36 @@ class OwnerInvitationDraftsController < ApplicationController
     head :conflict
   end
 
+  def refine
+    return invalid unless params[:paid_consent] == true
+    candidate = refinement.generate!(revision: params[:revision], base_number: params[:base_number],
+      base_digest: params[:base_digest], block_ids: params[:block_ids],
+      instruction: params[:instruction], paid_consent: true)
+    render_refinement(candidate)
+  rescue InvitationDraft::Refinement::Unavailable
+    render json: { draft: @draft.reload.private_projection, error: "refinement_unavailable" }, status: :service_unavailable
+  end
+
+  def refinement_candidate
+    render_refinement(refinement.candidate!)
+  rescue InvitationDraft::Refinement::Unavailable
+    head :service_unavailable
+  end
+
+  def apply_refinement
+    row = refinement.apply!(revision: params[:revision], candidate_digest: params[:candidate_digest])
+    render_composition(row)
+  rescue InvitationDraft::Refinement::Unavailable
+    head :service_unavailable
+  end
+
+  def discard_refinement
+    refinement.discard!(revision: params[:revision])
+    render_refinement(nil, status: :ok)
+  rescue InvitationDraft::Refinement::Unavailable
+    head :service_unavailable
+  end
+
   def discover
     run_discovery(followup: false)
   end
@@ -106,6 +136,15 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   private
+
+  def refinement
+    InvitationDraft::Refinement.new(owner: current_user, draft: @draft)
+  end
+
+  def render_refinement(candidate, status: nil)
+    render json: { draft: @draft.reload.private_projection, candidate: candidate },
+      status: status || (candidate ? :ok : :accepted)
+  end
 
   def render_composition(row)
     render json: { draft: @draft.reload.private_projection, document_revision: row&.metadata },
