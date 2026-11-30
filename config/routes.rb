@@ -74,6 +74,8 @@ Rails.application.routes.draw do
   get "/workspace", to: "workspace#home", as: :workspace
   resources :owner_invitation_drafts, path: "workspace/invitation-drafts", only: [:index, :create, :show], defaults: { format: :json } do
     post :discover, on: :member
+    post :followup, on: :member
+    post :recover, on: :member
     patch :answer, on: :member
   end
 

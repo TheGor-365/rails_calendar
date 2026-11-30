@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover answer]
+  before_action :load_draft, only: %i[show discover followup recover answer]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -37,22 +37,15 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   def discover
-    # One explicit authorization for one bounded discovery attempt. Further
-    # rounds/session budget will use a separate versioned operation.
-    return invalid unless params[:paid_consent] == true
-    started = @draft.begin_discovery!(revision: params[:revision])
-    return render(json: @draft.private_projection) unless started
+    run_discovery(followup: false)
+  end
 
-    begin
-      entry = InvitationDraft::Discovery.new(owner: current_user, workspace: @workspace).generate!(
-        title: @draft.title, goal: @draft.goal, locale: @draft.locale, paid_consent: true
-      )
-      @draft.complete_discovery!(entry)
-    rescue InvitationDraft::Discovery::Unavailable, InvitationDraftSession::Invalid,
-           ArgumentError, KeyError, TypeError, ActiveRecord::RecordInvalid
-      @draft.fail_discovery!
-      return render json: @draft.private_projection, status: :service_unavailable
-    end
+  def followup
+    run_discovery(followup: true)
+  end
+
+  def recover
+    @draft.recover_discovery!
     render json: @draft.private_projection
   end
 
@@ -65,6 +58,26 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   private
+
+  def run_discovery(followup:)
+    return invalid unless params[:paid_consent] == true
+    started = @draft.begin_discovery!(revision: params[:revision], followup: followup)
+    return render(json: @draft.private_projection) unless started
+
+    begin
+      entry = InvitationDraft::Discovery.new(owner: current_user, workspace: @workspace).generate!(
+        title: @draft.title, goal: @draft.goal, locale: @draft.locale, paid_consent: true,
+        answered_questions: followup ? @draft.questions.map { |card| card.merge("answer" => @draft.answers.fetch(card.fetch("id"))) } : [],
+        before_reserve: ->(digest) { @draft.bind_discovery!(digest) }
+      )
+      @draft.complete_discovery!(entry)
+    rescue InvitationDraft::Discovery::Unavailable, InvitationDraftSession::Invalid,
+           ArgumentError, KeyError, TypeError, ActiveRecord::RecordInvalid
+      @draft.fail_discovery!
+      return render json: @draft.private_projection, status: :service_unavailable
+    end
+    render json: @draft.private_projection
+  end
 
   def require_draft_owner!
     response.headers["Cache-Control"] = "no-store"

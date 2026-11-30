@@ -15,7 +15,7 @@ module InvitationDraft
       @workspace = workspace
     end
 
-    def generate!(title:, goal:, locale:, paid_consent:, history: [])
+    def generate!(title:, goal:, locale:, paid_consent:, history: [], answered_questions: [], before_reserve: nil)
       raise Unavailable, "Explicit AI authorization required" unless paid_consent == true
       raise Unavailable, "Local pilot only" unless Rails.env.development? || Rails.env.test?
       raise Unavailable, "AI unavailable" unless OwnerIntelligence::Grok.enabled?
@@ -29,11 +29,17 @@ module InvitationDraft
       system = Protocol::SYSTEM + "\n" + Protocol::INSTRUCTIONS.fetch("discover")
       input = JSON.generate("title" => title.strip, "goal" => goal.strip,
         "question_language" => locale.to_s, "context" => context.payload)
+      if answered_questions.any?
+        raise Unavailable, "Invalid previous answers" unless answered_questions.is_a?(Array) && answered_questions.size <= 6
+        system += "\nAsk only NEW essential questions. Explicit unknown answers are deferred to the client; do not ask the owner the same question again."
+        input = JSON.generate(JSON.parse(input).merge("previous_questions_and_answers" => answered_questions))
+      end
       raise Unavailable, "Input too large" if input.bytesize > 24_000
       model = OwnerIntelligence::Grok::MODEL
       fingerprint = Digest::SHA256.hexdigest(JSON.generate([
         context.profile.id, VERSION, model, system, Protocol::QUESTION_SCHEMA, input
       ]))
+      before_reserve&.call(fingerprint)
       entry, fresh = AiSpendLedger.reserve!(professional_profile: context.profile,
         operation: VERSION, model: model, request_digest: fingerprint)
       return entry.reload unless fresh

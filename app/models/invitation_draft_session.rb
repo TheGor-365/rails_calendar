@@ -13,27 +13,47 @@ class InvitationDraftSession < ApplicationRecord
   validates :locale, inclusion: { in: %w[en ru hy es] }
   validates :state, inclusion: { in: STATES }
 
-  def begin_discovery!(revision:)
+  MAX_DISCOVERY_ROUNDS = 2
+
+  def begin_discovery!(revision:, followup: false)
     with_lock do
-      return false if state != "draft"
+      return false if state == "generating"
+      return false unless followup ? (state == "ready" && discovery_round == 1) : state == "draft"
       check_revision!(revision)
-      update!(state: "generating", authorized_at: Time.current)
+      update!(state: "generating", authorized_at: Time.current,
+        pending_request_digest: nil, discovery_round: followup ? 2 : 1)
       true
+    end
+  end
+
+  # Persist the exact server-calculated request identity before the ledger or network.
+  def bind_discovery!(digest)
+    with_lock do
+      raise Conflict unless state == "generating" && pending_request_digest.nil?
+      raise Invalid unless digest.is_a?(String) && digest.match?(/\A[0-9a-f]{64}\z/)
+      update!(pending_request_digest: digest)
+    end
+  end
+
+  # Recovery never reserves money, calls the provider or modifies billing.
+  # In-progress/uncertain entries stay blocked; only an exact settled result is reusable.
+  def recover_discovery!
+    with_lock do
+      return unless %w[generating failed].include?(state) && pending_request_digest.present?
+      profile = workspace.professional_profile
+      entry = profile&.ai_spend_entries&.find_by(
+        request_digest: pending_request_digest, operation: InvitationDraft::Discovery::VERSION)
+      return unless entry&.status == "settled"
+      apply_discovery!(entry)
     end
   end
 
   def complete_discovery!(entry)
     with_lock do
+      # A concurrent recovery may already have applied the same settled result.
+      return if discovery_entry_id == entry.id && %w[questions ready].include?(state) && pending_request_digest.nil?
       raise Conflict unless state == "generating"
-      unless entry.status == "settled" && entry.operation == InvitationDraft::Discovery::VERSION &&
-             entry.professional_profile_id == workspace.professional_profile&.id &&
-             entry.result["locale"] == locale
-        raise Invalid, "Invalid discovery result"
-      end
-      cards = InvitationDraft::Protocol.question_cards(
-        "questions" => entry.result.fetch("questions").map { |card| card.slice("id", "text", "options", "multiple") }
-      )
-      update!(discovery_entry: entry, questions: cards, state: cards.empty? ? "ready" : "questions")
+      apply_discovery!(entry)
     end
   end
 
@@ -57,10 +77,31 @@ class InvitationDraftSession < ApplicationRecord
   def private_projection
     { id: id, title: title, goal: goal, locale: locale, state: state,
       revision: lock_version, questions: questions, answers: answers,
+      discovery_round: discovery_round, max_discovery_rounds: MAX_DISCOVERY_ROUNDS,
       updated_at: updated_at }
   end
 
   private
+
+  def apply_discovery!(entry)
+    unless entry.status == "settled" && entry.operation == InvitationDraft::Discovery::VERSION &&
+           pending_request_digest.present? && entry.request_digest == pending_request_digest &&
+           entry.professional_profile_id == workspace.professional_profile&.id &&
+           entry.result["locale"] == locale
+      raise Invalid, "Invalid discovery result"
+    end
+    cards = InvitationDraft::Protocol.question_cards(
+      "questions" => entry.result.fetch("questions").map { |card| card.slice("id", "text", "options", "multiple") }
+    )
+    if discovery_round == 2
+      previous_text = questions.map { |card| card.fetch("text").strip.downcase }
+      cards = cards.reject { |card| previous_text.include?(card.fetch("text").strip.downcase) }
+      cards = cards.each_with_index.map { |card, index| card.merge("id" => "Q-#{100 + index}") }
+    end
+    combined = discovery_round == 2 ? questions + cards : cards
+    next_state = combined.all? { |card| answers.key?(card.fetch("id")) } ? "ready" : "questions"
+    update!(discovery_entry: entry, pending_request_digest: nil, questions: combined, state: next_state)
+  end
 
   def check_revision!(revision)
     raise Conflict unless revision.is_a?(Integer) && revision == lock_version
