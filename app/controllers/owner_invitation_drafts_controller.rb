@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover followup recover answer]
+  before_action :load_draft, only: %i[show discover followup recover answer revisions document]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -34,6 +34,27 @@ class OwnerInvitationDraftsController < ApplicationController
 
   def show
     render json: @draft.private_projection
+  end
+
+  def revisions
+    rows = @draft.invitation_draft_revisions.order(number: :desc).limit(100)
+    render json: { revisions: rows.map(&:metadata),
+      current_source_digest: InvitationDraft::RevisionWriter.source_digest(@draft) }
+  end
+
+  def document
+    return head :not_found unless %w[client owner].include?(params[:audience])
+    number = params[:number].to_s
+    return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
+    row = @draft.invitation_draft_revisions.find_by(number: number.to_i)
+    return head :not_found unless row
+    body = row.document_for(params[:audience])
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_data body, filename: "invitation-v#{row.number}-#{params[:audience]}.md",
+      type: "text/plain; charset=utf-8", disposition: "attachment"
+    response.headers["Cache-Control"] = "no-store"
+  rescue InvitationDraftRevision::IntegrityError
+    head :conflict
   end
 
   def discover

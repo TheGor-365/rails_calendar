@@ -5,6 +5,7 @@ class InvitationDraftSession < ApplicationRecord
 
   belongs_to :workspace
   belongs_to :discovery_entry, class_name: "AiSpendEntry", optional: true
+  has_many :invitation_draft_revisions, dependent: :restrict_with_exception
   STATES = %w[draft generating questions ready failed].freeze
 
   validates :creation_key, format: { with: /\A[0-9a-f]{32}\z/ }

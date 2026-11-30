@@ -139,6 +139,10 @@ module InvitationDraft
         @digest = Digest::SHA256.hexdigest(@payload).freeze
       end
 
+      def payload
+        JSON.parse(@payload)
+      end
+
       def documents(locale:)
         human_label, technical_label = LABELS.fetch(locale.to_s)
         data = JSON.parse(@payload)

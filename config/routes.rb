@@ -77,6 +77,8 @@ Rails.application.routes.draw do
     post :followup, on: :member
     post :recover, on: :member
     patch :answer, on: :member
+    get :revisions, on: :member
+    get "revisions/:number/:audience", action: :document, as: :document, on: :member
   end
 
   get "/workspace/invitations", to: "owner_invitations#index", as: :owner_invitations

@@ -156,7 +156,7 @@ jobs:
             abort("Expected PostgreSQL 18, got #{major}") unless major == 18
             required = %w[
               users workspaces professional_profiles ai_spend_entries
-              owner_ai_conversations owner_ai_messages invitation_draft_sessions
+              owner_ai_conversations owner_ai_messages invitation_draft_sessions invitation_draft_revisions
               service_offerings service_offering_versions
               active_storage_blobs active_storage_attachments
             ]
@@ -248,7 +248,7 @@ jobs:
             abort("Existing request was lost") unless sample &&
               sample.goal.include?("Synthetic fictitious client")
             required = %w[workspaces ai_spend_entries service_offerings
-                          owner_ai_conversations owner_ai_messages invitation_draft_sessions]
+                          owner_ai_conversations owner_ai_messages invitation_draft_sessions invitation_draft_revisions]
             missing = required.reject { |table| db.data_source_exists?(table) }
             abort("Missing upgraded tables: #{missing.join(", ")}") unless missing.empty?
             puts "PG18_RAILWAY_BASELINE_UPGRADE_AND_DATA_PASS"
