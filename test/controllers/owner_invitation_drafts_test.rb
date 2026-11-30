@@ -222,6 +222,55 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "both draft documents are private downloads with integrity verification" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    draft = @workspace.invitation_draft_sessions.find(data.fetch("id"))
+    draft.update!(state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [{ "id" => "R-1", "section" => "objective",
+        "status" => "proposed", "human" => "Repair form", "technical" => "Check Rails controller",
+        "evidence_ids" => context.evidence_ids.take(1) }] })
+
+    assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "InvitationDraftRevision.count"] do
+      get revisions_owner_invitation_draft_path(draft)
+      assert_response :success
+      assert_equal [1], data.fetch("revisions").map { |entry| entry.fetch("number") }
+      assert_equal row.package_digest, data.fetch("revisions").first.fetch("package_digest")
+      %w[client owner].each do |audience|
+        get document_owner_invitation_draft_path(draft, number: 1, audience: audience)
+        assert_response :success
+        assert_equal row.document_for(audience), response.body
+        assert_equal "text/plain", response.media_type
+        assert_includes response.headers["Content-Disposition"], "invitation-v1-#{audience}.md"
+        assert_equal "no-store", response.headers["Cache-Control"]
+        assert_equal "nosniff", response.headers["X-Content-Type-Options"]
+      end
+      get document_owner_invitation_draft_path(draft, number: 1, audience: "other")
+      assert_response :not_found
+      get document_owner_invitation_draft_path(draft, number: 2, audience: "client")
+      assert_response :not_found
+      # Simulate a damaged stored file at SQL level; ordinary application writes are forbidden.
+      InvitationDraftRevision.where(id: row.id).update_all(client_document: "damaged")
+      get document_owner_invitation_draft_path(draft, number: 1, audience: "client")
+      assert_response :conflict
+      delete sign_out_path
+      login(@other)
+      get revisions_owner_invitation_draft_path(draft)
+      assert_response :not_found
+      get document_owner_invitation_draft_path(draft, number: 1, audience: "owner")
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      get document_owner_invitation_draft_path(draft, number: 1, audience: "client")
+      assert_response :unauthorized
+      delete sign_out_path
+      get document_owner_invitation_draft_path(draft, number: 1, audience: "client")
+      assert_response :unauthorized
+    end
+  end
+
   private
 
   def attributes
