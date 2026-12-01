@@ -173,6 +173,9 @@ class OwnerInvitationDraftsController < ApplicationController
         before_reserve: ->(digest) { @draft.bind_discovery!(digest) }
       )
       @draft.complete_discovery!(entry)
+    rescue InvitationDraft::Discovery::BudgetBlocked
+      @draft.block_discovery_for_budget!
+      return render json: @draft.private_projection.merge(error: "ai_budget_exhausted"), status: :unprocessable_entity
     rescue InvitationDraft::Discovery::Unavailable, InvitationDraftSession::Invalid,
            ArgumentError, KeyError, TypeError, ActiveRecord::RecordInvalid
       @draft.fail_discovery!

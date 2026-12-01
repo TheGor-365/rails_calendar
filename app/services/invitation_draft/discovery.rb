@@ -7,6 +7,7 @@ module InvitationDraft
   # outside the existing spend ledger. Controller/session integration follows.
   class Discovery
     class Unavailable < StandardError; end
+    class BudgetBlocked < Unavailable; end
     VERSION = "invitation_discover_v1"
     MAX_OUTPUT_TOKENS = 1800
 
@@ -79,7 +80,9 @@ module InvitationDraft
         "context_digest" => context.digest, "locale" => locale.to_s
       })
       entry.reload
-    rescue Context::Unavailable, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
+    rescue AiSpendLedger::LimitReached
+      raise BudgetBlocked, "Invitation AI budget exhausted"
+    rescue Context::Unavailable, AiSpendLedger::ReplayBlocked,
            AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error, IOError,
            SystemCallError, OpenSSL::SSL::SSLError, SocketError, JSON::ParserError,
            KeyError, NoMethodError, TypeError, ArgumentError, Unavailable => error

@@ -368,6 +368,57 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "one session approval covers discovery and composition, and exhaustion preserves draft" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    id = data.fetch("id")
+    post authorize_ai_owner_invitation_draft_path(id), params: {
+      revision: data.fetch("revision"), limit_cents: 10, paid_consent: true
+    }, as: :json
+    assert_response :success
+    calls = []
+    package = { "title" => "Repair Rails form", "blocks" => [
+      { "id" => "R-1", "section" => "objective", "status" => "proposed",
+        "human" => "Restore form", "technical" => "Check Rails controller", "evidence_ids" => [] }] }
+    handler = lambda do |request|
+      calls << JSON.parse(request.body)
+      result = calls.size == 1 ? { "questions" => [] } : package
+      Struct.new(:code, :body).new("200", JSON.generate(
+        status: "completed", id: "session-budget-#{calls.size}",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
+        usage: { input_tokens: 100, output_tokens: 80, cost_in_usd_ticks: 1_000_000_000 }
+      ))
+    end
+    http = Object.new
+    http.define_singleton_method(:request) { |request| handler.call(request) }
+    network = ->(*_args, **_kwargs, &block) { block.call(http) }
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, network) do
+        post discover_owner_invitation_draft_path(id), params: { revision: data.fetch("revision") }, as: :json
+        assert_response :success
+        assert_equal "ready", data.fetch("state")
+        assert_equal 0, data.fetch("ai_budget").fetch("remaining_ticks")
+        assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"] do
+          post compose_owner_invitation_draft_path(id), params: { revision: data.fetch("revision") }, as: :json
+          assert_response :service_unavailable
+          assert_equal "budget_blocked", data.fetch("draft").fetch("composition_status")
+        end
+        assert_equal 1, calls.size
+        post authorize_ai_owner_invitation_draft_path(id), params: {
+          revision: data.fetch("draft").fetch("revision"), limit_cents: 20, paid_consent: true
+        }, as: :json
+        assert_response :success
+        assert_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"], 1 do
+          post compose_owner_invitation_draft_path(id), params: { revision: data.fetch("revision") }, as: :json
+          assert_response :success
+        end
+        assert_equal 2, calls.size
+        assert_equal 0, data.fetch("draft").fetch("ai_budget").fetch("remaining_ticks")
+      end
+    end
+    assert_equal 2, @workspace.invitation_draft_sessions.find(id).ai_spend_entries.count
+  end
+
   private
 
   def attributes

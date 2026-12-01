@@ -60,6 +60,16 @@ class InvitationDraftSession < ApplicationRecord
     end
   end
 
+  # Only the worker that received a definitive pre-reservation budget denial
+  # may restore the discovery state. No ambiguous provider attempt is retried.
+  def block_discovery_for_budget!
+    with_lock do
+      raise Conflict unless state == "generating"
+      update!(state: discovery_round == 2 ? "ready" : "draft",
+        discovery_round: discovery_round - 1, pending_request_digest: nil)
+    end
+  end
+
   def fail_discovery!
     with_lock { update!(state: "failed") if state == "generating" }
   end
