@@ -2,7 +2,7 @@
 <div class="container my-4 wa-inv-workspace"
      data-controller="wa-invitation-workspace"
      data-wa-invitation-workspace-url-value="<%= owner_invitation_drafts_path %>"
-     data-wa-invitation-workspace-copy-value="<%= t("invitation_workspace").to_json %>"
+     data-wa-invitation-workspace-copy-value="<%= I18n.t("invitation_workspace").to_json %>"
      data-wa-invitation-workspace-locale-value="<%= I18n.locale %>">
   <header class="wa-inv-workspace__head mb-3">
     <h1 class="h4 mb-0"><%= rc_icon_label("stars", t("invitation_workspace.title")) %></h1>

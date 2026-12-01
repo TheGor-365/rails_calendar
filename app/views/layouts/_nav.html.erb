@@ -21,7 +21,7 @@
     <% owner_ai_active = owner_signed_in? && (controller_path == "owner_ai_assistant" || controller_path == "owner_ai_conversations") %>
     <% owner_requests_active = owner_signed_in? && (
          controller_path == "admin/project_intakes" && action_name == "index" ||
-         controller_path == "owner_invitations" ||
+         controller_path == "owner_invitations" || controller_path == "owner_invitation_drafts" ||
          controller_path == "owner_requirements" ||
          controller_path == "project_intakes" && %w[new show].include?(action_name)
        ) %>

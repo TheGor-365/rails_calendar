@@ -92,7 +92,7 @@ class OwnerQuizI18nTest < ActionDispatch::IntegrationTest
     previous = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
     ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
     get new_project_intake_path
-    assert_redirected_to owner_invitations_path
+    assert_redirected_to owner_invitation_composer_path
     assert_no_difference ["ProjectIntake.count", "AiSpendEntry.count"] do
       post project_intakes_path, params: {
         project_intake: { title: "Commercial request", project_type: "website", goal: "A concise commercial website brief" },
@@ -100,7 +100,7 @@ class OwnerQuizI18nTest < ActionDispatch::IntegrationTest
       }
     end
     assert_response :see_other
-    assert_redirected_to owner_invitations_path
+    assert_redirected_to owner_invitation_composer_path
   ensure
     ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = previous
   end

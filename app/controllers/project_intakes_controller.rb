@@ -4,13 +4,13 @@ class ProjectIntakesController < ApplicationController
   before_action :require_intake_access!, only: %i[show reply acknowledge]
 
   def new
-    return redirect_to owner_invitations_path if owner_invitation_entry?
+    return redirect_to owner_invitation_composer_path if owner_invitation_entry?
 
     @intake = ProjectIntake.new
   end
 
   def create
-    return redirect_to owner_invitations_path, status: :see_other if owner_invitation_entry?
+    return redirect_to owner_invitation_composer_path, status: :see_other if owner_invitation_entry?
 
     @intake = ProjectIntake.new(intake_params)
     if params[:demo_consent] == "1"
