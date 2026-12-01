@@ -343,3 +343,17 @@ body.app-shell {
 .wa-inv-workspace__choice-group legend { float: none; width: auto; font-size: .9rem; padding: 0 .25rem; }
 .wa-inv-workspace__actions > .rc-action { min-width: min(100%, 10rem); justify-content: center; }
 .wa-inv-workspace .rc-select { min-width: 0; }
+
+/* Multi-direction composer: individual White Atlas surfaces, grouped rubric icons. */
+.wa-inv-workspace__stages { display: grid; gap: .9rem; min-width: 0; }
+.wa-inv-workspace__rubric, .wa-inv-workspace__facet { min-width: 0; border: 0; padding: 0; margin: .85rem 0 0; }
+.wa-inv-workspace__rubric + .wa-inv-workspace__rubric, .wa-inv-workspace__facet + .wa-inv-workspace__facet { border-top: 1px solid var(--ws-border); padding-top: .8rem; }
+.wa-inv-workspace__rubric legend, .wa-inv-workspace__facet legend { float: none; width: auto; display: flex; align-items: center; gap: .45rem; font-size: .9rem; margin-bottom: .5rem; }
+.wa-inv-workspace__glyph { width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; border-radius: .65rem; color: var(--ws-teal); background: var(--ws-teal-wash); font-size: 1.1rem; }
+.wa-inv-workspace__choice { align-items: center; }
+.wa-inv-workspace__choice input { margin-top: 0; }
+.wa-inv-workspace__choice span { min-width: 0; }
+.wa-inv-workspace__saved-goal { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wa-inv-workspace__draft-list { display: grid; gap: .45rem; }
+.wa-inv-workspace__draft-link { justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; }
+.wa-inv-workspace__heading { color: var(--ws-teal-deep, var(--ws-teal)); }

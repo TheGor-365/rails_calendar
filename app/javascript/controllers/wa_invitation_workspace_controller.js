@@ -5,8 +5,8 @@ import { Controller } from "@hotwired/stimulus"
 // Never resume paid work automatically on connect/reload or retry on failure.
 export default class extends Controller {
   static values = { url: String, copy: Object, locale: String, catalog: Object }
-  static targets = ["status", "resume", "createForm", "title", "goal", "language",
-    "categories", "selectionDetails", "operations", "scopes", "situations", "createButton",
+  static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
+    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "createButton",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -83,11 +83,14 @@ export default class extends Controller {
 
   async loadList() {
     const list = await this.request()
-    const selected = String(this.draft?.id || "")
-    this.resumeTarget.replaceChildren(new Option(this.t("new_draft"), ""))
-    list.forEach(item => this.resumeTarget.add(new Option(item.title, String(item.id))))
-    this.resumeTarget.value = selected
-    this.syncSelects()
+    this.resumeTarget.replaceChildren()
+    list.forEach(item => {
+      const button = this.button(item.title, () => this.run(() => this.loadDraft(String(item.id))))
+      button.classList.add("wa-inv-workspace__draft-link")
+      button.prepend(this.glyph("file-earmark-text"))
+      this.resumeTarget.append(button)
+    })
+    this.draftHistoryTarget.hidden = list.length === 0
   }
 
   rememberId(id) {
@@ -101,29 +104,26 @@ export default class extends Controller {
     const draft = await this.request("/" + id)
     this.resetDocuments()
     this.setDraft(draft)
-    this.resumeTarget.value = String(draft.id)
+    this.draftHistoryTarget.open = false
     this.rememberId(draft.id)
     await this.loadDocuments()
     if (draft.refinement_status === "candidate") await this.recoverCandidate()
   }
 
-  resume(event) {
-    const id = event.target.value
+  startNew() {
     this.run(async () => {
-      if (id) await this.loadDraft(id)
-      else {
-        this.draft = null
-        this.creationKey = null
-        this.resetDocuments()
-        this.createFormTarget.hidden = false
-        this.savedTaskTarget.hidden = true
-        this.budgetPanelTarget.hidden = true
-        this.workPanelTarget.hidden = true
-        this.titleTarget.value = ""
-        this.goalTarget.value = ""
-        this.renderSelection()
-        this.rememberId(null)
-      }
+      this.draft = null
+      this.creationKey = null
+      this.resetDocuments()
+      this.createFormTarget.hidden = false
+      this.savedTaskTarget.hidden = true
+      this.budgetPanelTarget.hidden = true
+      this.workPanelTarget.hidden = true
+      this.newDraftTarget.hidden = true
+      this.goalTarget.value = ""
+      this.renderSelection()
+      this.rememberId(null)
+      await this.loadList()
     })
   }
 
@@ -139,6 +139,7 @@ export default class extends Controller {
       this.resetDocuments()
       this.setDraft(draft)
       this.rememberId(draft.id)
+      this.draftHistoryTarget.open = false
       await this.loadList()
     })
   }
@@ -156,10 +157,18 @@ export default class extends Controller {
     input.value = item.id
     const text = this.node("span", item.label)
     if (item.mode) text.append(this.node("small", item.mode, "wa-inv-workspace__mode"))
-    label.append(input, text)
+    label.append(input)
+    if (item.icon) label.append(this.glyph(item.icon, true))
+    label.append(text)
     input.addEventListener("change", () => { if (callback) callback(); this.syncSelection() })
     container.append(label)
     return input
+  }
+
+  glyph(icon, tile = false) {
+    const node = this.node("i", "", "bi bi-" + icon + (tile ? " wa-inv-workspace__glyph" : ""))
+    node.setAttribute("aria-hidden", "true")
+    return node
   }
 
   renderSelection() {
@@ -168,27 +177,86 @@ export default class extends Controller {
     this.scopesTarget.replaceChildren()
     this.situationsTarget.replaceChildren()
     this.selectionDetailsTarget.hidden = true
-    this.catalogValue.categories.forEach(category =>
-      this.choice(this.categoriesTarget, category, "inv-category", false, () => this.chooseCategory(category)))
-    this.catalogValue.scopes.forEach(item => this.choice(this.scopesTarget, item, "inv-scope"))
-    this.catalogValue.situations.forEach(item => this.choice(this.situationsTarget, item, "inv-situation"))
+    this.categoryControls = new Map()
+    this.facetGroups = new Map()
+    const categories = this.catalogValue.categories || []
+    const max = this.catalogValue.max_categories || 6
+    ;(this.catalogValue.groups || []).forEach(group => {
+      const members = categories.filter(category => category.group === group.id)
+      if (!members.length) return
+      const fieldset = this.node("fieldset", "", "wa-inv-workspace__rubric")
+      const legend = this.node("legend", "", "wa-inv-workspace__heading")
+      legend.append(this.glyph(group.icon), this.node("span", group.label))
+      const choices = this.node("div", "", "wa-inv-workspace__choices")
+      fieldset.append(legend, choices)
+      members.forEach(category => {
+        const input = this.choice(choices, category, "inv-category", true, () => this.toggleCategory(category))
+        this.categoryControls.set(category.id, input)
+      })
+      this.categoriesTarget.append(fieldset)
+    })
+    this.selectionCountTarget.textContent = categories.length ? this.t("category_limit").replace("%{max}", String(max)) : ""
     this.syncSelection()
   }
 
-  chooseCategory(category) {
-    this.operationsTarget.replaceChildren()
-    category.operations.forEach(item => this.choice(this.operationsTarget, item, "inv-operation", true))
-    this.selectionDetailsTarget.hidden = false
+  facetGroup(target, category, kind) {
+    const group = this.node("fieldset", "", "wa-inv-workspace__facet")
+    group.dataset.categoryId = category.id
+    group.dataset.facet = kind
+    const legend = this.node("legend", "", "wa-inv-workspace__heading")
+    legend.append(this.glyph(category.icon), this.node("span", category.label))
+    const options = this.node("div", "", "wa-inv-workspace__choices")
+    group.append(legend, options)
+    target.append(group)
+    return { group, options }
+  }
+
+  toggleCategory(category) {
+    const active = this.categoryControls.get(category.id).checked
+    const max = this.catalogValue.max_categories || 6
+    if (active && this.selectedCategories().length > max) {
+      this.categoryControls.get(category.id).checked = false
+      this.statusTarget.textContent = this.t("category_limit").replace("%{max}", String(max))
+      return
+    }
+    if (active && !this.facetGroups.has(category.id)) {
+      const actions = this.facetGroup(this.operationsTarget, category, "operations")
+      const scopes = this.facetGroup(this.scopesTarget, category, "scopes")
+      const situation = this.facetGroup(this.situationsTarget, category, "situation")
+      category.operations.forEach(item => this.choice(actions.options, item, "inv-operation-" + category.id, true))
+      this.catalogValue.scopes.forEach(item => this.choice(scopes.options, item, "inv-scope-" + category.id, true, () => {
+        const input = scopes.options.querySelector('input[value="' + item.id + '"]')
+        if (!input.checked) return
+        scopes.options.querySelectorAll("input").forEach(other => {
+          if (other !== input && (item.id === "unknown" || other.value === "unknown")) other.checked = false
+        })
+      }))
+      this.catalogValue.situations.forEach(item => this.choice(situation.options, item, "inv-situation-" + category.id))
+      this.facetGroups.set(category.id, { actions: actions.group, scopes: scopes.group, situation: situation.group })
+    }
+    const facets = this.facetGroups.get(category.id)
+    if (facets) Object.values(facets).forEach(group => { group.hidden = !active; group.disabled = !active })
+    this.selectionDetailsTarget.hidden = this.selectedCategories().length === 0
+  }
+
+  selectedCategories() {
+    return Array.from(this.categoryControls || []).filter(([, input]) => input.checked).map(([id]) => id)
   }
 
   selectionPayload() {
-    const category = this.categoriesTarget.querySelector("input:checked")?.value
-    const operations = Array.from(this.operationsTarget.querySelectorAll("input:checked"), input => input.value)
-    const scope = this.scopesTarget.querySelector("input:checked")?.value
-    const situation = this.situationsTarget.querySelector("input:checked")?.value
-    if (!category || !operations.length || !scope || !situation) return null
-    return { catalog_digest: this.catalogValue.digest, category_id: category, operations, scope, situation,
-      notes: this.goalTarget.value.trim(), title: this.titleTarget.value.trim() }
+    const ids = this.selectedCategories()
+    if (!ids.length || ids.length > (this.catalogValue.max_categories || 6)) return null
+    const items = []
+    for (const id of ids) {
+      const facets = this.facetGroups.get(id)
+      if (!facets) return null
+      const operations = Array.from(facets.actions.querySelectorAll("input:checked"), input => input.value)
+      const scopes = Array.from(facets.scopes.querySelectorAll("input:checked"), input => input.value)
+      const situation = facets.situation.querySelector("input:checked")?.value
+      if (!operations.length || !scopes.length || !situation) return null
+      items.push({ category_id: id, operations, scopes, situation })
+    }
+    return { catalog_digest: this.catalogValue.digest, items, notes: this.goalTarget.value.trim() }
   }
 
   syncSelection() {
@@ -205,6 +273,7 @@ export default class extends Controller {
   setDraft(draft) {
     this.draft = draft
     this.createFormTarget.hidden = true
+    this.newDraftTarget.hidden = false
     this.savedTaskTarget.hidden = false
     this.savedTitleTarget.textContent = draft.title
     this.savedGoalTarget.textContent = draft.goal

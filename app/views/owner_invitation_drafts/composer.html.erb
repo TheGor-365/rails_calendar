@@ -6,60 +6,59 @@
      data-wa-invitation-workspace-locale-value="<%= I18n.locale %>"
      data-wa-invitation-workspace-catalog-value="<%= @selection_catalog.to_json %>">
   <% actions = capture do %>
+    <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="newDraft" data-action="wa-invitation-workspace#startNew" hidden><%= rc_icon_label("plus-circle", t("invitation_workspace.new_draft")) %></button>
     <%= link_to rc_icon_label("clock-history", t("invitation_workspace.history")), owner_invitations_path, class: "rc-action rc-action--quiet" %>
   <% end %>
   <%= render "shared/wa_banner", icon: "stars", path: t("invitation_workspace.path"), title: t("invitation_workspace.title"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
   <noscript><p class="rc-notice"><%= t("invitation_workspace.javascript") %></p></noscript>
   <p role="status" aria-live="polite" data-wa-invitation-workspace-target="status" class="rc-hint wa-inv-workspace__status"></p>
-  <div class="surface-panel p-3 mb-3">
-    <label class="rc-field-label" for="inv-workspace-resume"><%= t("invitation_workspace.resume") %></label>
-    <select id="inv-workspace-resume" class="rc-input" data-wa-invitation-workspace-target="resume" data-action="change->wa-invitation-workspace#resume">
-      <option value=""><%= t("invitation_workspace.new_draft") %></option>
-    </select>
-    <form class="rc-form mt-3" data-wa-invitation-workspace-target="createForm" data-action="submit->wa-invitation-workspace#create">
-      <h2 class="h6 wa-inv-workspace__heading"><%= t("invitation_workspace.choose_category") %></h2>
-      <p class="rc-hint"><%= t("invitation_workspace.selection_hint") %></p>
+  <details class="surface-panel p-3 mb-3" data-wa-invitation-workspace-target="draftHistory" hidden>
+    <summary class="wa-inv-workspace__heading"><%= rc_icon_label("folder2-open", t("invitation_workspace.resume")) %></summary>
+    <div class="wa-inv-workspace__draft-list mt-2" data-wa-invitation-workspace-target="resume"></div>
+  </details>
+  <form class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="createForm" data-action="submit->wa-invitation-workspace#create">
+    <section class="surface-panel p-3">
+      <h2 class="h6 wa-inv-workspace__heading"><%= rc_icon_label("grid", t("invitation_workspace.choose_category")) %></h2>
       <% if @selection_catalog[:categories].empty? %>
         <p class="rc-notice"><%= t("invitation_workspace.profile_required") %></p>
         <%= link_to t("owner_setup.practice_title"), owner_practice_path, class: "rc-action rc-action--quiet" %>
       <% end %>
-      <fieldset class="wa-inv-workspace__choices" data-wa-invitation-workspace-target="categories" aria-label="<%= t("invitation_workspace.choose_category") %>"></fieldset>
-      <div data-wa-invitation-workspace-target="selectionDetails" hidden>
-        <fieldset class="wa-inv-workspace__choice-group">
-          <legend><%= t("invitation_workspace.choose_operations") %></legend>
-          <div class="wa-inv-workspace__choices" data-wa-invitation-workspace-target="operations"></div>
-        </fieldset>
-        <div class="wa-inv-workspace__grid">
-          <fieldset class="wa-inv-workspace__choice-group">
-            <legend><%= t("invitation_workspace.choose_scope") %></legend>
-            <div class="wa-inv-workspace__choices" data-wa-invitation-workspace-target="scopes"></div>
-          </fieldset>
-          <fieldset class="wa-inv-workspace__choice-group">
-            <legend><%= t("invitation_workspace.choose_situation") %></legend>
-            <div class="wa-inv-workspace__choices" data-wa-invitation-workspace-target="situations"></div>
-          </fieldset>
-        </div>
-        <details class="wa-inv-workspace__choice-group">
-          <summary class="rc-field-label"><%= t("invitation_workspace.optional_details") %></summary>
-          <label class="rc-field-label mt-2" for="inv-workspace-title"><%= t("invitation_workspace.optional_title") %></label>
-          <input class="rc-input" id="inv-workspace-title" data-wa-invitation-workspace-target="title" maxlength="120">
+      <div data-wa-invitation-workspace-target="categories"></div>
+      <p class="rc-hint mb-0 mt-2" data-wa-invitation-workspace-target="selectionCount" role="status" aria-live="polite"></p>
+    </section>
+    <div class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="selectionDetails" hidden>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading"><%= rc_icon_label("tools", t("invitation_workspace.choose_operations")) %></h2>
+        <div data-wa-invitation-workspace-target="operations"></div>
+      </section>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading"><%= rc_icon_label("layers", t("invitation_workspace.choose_scope")) %></h2>
+        <div data-wa-invitation-workspace-target="scopes"></div>
+      </section>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading"><%= rc_icon_label("diagram-3", t("invitation_workspace.choose_situation")) %></h2>
+        <div data-wa-invitation-workspace-target="situations"></div>
+      </section>
+      <section class="surface-panel p-3">
+        <details>
+          <summary class="wa-inv-workspace__heading"><%= rc_icon_label("pencil-square", t("invitation_workspace.optional_details")) %></summary>
           <label class="rc-field-label mt-2" for="inv-workspace-goal"><%= t("invitation_workspace.optional_notes") %></label>
           <textarea class="rc-input" id="inv-workspace-goal" data-wa-invitation-workspace-target="goal" maxlength="800" rows="2"></textarea>
         </details>
-        <label class="rc-field-label mt-3" for="inv-workspace-language"><%= t("invitation_workspace.language") %></label>
+        <label class="rc-field-label mt-3" for="inv-workspace-language"><%= rc_icon_label("translate", t("invitation_workspace.language")) %></label>
         <select id="inv-workspace-language" class="rc-input" data-wa-invitation-workspace-target="language">
           <%= options_for_select([["Русский","ru"],["English","en"],["Հայերեն","hy"],["Español","es"]], I18n.locale.to_s) %>
         </select>
-      </div>
-      <div class="wa-inv-workspace__actions mt-3">
-        <button class="rc-action rc-action--primary" type="submit" data-wa-invitation-workspace-target="createButton" disabled><%= rc_icon_label("arrow-right", t("invitation_workspace.continue")) %></button>
-      </div>
-    </form>
-    <div data-wa-invitation-workspace-target="savedTask" hidden>
-      <h2 class="h5 mt-3" data-wa-invitation-workspace-target="savedTitle"></h2>
-      <p class="mb-0" style="overflow-wrap:anywhere" data-wa-invitation-workspace-target="savedGoal"></p>
+      </section>
     </div>
-  </div>
+    <div class="wa-inv-workspace__actions mb-3">
+      <button class="rc-action rc-action--primary" type="submit" data-wa-invitation-workspace-target="createButton" disabled><%= rc_icon_label("arrow-right", t("invitation_workspace.continue")) %></button>
+    </div>
+  </form>
+  <section class="surface-panel p-3 mb-3" data-wa-invitation-workspace-target="savedTask" hidden>
+    <h2 class="h5 wa-inv-workspace__heading" data-wa-invitation-workspace-target="savedTitle"></h2>
+    <p class="mb-0 wa-inv-workspace__saved-goal" data-wa-invitation-workspace-target="savedGoal"></p>
+  </section>
   <section class="surface-panel p-3 mb-3" data-wa-invitation-workspace-target="budgetPanel" hidden>
     <h2 class="h6"><%= rc_icon_label("stars", t("invitation_workspace.ai_title")) %></h2>
     <p class="rc-hint" data-wa-invitation-workspace-target="budgetStatus"></p>
