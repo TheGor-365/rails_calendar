@@ -419,6 +419,27 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_equal 2, @workspace.invitation_draft_sessions.find(id).ai_spend_entries.count
   end
 
+  test "composer page is local owner-only and does not generate or spend on GET" do
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftSession.count", "InvitationDraftRevision.count"] do
+      get owner_invitation_composer_path
+      assert_response :unauthorized
+      login(@client)
+      get owner_invitation_composer_path
+      assert_response :unauthorized
+      delete sign_out_path
+      login(@owner)
+      get owner_invitation_composer_path
+      assert_response :success
+      assert_select "[data-controller='wa-invitation-workspace']", count: 1
+      assert_select "meta[name='turbo-cache-control'][content='no-cache']", count: 1
+      assert_select "input[name='demo_consent']", count: 0
+      assert_equal "no-store", response.headers["Cache-Control"]
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      get owner_invitation_composer_path
+      assert_response :not_found
+    end
+  end
+
   private
 
   def attributes

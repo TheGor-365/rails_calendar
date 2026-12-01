@@ -1,0 +1,124 @@
+require "application_system_test_case"
+require_relative "../support/owner_service_catalogue_test_data"
+
+class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    @previous_pilot = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
+    @previous_key = ENV["XAI_API_KEY"]
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    @owner = make_test_owner("workspace-composer@example.test")
+    @workspace, @profile, = approved_profile_for(@owner)
+  end
+
+  teardown do
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = @previous_pilot
+    ENV["XAI_API_KEY"] = @previous_key
+  end
+
+  test "single page prepares and refines a document pair, reloads without paid requests" do
+    calls = []
+    package = { "title" => "Repair form", "blocks" => [{
+      "id" => "R-1", "section" => "functions", "status" => "proposed",
+      "human" => "Restore form", "technical" => "Check Rails controller",
+      "evidence_ids" => []
+    }] }
+    edited = Marshal.load(Marshal.dump(package))
+    edited["blocks"].first["technical"] = "Check Rails controller and Turbo"
+    edited["blocks"].first["human"] = "Restore form and live updates"
+    handler = lambda do |request|
+      body = JSON.parse(request.body)
+      purpose = body.fetch("text").fetch("format").fetch("name")
+      calls << purpose
+      result = case purpose
+      when InvitationDraft::Discovery::VERSION
+        { "questions" => [{ "id" => "Q-1", "text" => "Which symptom?", "options" => ["Save", "Validate"], "multiple" => false }] }
+      when InvitationDraft::Composition::VERSION then package
+      when InvitationDraft::Refinement::VERSION then edited
+      else raise "Unexpected AI operation"
+      end
+      Struct.new(:code, :body).new("200", JSON.generate(
+        status: "completed", id: "browser-composer-#{calls.size}",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
+        usage: { input_tokens: 100, output_tokens: 80, cost_in_usd_ticks: 100_000 }
+      ))
+    end
+    http = Object.new
+    http.define_singleton_method(:request) { |request| handler.call(request) }
+    original = Net::HTTP.method(:start)
+    network = lambda do |host, *args, **kwargs, &block|
+      if host == OwnerIntelligence::Grok::ENDPOINT.host
+        block.call(http)
+      else
+        original.call(host, *args, **kwargs, &block)
+      end
+    end
+
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, network) do
+        visit owner_invitation_composer_path
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_empty calls
+        assert_no_selector "#proposal_seed_goal"
+        assert_no_selector "input[name='demo_consent']"
+        fill_in "Task title", with: "Repair form"
+        fill_in "What needs to be done?", with: "Restore correct form submission"
+        click_button "Save task"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_text "Authorization required"
+        assert_empty calls
+        select "$0.30", from: "Session allocation"
+        click_button "Authorize and continue"
+        assert_text "Which symptom?"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal [InvitationDraft::Discovery::VERSION], calls
+        click_button "I don't know — ask the client"
+        assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal [InvitationDraft::Discovery::VERSION, InvitationDraft::Composition::VERSION], calls
+        assert_current_path owner_invitation_composer_path, ignore_query: true
+        draft = @workspace.invitation_draft_sessions.last
+        assert draft.answers.fetch("Q-1").fetch("unknown")
+        assert_equal 1, draft.invitation_draft_revisions.count
+        assert_selector "button[disabled]", text: "Send"
+        assert_selector "a[href$='/revisions/1/client']"
+        assert_selector "a[href$='/revisions/1/owner']"
+
+        # Reload the same saved draft; no provider calls or new charge.
+        visit owner_invitation_composer_path(draft_id: draft.id)
+        assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal 2, calls.size
+        check "R-1 · Restore form"
+        fill_in "What should change?", with: "Add Turbo"
+        click_button "Propose changes"
+        assert_selector "[data-wa-invitation-workspace-target='candidateOwner']", text: "Check Rails controller and Turbo"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal 1, draft.invitation_draft_revisions.count
+        assert_equal 3, calls.size
+        click_button "Apply changes"
+        assert_selector "[data-wa-invitation-workspace-target='ownerDoc']", text: "Check Rails controller and Turbo"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal 2, draft.invitation_draft_revisions.count
+        assert_equal 3, calls.size
+        assert_equal 3, draft.ai_spend_entries.count
+        assert_equal 0, @workspace.client_request_invitations.count
+        assert_current_path owner_invitation_composer_path, ignore_query: true
+        [1440, 390, 320].each do |width|
+          page.driver.browser.manage.window.resize_to(width, 900)
+          bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+          assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+        end
+      end
+    end
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+end
