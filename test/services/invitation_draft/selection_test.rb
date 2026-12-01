@@ -29,4 +29,31 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       refute_includes JSON.generate(data), "Fictional conditional work"
     end
   end
+  test "only current published service versions appear and their selected scope is bound" do
+    owner = make_test_owner("selection-services@example.test")
+    workspace, _profile, _snapshot, rows = approved_profile_for(owner)
+    catalogue = OwnerServices::Catalogue.new(workspace: workspace)
+    offer = catalogue.create_draft!(service_fields(rows.first))
+    draft = offer.draft_version
+    selection = -> { InvitationDraft::Selection.new(owner: owner, workspace: workspace) }
+    refute selection.call.catalog(locale: "en").fetch(:categories).any? { |row| row.fetch(:id).start_with?("SVC-") }
+    approved = catalogue.approve!(offering: offer, version: draft.version, digest: draft.digest, confirmed: true)
+    refute selection.call.catalog(locale: "en").fetch(:categories).any? { |row| row.fetch(:id).start_with?("SVC-") }
+    catalogue.publish!(offering: offer, version_id: approved.id, digest: approved.digest, confirmed: true, owner: owner)
+    current = selection.call
+    data = current.catalog(locale: "en")
+    id = "SVC-#{approved.id}"
+    assert_includes data.fetch(:categories).map { |row| row.fetch(:id) }, id
+    attrs = current.attributes!({ "catalog_digest" => data.fetch(:digest), "category_id" => id,
+      "operations" => ["repair"], "scope" => "single", "situation" => "existing", "notes" => "", "title" => "" }, locale: "en")
+    source = attrs.fetch(:selection_seed).fetch("source")
+    assert_equal approved.included_scope, source.fetch("service_scope")
+    assert_equal approved.digest, source.fetch("service_digest")
+    session = workspace.invitation_draft_sessions.create!(attrs.merge(creation_key: "f" * 32))
+    assert_nil InvitationDraft::Selection.verify_current!(owner: owner, draft: session)
+    catalogue.unpublish!(offering: offer, owner: owner, confirmed: true)
+    assert_raises(InvitationDraft::Context::Unavailable) do
+      InvitationDraft::Selection.verify_current!(owner: owner, draft: session)
+    end
+  end
 end

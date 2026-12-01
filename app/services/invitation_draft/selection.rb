@@ -41,7 +41,9 @@ module InvitationDraft
         capability = eligible["CAP-#{version.professional_capability_id}"]
         next unless capability
         @sources << capability.merge("id" => "SVC-#{version.id}", "capability_id" => capability.fetch("id"),
-          "service_title" => version.title, "service_digest" => version.digest)
+          "service_title" => version.title, "service_digest" => version.digest,
+          "service_summary" => version.summary, "service_scope" => version.included_scope,
+          "service_delivery_mode" => version.delivery_mode)
       end
       @digest = Digest::SHA256.hexdigest(JSON.generate([@context.snapshot.digest, @sources]))
     end
