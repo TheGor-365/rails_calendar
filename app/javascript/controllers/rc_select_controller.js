@@ -31,7 +31,7 @@ export default class extends Controller {
 
   enhance() {
     this.element.querySelectorAll("select:not([multiple])").forEach((select) => {
-      if (select.dataset.rcSelectEnhanced || select.size > 1) return
+      if (select.dataset.rcSelectEnhanced || select.hasAttribute("data-rc-select-native") || select.size > 1) return
       this.enhanceSelect(select)
     })
   }

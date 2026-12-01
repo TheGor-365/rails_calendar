@@ -14,6 +14,7 @@ export default class extends Controller {
 
   connect() {
     this.connected = true
+    this.unsavedAnswers = new Map()
     this.run(async () => {
       await this.loadList()
       const id = new URLSearchParams(location.search).get("draft_id")
@@ -38,8 +39,8 @@ export default class extends Controller {
     if (!this.connected) throw new Error("disconnected")
     if (!response.ok || payload === null) {
       // Only accept the current draft returned by an authenticated action.
-      if (payload?.draft?.id === this.draft?.id && payload.draft) this.setDraft(payload.draft)
-      else if (payload?.id === this.draft?.id && payload?.state) this.setDraft(payload)
+      if (payload?.draft && payload.draft.id === this.draft?.id) this.setDraft(payload.draft)
+      else if (payload?.state && payload.id === this.draft?.id) this.setDraft(payload)
       throw new Error(response.status === 409 ? "conflict" : "error")
     }
     return payload
@@ -60,7 +61,10 @@ export default class extends Controller {
     } finally {
       disabled.forEach(node => { node.disabled = false })
       this.busy = false
-      if (this.connected) this.element.setAttribute("aria-busy", "false")
+      if (this.connected) {
+        this.element.setAttribute("aria-busy", "false")
+        this.syncQuestionControls()
+      }
     }
   }
 
@@ -95,7 +99,7 @@ export default class extends Controller {
     this.resumeTarget.value = String(draft.id)
     this.rememberId(draft.id)
     await this.loadDocuments()
-    if (["pending", "candidate"].includes(draft.refinement_status)) await this.recoverCandidate()
+    if (draft.refinement_status === "candidate") await this.recoverCandidate()
   }
 
   resume(event) {
@@ -154,7 +158,8 @@ export default class extends Controller {
       this.t("held") + " " + this.money(budget.held_ticks),
       this.t("remaining") + " " + this.money(budget.remaining_ticks)
     ].join(" · ")
-    this.budgetFormTarget.hidden = this.pending() || (budget.authorized && budget.remaining_ticks >= 1000000000)
+    this.budgetFormTarget.hidden = this.pending()
+    if (budget.limit_ticks) this.budgetTarget.value = String(Math.round(budget.limit_ticks / 100000000))
     this.revokeTarget.hidden = !budget.authorized || this.pending()
     let progress = this.t("state_" + draft.state) + " · " + Object.keys(draft.answers).length + "/" + draft.questions.length
     if (this.pending()) progress += " · " + this.t("pending")
@@ -182,7 +187,7 @@ export default class extends Controller {
   }
 
   discover() { this.run(() => this.generateQuestions("discover")) }
-  followup() { this.run(() => this.generateQuestions("followup")) }
+  followup() { this.run(() => { if (this.hasUnsavedAnswers()) throw new Error("conflict"); return this.generateQuestions("followup") }) }
   compose() { this.run(() => this.generateDocuments()) }
 
   async generateQuestions(action) {
@@ -191,6 +196,7 @@ export default class extends Controller {
   }
 
   async generateDocuments() {
+    if (this.hasUnsavedAnswers()) throw new Error("conflict")
     const result = await this.post("compose")
     this.setDraft(result.draft)
     await this.loadDocuments()
@@ -215,7 +221,8 @@ export default class extends Controller {
     this.draft.questions.forEach(card => {
       const fieldset = this.node("fieldset", "", "wa-inv-workspace__question")
       fieldset.append(this.node("legend", card.text))
-      const existing = this.draft.answers[card.id] || { selected: [], custom: "", unknown: false }
+      const key = this.draft.id + ":" + card.id
+      const existing = this.unsavedAnswers.get(key) || this.draft.answers[card.id] || { selected: [], custom: "", unknown: false }
       const inputs = card.options.map(option => {
         const label = this.node("label", "", "wa-inv-workspace__option")
         const input = document.createElement("input")
@@ -237,6 +244,9 @@ export default class extends Controller {
       fieldset.append(customLabel)
       const actions = this.node("div", "", "wa-inv-workspace__actions mt-2")
       const answer = () => ({ selected: inputs.filter(input => input.checked).map(input => input.value), custom: custom.value.trim(), unknown: false })
+      const remember = () => this.unsavedAnswers.set(key, answer())
+      custom.addEventListener("input", remember)
+      inputs.forEach(input => input.addEventListener("change", remember))
       const save = () => {
         const value = answer()
         if (!value.selected.length && !value.custom) {
@@ -252,17 +262,30 @@ export default class extends Controller {
       unknown.setAttribute("aria-pressed", String(existing.unknown))
       actions.append(unknown, this.button(this.t("save_answer"), save, true))
       fieldset.append(actions)
-      fieldset.disabled = !["questions", "ready"].includes(this.draft.state) || this.pending()
+      fieldset.disabled = this.busy || !["questions", "ready"].includes(this.draft.state) || this.pending()
       this.questionsTarget.append(fieldset)
     })
+  }
+
+  syncQuestionControls() {
+    if (!this.draft) return
+    this.questionsTarget.querySelectorAll("fieldset").forEach(fieldset => {
+      fieldset.disabled = this.busy || !["questions", "ready"].includes(this.draft.state) || this.pending()
+    })
+  }
+
+  hasUnsavedAnswers() {
+    return this.draft && this.draft.questions.some(card => this.unsavedAnswers.has(this.draft.id + ":" + card.id))
   }
 
   saveAnswer(id, answer) {
     this.run(async () => {
       const previouslyReady = this.draft.state === "ready"
-      this.setDraft(await this.request(this.path("/answer"), "PATCH", { revision: this.draft.revision, question_id: id, answer }))
+      const updated = await this.request(this.path("/answer"), "PATCH", { revision: this.draft.revision, question_id: id, answer })
+      this.unsavedAnswers.delete(this.draft.id + ":" + id)
+      this.setDraft(updated)
       await this.loadDocuments()
-      if (!previouslyReady && this.draft.state === "ready" && this.draft.ai_budget.authorized) await this.generateDocuments()
+      if (!previouslyReady && this.draft.state === "ready" && this.draft.ai_budget.authorized && !this.hasUnsavedAnswers()) await this.generateDocuments()
     })
   }
 
