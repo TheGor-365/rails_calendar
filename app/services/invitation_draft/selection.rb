@@ -22,6 +22,12 @@ module InvitationDraft
       "site" => %w[new_site interface responsive forms content repair],
       "automation" => %w[automation integration features audit tests]
     }.freeze
+    GROUP_ICONS = {
+      "backend" => "code-slash", "frontend" => "window", "data" => "database",
+      "quality" => "clipboard-check", "integration" => "diagram-3",
+      "site" => "globe", "automation" => "gear", "services" => "briefcase"
+    }.freeze
+    MAX_CATEGORIES = 6
     SCOPES = %w[single several project unknown].freeze
     SITUATIONS = %w[existing new review unknown].freeze
 
@@ -51,13 +57,17 @@ module InvitationDraft
     def catalog(locale:)
       { digest: @digest, categories: @sources.map { |source|
         { id: source.fetch("id"), label: category_label(source, locale),
+          group: source["service_title"] ? "services" : source.fetch("group"),
+          icon: GROUP_ICONS.fetch(source.fetch("group")),
           mode: label("modes.#{source.fetch('delivery_mode')}", locale),
           operations: OPERATIONS.fetch(source.fetch("group")).map { |id| { id: id, label: label("operations.#{id}", locale) } } }
-      }, scopes: SCOPES.map { |id| { id: id, label: label("scopes.#{id}", locale) } },
+      }, groups: GROUP_ICONS.map { |id, icon| { id: id, icon: icon, label: label("groups.#{id}", locale) } },
+        max_categories: MAX_CATEGORIES, scopes: SCOPES.map { |id| { id: id, label: label("scopes.#{id}", locale) } },
         situations: SITUATIONS.map { |id| { id: id, label: label("situations.#{id}", locale) } } }
     end
 
     def attributes!(input, locale:)
+      return multi_attributes!(input, locale: locale) if input.is_a?(Hash) && input.key?("items")
       raise InvitationDraftSession::Invalid unless input.is_a?(Hash) &&
         input.keys.sort == %w[catalog_digest category_id notes operations scope situation title] &&
         input["catalog_digest"] == @digest && Protocol::LABELS.key?(locale)
@@ -80,6 +90,54 @@ module InvitationDraft
       goal = [category, names.join("; "), label("scopes.#{scope}", locale),
         label("situations.#{situation}", locale), notes.strip].reject(&:blank?).join(" · ")
       { title: title.strip.presence || generated, goal: goal, locale: locale, selection_seed: seed }
+    end
+
+    # V2 binds all facets to a specific category. V1 remains readable and
+    # supported for already saved drafts and existing private API consumers.
+    def multi_attributes!(input, locale:)
+      unless input.keys.sort == %w[catalog_digest items notes] &&
+             input["catalog_digest"] == @digest && Protocol::LABELS.key?(locale) &&
+             input["notes"].is_a?(String) && input["notes"].length <= 800 &&
+             input["items"].is_a?(Array) && input["items"].size.between?(1, MAX_CATEGORIES)
+        raise InvitationDraftSession::Invalid, "Invalid selection"
+      end
+
+      items = input.fetch("items").map do |item|
+        unless item.is_a?(Hash) && item.keys.sort == %w[category_id operations scopes situation]
+          raise InvitationDraftSession::Invalid, "Invalid selection item"
+        end
+        source = @sources.find { |row| row["id"] == item["category_id"] }
+        operations, scopes, situation = item.values_at("operations", "scopes", "situation")
+        unless source && operations.is_a?(Array) && operations.size.between?(1, 6) &&
+               operations.uniq == operations && (operations - OPERATIONS.fetch(source.fetch("group"))).empty? &&
+               scopes.is_a?(Array) && scopes.any? && scopes.uniq == scopes &&
+               (scopes - SCOPES).empty? && (!scopes.include?("unknown") || scopes.size == 1) &&
+               SITUATIONS.include?(situation)
+          raise InvitationDraftSession::Invalid, "Invalid selection facets"
+        end
+        { "source" => source, "operations" => operations.sort, "scopes" => scopes.sort, "situation" => situation }
+      end
+      ids = items.map { |item| item.fetch("source").fetch("id") }
+      raise InvitationDraftSession::Invalid, "Duplicate category" unless ids.uniq == ids
+      items.sort_by! { |item| item.fetch("source").fetch("id") }
+
+      seed = { "version" => "selection_v2", "catalog_digest" => @digest,
+        "items" => items, "notes" => input.fetch("notes").strip,
+        "status" => "owner_proposed_not_client_confirmed" }
+      raise InvitationDraftSession::Invalid, "Selection too large" if JSON.generate(seed).bytesize > 12_000
+
+      names = items.map { |item| category_label(item.fetch("source"), locale) }
+      details = items.map do |item|
+        [category_label(item.fetch("source"), locale),
+         item.fetch("operations").map { |id| label("operations.#{id}", locale) }.join(", "),
+         item.fetch("scopes").map { |id| label("scopes.#{id}", locale) }.join(", "),
+         label("situations.#{item.fetch('situation')}", locale)].join(" · ")
+      end
+      title = "#{names.join(' + ')} — #{items.first.fetch('operations').map { |id| label("operations.#{id}", locale) }.join(', ')}"
+      goal = (details + [seed.fetch("notes")]).reject(&:blank?).join("\n")
+      # The structured seed is authoritative; never truncate or drop a facet.
+      raise InvitationDraftSession::Invalid, "Selection summary too large" if goal.length > 3000
+      { title: title.truncate(120, omission: "…"), goal: goal, locale: locale, selection_seed: seed }
     end
 
     def self.verify_current!(owner:, draft:)

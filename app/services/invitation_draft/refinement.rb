@@ -53,6 +53,7 @@ module InvitationDraft
           "edit_instruction" => instruction.strip, "locale" => @draft.locale, "context" => context.payload,
           "task" => { "title" => @draft.title, "goal" => @draft.goal, "questions" => @draft.questions, "answers" => @draft.answers })
         if @draft.selection_seed.present?
+          system += "\nKeep selection_v2 facets bound to their own source. Treat them as owner proposals, not client commitments."
           input = JSON.generate(JSON.parse(input).merge("structured_selection" => @draft.selection_seed))
         end
         raise Unavailable if input.bytesize > 100_000

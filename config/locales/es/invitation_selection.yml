@@ -28,3 +28,12 @@ es:
       new: "Nuevo proyecto"
       review: "Evaluación previa"
       unknown: "Por determinar"
+    groups:
+      backend: "Desarrollo backend"
+      frontend: "Frontend e interfaces"
+      data: "Datos y bases de datos"
+      quality: "Pruebas y calidad"
+      integration: "API e integraciones"
+      site: "Sitios y comercio"
+      automation: "Automatización e IA"
+      services: "Servicios publicados"

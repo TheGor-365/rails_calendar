@@ -28,3 +28,12 @@ en:
       new: "New project"
       review: "Assessment first"
       unknown: "Not yet known"
+    groups:
+      backend: "Backend development"
+      frontend: "Frontend & interfaces"
+      data: "Data & databases"
+      quality: "Testing & quality"
+      integration: "APIs & integrations"
+      site: "Websites & commerce"
+      automation: "Automation & AI"
+      services: "Published services"

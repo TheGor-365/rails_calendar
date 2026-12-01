@@ -32,7 +32,7 @@ module InvitationDraft
       input = JSON.generate("title" => title.strip, "goal" => goal.strip,
         "question_language" => locale.to_s, "context" => context.payload)
       if draft&.selection_seed.present?
-        system += "\nStructured owner selections are proposed inputs, not client agreement. Do not ask again for known selected facets; clarify unknowns only when material."
+        system += "\nStructured owner selections are proposed inputs, not client agreement. Each selection_v2 item binds operations, scopes and situation to its own source; never merge facets across sources or infer agreement. Do not ask again for known selected facets; clarify unknowns only when material."
         input = JSON.generate(JSON.parse(input).merge("structured_selection" => draft.selection_seed))
       end
       raise Unavailable, "Invalid previous answers" unless answered_questions.is_a?(Array) && answered_questions.size <= 6
