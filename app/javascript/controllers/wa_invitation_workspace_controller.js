@@ -4,8 +4,9 @@ import { Controller } from "@hotwired/stimulus"
 // explicit action in this connected screen and a current server authorization.
 // Never resume paid work automatically on connect/reload or retry on failure.
 export default class extends Controller {
-  static values = { url: String, copy: Object, locale: String }
+  static values = { url: String, copy: Object, locale: String, catalog: Object }
   static targets = ["status", "resume", "createForm", "title", "goal", "language",
+    "categories", "selectionDetails", "operations", "scopes", "situations", "createButton",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -15,6 +16,7 @@ export default class extends Controller {
   connect() {
     this.connected = true
     this.unsavedAnswers = new Map()
+    this.renderSelection()
     this.run(async () => {
       await this.loadList()
       const id = new URLSearchParams(location.search).get("draft_id")
@@ -55,7 +57,7 @@ export default class extends Controller {
     this.statusTarget.textContent = this.t("loading")
     try {
       await work()
-      if (this.connected) this.statusTarget.textContent = this.t("saved")
+      if (this.connected) this.statusTarget.textContent = ""
     } catch (error) {
       if (this.connected) this.statusTarget.textContent = this.t(error.message === "conflict" ? "conflict" : "error")
     } finally {
@@ -64,6 +66,8 @@ export default class extends Controller {
       if (this.connected) {
         this.element.setAttribute("aria-busy", "false")
         this.syncQuestionControls()
+        this.syncSelection()
+        this.syncSelects()
       }
     }
   }
@@ -83,6 +87,7 @@ export default class extends Controller {
     this.resumeTarget.replaceChildren(new Option(this.t("new_draft"), ""))
     list.forEach(item => this.resumeTarget.add(new Option(item.title, String(item.id))))
     this.resumeTarget.value = selected
+    this.syncSelects()
   }
 
   rememberId(id) {
@@ -116,6 +121,7 @@ export default class extends Controller {
         this.workPanelTarget.hidden = true
         this.titleTarget.value = ""
         this.goalTarget.value = ""
+        this.renderSelection()
         this.rememberId(null)
       }
     })
@@ -124,7 +130,8 @@ export default class extends Controller {
   create(event) {
     event.preventDefault()
     if (this.busy) return
-    const fields = { title: this.titleTarget.value.trim(), goal: this.goalTarget.value.trim(), locale: this.languageTarget.value }
+    const fields = { locale: this.languageTarget.value, selection: this.selectionPayload() }
+    if (!fields.selection) { this.statusTarget.textContent = this.t("selection_required"); return }
     this.run(async () => {
       if (!this.creationKey) this.creationKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
       const draft = await this.request("", "POST", { ...fields, creation_key: this.creationKey })
@@ -134,6 +141,58 @@ export default class extends Controller {
       this.rememberId(draft.id)
       await this.loadList()
     })
+  }
+
+  syncSelects() {
+    this.element.querySelectorAll("select").forEach(select =>
+      select.dispatchEvent(new Event("rc-select:sync")))
+  }
+
+  choice(container, item, name, multiple = false, callback = null) {
+    const label = this.node("label", "", "wa-inv-workspace__choice")
+    const input = document.createElement("input")
+    input.type = multiple ? "checkbox" : "radio"
+    input.name = name
+    input.value = item.id
+    const text = this.node("span", item.label)
+    if (item.mode) text.append(this.node("small", item.mode, "wa-inv-workspace__mode"))
+    label.append(input, text)
+    input.addEventListener("change", () => { if (callback) callback(); this.syncSelection() })
+    container.append(label)
+    return input
+  }
+
+  renderSelection() {
+    this.categoriesTarget.replaceChildren()
+    this.operationsTarget.replaceChildren()
+    this.scopesTarget.replaceChildren()
+    this.situationsTarget.replaceChildren()
+    this.selectionDetailsTarget.hidden = true
+    this.catalogValue.categories.forEach(category =>
+      this.choice(this.categoriesTarget, category, "inv-category", false, () => this.chooseCategory(category)))
+    this.catalogValue.scopes.forEach(item => this.choice(this.scopesTarget, item, "inv-scope"))
+    this.catalogValue.situations.forEach(item => this.choice(this.situationsTarget, item, "inv-situation"))
+    this.syncSelection()
+  }
+
+  chooseCategory(category) {
+    this.operationsTarget.replaceChildren()
+    category.operations.forEach(item => this.choice(this.operationsTarget, item, "inv-operation", true))
+    this.selectionDetailsTarget.hidden = false
+  }
+
+  selectionPayload() {
+    const category = this.categoriesTarget.querySelector("input:checked")?.value
+    const operations = Array.from(this.operationsTarget.querySelectorAll("input:checked"), input => input.value)
+    const scope = this.scopesTarget.querySelector("input:checked")?.value
+    const situation = this.situationsTarget.querySelector("input:checked")?.value
+    if (!category || !operations.length || !scope || !situation) return null
+    return { catalog_digest: this.catalogValue.digest, category_id: category, operations, scope, situation,
+      notes: this.goalTarget.value.trim(), title: this.titleTarget.value.trim() }
+  }
+
+  syncSelection() {
+    this.createButtonTarget.disabled = this.busy || !this.selectionPayload()
   }
 
   money(ticks) { return "$" + (Number(ticks || 0) / 10000000000).toFixed(2) }
@@ -160,6 +219,7 @@ export default class extends Controller {
     ].join(" · ")
     this.budgetFormTarget.hidden = this.pending()
     if (budget.limit_ticks) this.budgetTarget.value = String(Math.round(budget.limit_ticks / 100000000))
+    this.syncSelects()
     this.revokeTarget.hidden = !budget.authorized || this.pending()
     let progress = this.t("state_" + draft.state) + " · " + Object.keys(draft.answers).length + "/" + draft.questions.length
     if (this.pending()) progress += " · " + this.t("pending")
@@ -315,6 +375,7 @@ export default class extends Controller {
     result.revisions.forEach(row => this.versionsTarget.add(new Option(this.t("version_prefix") + " " + row.number, row.number)))
     if (this.latest) {
       this.versionsTarget.value = String(this.latest.number)
+      this.syncSelects()
       await this.loadPreview(this.latest.number)
     } else {
       this.documentsTarget.hidden = true

@@ -329,3 +329,17 @@ body.app-shell {
 .wa-inv-workspace__diff { overflow-wrap: anywhere; white-space: pre-wrap; }
 .wa-inv-workspace [aria-busy="true"] { cursor: progress; }
 @media (max-width: 767px) { .wa-inv-workspace__grid { grid-template-columns: minmax(0, 1fr); } .wa-inv-workspace__actions > .rc-action { flex: 1 1 9rem; } }
+
+/* Selection-first invitation, scoped to existing White Atlas tokens. */
+.wa-inv-workspace__status:empty { display: none; }
+.wa-inv-workspace__heading, .wa-inv-workspace__choice-group legend { color: var(--ws-teal-deep); font-weight: 750; }
+.wa-inv-workspace__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; min-width: 0; }
+.wa-inv-workspace__choice { display: flex; align-items: flex-start; gap: .6rem; padding: .75rem; border: 1px solid var(--ws-border); border-radius: .7rem; background: var(--ws-paper); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.wa-inv-workspace__choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); color: var(--ws-teal-deep); }
+.wa-inv-workspace__choice:has(input:focus-visible) { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-inv-workspace__choice input { accent-color: var(--ws-teal); flex: 0 0 auto; margin-top: .25rem; }
+.wa-inv-workspace__mode { display: block; color: var(--ws-muted); font-size: .75rem; margin-top: .2rem; }
+.wa-inv-workspace__choice-group { min-width: 0; border: 1px solid var(--ws-border); border-radius: .8rem; padding: .8rem; margin-top: .85rem; }
+.wa-inv-workspace__choice-group legend { float: none; width: auto; font-size: .9rem; padding: 0 .25rem; }
+.wa-inv-workspace__actions > .rc-action { min-width: min(100%, 10rem); justify-content: center; }
+.wa-inv-workspace .rc-select { min-width: 0; }
