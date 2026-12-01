@@ -72,13 +72,33 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_no_selector "input[name='demo_consent']"
         assert_selector "[data-wa-banner='standard']"
         assert_no_selector "select[data-rc-select-native]", visible: :all
-        assert_selector "label[for='inv-workspace-resume']"
-        assert_selector ".rc-select-trigger[role='combobox']"
+        assert_no_selector "#inv-workspace-resume", visible: :all
+        assert_no_selector "#inv-workspace-title", visible: :all
+        assert_no_selector "[data-wa-invitation-workspace-target='draftHistory']", visible: true
         assert_no_selector "[data-wa-invitation-workspace-target='status']", text: "Saved"
+        assert_selector ".wa-inv-workspace__rubric", text: "Backend development"
+        assert_selector ".wa-inv-workspace__rubric", text: "Frontend & interfaces"
         find(".wa-inv-workspace__choice", text: "Ruby on Rails").click
-        check "Fix a bug"
-        choose "One bounded task"
-        choose "Existing system"
+        find(".wa-inv-workspace__choice", text: "React").click
+        within("[data-wa-invitation-workspace-target='operations']") do
+          within(find("fieldset", text: "Ruby on Rails")) do
+            check "Fix a bug"
+            check "Tests"
+          end
+          within(find("fieldset", text: "React")) { check "Responsive layout" }
+        end
+        within("[data-wa-invitation-workspace-target='scopes']") do
+          within(find("fieldset", text: "Ruby on Rails")) do
+            check "One bounded task"
+            check "Several related tasks"
+          end
+          within(find("fieldset", text: "React")) { check "Project / staged work" }
+        end
+        within("[data-wa-invitation-workspace-target='situations']") do
+          within(find("fieldset", text: "Ruby on Rails")) { choose "Existing system" }
+          within(find("fieldset", text: "React")) { choose "New project" }
+        end
+        assert_selector ".rc-select-trigger[role='combobox']"
         click_button "Continue"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_text "Authorization required"
@@ -96,9 +116,14 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_current_path owner_invitation_composer_path, ignore_query: true
         draft = @workspace.invitation_draft_sessions.last
         assert draft.answers.fetch("Q-1").fetch("unknown")
-        assert_equal ["repair"], draft.selection_seed.fetch("operations")
-        assert_equal "single", draft.selection_seed.fetch("scope")
-        assert_equal "rails", draft.selection_seed.fetch("source").fetch("domain")
+        assert_equal "selection_v2", draft.selection_seed.fetch("version")
+        items = draft.selection_seed.fetch("items").index_by { |item| item.fetch("source").fetch("domain") }
+        assert_equal %w[repair tests], items.fetch("rails").fetch("operations")
+        assert_equal %w[several single], items.fetch("rails").fetch("scopes")
+        assert_equal "existing", items.fetch("rails").fetch("situation")
+        assert_equal ["responsive"], items.fetch("react").fetch("operations")
+        assert_equal ["project"], items.fetch("react").fetch("scopes")
+        assert_equal "new", items.fetch("react").fetch("situation")
         assert_equal draft.selection_seed, inputs.first.fetch("structured_selection")
         assert_equal draft.selection_seed, inputs.second.fetch("structured_selection")
         assert_equal 1, draft.invitation_draft_revisions.count
@@ -111,6 +136,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal 2, calls.size
+        assert_selector "[data-wa-invitation-workspace-target='draftHistory'] summary", text: "Saved drafts"
+        assert_button "New draft"
         check "R-1 · Restore form"
         fill_in "What should change?", with: "Add Turbo"
         click_button "Propose changes"

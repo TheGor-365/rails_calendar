@@ -473,6 +473,40 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "multi selection private JSON creation persists all bound facets and rejects conflicting replay" do
+    login(@owner)
+    catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
+    rails = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
+    react = catalog.fetch(:categories).find { |row| row.fetch(:label) == "React" }
+    items = [
+      { category_id: rails.fetch(:id), operations: %w[repair tests], scopes: %w[single several], situation: "existing" },
+      { category_id: react.fetch(:id), operations: ["responsive"], scopes: ["project"], situation: "new" }
+    ]
+    selection = { catalog_digest: catalog.fetch(:digest), items: items, notes: "" }
+    input = { creation_key: "d" * 32, locale: "ru", selection: selection }
+    assert_no_difference "AiSpendEntry.count" do
+      assert_difference "InvitationDraftSession.count", 1 do
+        post owner_invitation_drafts_path, params: input, as: :json
+        assert_response :created
+        id = data.fetch("id")
+        assert_equal "selection_v2", data.fetch("selection_seed").fetch("version")
+        assert_equal 2, data.fetch("selection_seed").fetch("items").length
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(items: items.reverse)), as: :json
+        assert_response :created
+        assert_equal id, data.fetch("id")
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(items: items.take(1))), as: :json
+        assert_response :conflict
+        get owner_invitation_draft_path(id)
+        assert_response :success
+        assert_equal 2, data.fetch("selection_seed").fetch("items").length
+      end
+      delete sign_out_path
+      login(@other)
+      post owner_invitation_drafts_path, params: input, as: :json
+      assert_response :unprocessable_entity
+    end
+  end
+
   private
 
   def attributes

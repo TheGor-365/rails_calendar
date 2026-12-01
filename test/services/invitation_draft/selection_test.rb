@@ -56,4 +56,41 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       InvitationDraft::Selection.verify_current!(owner: owner, draft: session)
     end
   end
+  test "multi direction selection keeps action scope and situation tied to the right capability" do
+    owner = make_test_owner("selection-multi@example.test")
+    workspace, _profile, _snapshot, rows = approved_profile_for(owner)
+    selection = InvitationDraft::Selection.new(owner: owner, workspace: workspace)
+    catalog = selection.catalog(locale: "en")
+    first, second = rows
+    input = {
+      "catalog_digest" => catalog.fetch(:digest), "notes" => "",
+      "items" => [
+        { "category_id" => "CAP-#{first.id}", "operations" => %w[repair tests],
+          "scopes" => %w[single several], "situation" => "existing" },
+        { "category_id" => "CAP-#{second.id}", "operations" => ["responsive"],
+          "scopes" => ["project"], "situation" => "new" }
+      ]
+    }
+    assert_no_difference "AiSpendEntry.count" do
+      attributes = selection.attributes!(input, locale: "ru")
+      seed = attributes.fetch(:selection_seed)
+      assert_equal "selection_v2", seed.fetch("version")
+      assert_equal "owner_proposed_not_client_confirmed", seed.fetch("status")
+      assert_includes attributes.fetch(:title), "Ruby on Rails"
+      assert_includes attributes.fetch(:goal), "React"
+      assert_equal 2, seed.fetch("items").size
+      assert_equal attributes, selection.attributes!(input.merge("items" => input.fetch("items").reverse), locale: "ru")
+      [
+        input.fetch("items") + [input.fetch("items").first],
+        [input.fetch("items").first.merge("operations" => ["responsive"])],
+        [input.fetch("items").first.merge("scopes" => %w[unknown single])],
+        [input.fetch("items").first.merge("category_id" => "CAP-99999999")],
+        [input.fetch("items").first.merge("scopes" => [])]
+      ].each do |bad_items|
+        assert_raises(InvitationDraftSession::Invalid) do
+          selection.attributes!(input.merge("items" => bad_items), locale: "ru")
+        end
+      end
+    end
+  end
 end
