@@ -17,7 +17,7 @@ module InvitationDraft
 
     def generate!(revision:, base_number:, base_digest:, block_ids:, instruction:, paid_consent:)
       authorize!
-      raise Unavailable unless paid_consent == true
+      raise Unavailable unless SessionBudget.authorized?(@draft.reload, paid_consent)
       unless base_number.is_a?(Integer) && base_digest.is_a?(String) &&
              block_ids.is_a?(Array) && block_ids.size.between?(1, 24) &&
              block_ids.all? { |id| id.is_a?(String) && id.match?(/\AR-\d+\z/) } &&
@@ -55,7 +55,7 @@ module InvitationDraft
         fingerprint = Digest::SHA256.hexdigest(JSON.generate([
           @draft.id, context.profile.id, VERSION, model, system, Protocol::PACKAGE_SCHEMA, base.number, input
         ]))
-        binding = { "status" => "pending", "request_digest" => fingerprint,
+        binding = { "status" => "pending", "request_digest" => fingerprint, "attempt_id" => SecureRandom.hex(16),
           "base_number" => base.number, "base_digest" => base.package_digest,
           "source_digest" => source, "context_digest" => context.digest,
           "snapshot_id" => context.snapshot.id, "profile_id" => context.profile.id,
@@ -66,9 +66,13 @@ module InvitationDraft
       end
       return candidate! unless prepared
       binding, context, base = prepared.values_at(:binding, :context, :base)
-      entry, fresh = AiSpendLedger.reserve!(professional_profile: context.profile,
-        operation: VERSION, model: prepared.fetch(:model), request_digest: binding.fetch("request_digest"))
-      return candidate! unless fresh
+      entry, fresh = SessionBudget.reserve!(draft: @draft, consent: paid_consent, professional_profile: context.profile,
+        operation: VERSION, model: prepared.fetch(:model), request_digest: binding.fetch("request_digest")) do
+        unless @draft.refinement_request == binding && @draft.lock_version == binding["bound_revision"]
+          raise AiSpendLedger::Unavailable, "Refinement no longer current"
+        end
+      end
+      return candidate!(expected_attempt: binding.fetch("attempt_id")) unless fresh
       unless IntakeAiQuota.reserve_call!
         AiSpendLedger.cancelled!(entry: entry)
         raise Unavailable
@@ -94,7 +98,7 @@ module InvitationDraft
         "source_digest" => binding.fetch("source_digest"), "context_digest" => context.digest,
         "snapshot_id" => context.snapshot.id, "block_ids" => binding.fetch("block_ids"),
         "package" => package.payload, "package_digest" => package.digest })
-      candidate!
+      candidate!(expected_attempt: binding.fetch("attempt_id"))
     rescue Context::Unavailable, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
            AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error, IOError,
            SystemCallError, OpenSSL::SSL::SSLError, SocketError, JSON::ParserError,
@@ -105,10 +109,11 @@ module InvitationDraft
     end
 
     # Reopen an exact settled proposal without spending. Never writes files.
-    def candidate!
+    def candidate!(expected_attempt: nil)
       authorize!
       @draft.with_lock do
         binding = @draft.refinement_request
+        next nil if expected_attempt && binding["attempt_id"] != expected_attempt
         next nil unless %w[pending candidate].include?(binding["status"])
         candidate = load_candidate(binding)
         next nil unless candidate

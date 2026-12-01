@@ -15,8 +15,8 @@ module InvitationDraft
       @workspace = workspace
     end
 
-    def generate!(title:, goal:, locale:, paid_consent:, history: [], answered_questions: [], before_reserve: nil)
-      raise Unavailable, "Explicit AI authorization required" unless paid_consent == true
+    def generate!(title:, goal:, locale:, paid_consent:, history: [], answered_questions: [], before_reserve: nil, draft: nil)
+      raise Unavailable, "Explicit AI authorization required" unless SessionBudget.authorized?(draft, paid_consent)
       raise Unavailable, "Local pilot only" unless Rails.env.development? || Rails.env.test?
       raise Unavailable, "AI unavailable" unless OwnerIntelligence::Grok.enabled?
       unless Protocol.text?(title, 120) && title.strip.length >= 5 &&
@@ -36,12 +36,20 @@ module InvitationDraft
       end
       raise Unavailable, "Input too large" if input.bytesize > 24_000
       model = OwnerIntelligence::Grok::MODEL
-      fingerprint = Digest::SHA256.hexdigest(JSON.generate([
-        context.profile.id, VERSION, model, system, Protocol::QUESTION_SCHEMA, input
-      ]))
+      identity = [context.profile.id, VERSION, model, system, Protocol::QUESTION_SCHEMA, input]
+      identity << draft.id if draft
+      fingerprint = Digest::SHA256.hexdigest(JSON.generate(identity))
       before_reserve&.call(fingerprint)
-      entry, fresh = AiSpendLedger.reserve!(professional_profile: context.profile,
-        operation: VERSION, model: model, request_digest: fingerprint)
+      attributes = { professional_profile: context.profile, operation: VERSION, model: model, request_digest: fingerprint }
+      entry, fresh = if draft
+        SessionBudget.reserve!(draft: draft, consent: paid_consent, **attributes) do
+          unless draft.state == "generating" && draft.pending_request_digest == fingerprint
+            raise AiSpendLedger::Unavailable, "Discovery no longer current"
+          end
+        end
+      else
+        AiSpendLedger.reserve!(**attributes)
+      end
       return entry.reload unless fresh
 
       unless IntakeAiQuota.reserve_call!

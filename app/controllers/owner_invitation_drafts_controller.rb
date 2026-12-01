@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement]
+  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -32,6 +32,16 @@ class OwnerInvitationDraftsController < ApplicationController
     render json: draft.private_projection, status: :created
   end
 
+  def authorize_ai
+    InvitationDraft::SessionBudget.authorize!(@draft, revision: params[:revision], cents: params[:limit_cents], consent: params[:paid_consent])
+    render json: @draft.reload.private_projection
+  end
+
+  def revoke_ai
+    InvitationDraft::SessionBudget.revoke!(@draft, revision: params[:revision])
+    render json: @draft.reload.private_projection
+  end
+
   def show
     render json: @draft.private_projection
   end
@@ -58,9 +68,9 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   def compose
-    return invalid unless params[:paid_consent] == true
+    return invalid unless InvitationDraft::SessionBudget.authorized?(@draft, params[:paid_consent])
     row = InvitationDraft::Composition.new(owner: current_user, draft: @draft).generate!(
-      revision: params[:revision], paid_consent: true)
+      revision: params[:revision], paid_consent: params[:paid_consent])
     render_composition(row)
   rescue InvitationDraft::Composition::Unavailable
     render json: { draft: @draft.reload.private_projection, error: "composition_unavailable" }, status: :service_unavailable
@@ -85,10 +95,10 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   def refine
-    return invalid unless params[:paid_consent] == true
+    return invalid unless InvitationDraft::SessionBudget.authorized?(@draft, params[:paid_consent])
     candidate = refinement.generate!(revision: params[:revision], base_number: params[:base_number],
       base_digest: params[:base_digest], block_ids: params[:block_ids],
-      instruction: params[:instruction], paid_consent: true)
+      instruction: params[:instruction], paid_consent: params[:paid_consent])
     render_refinement(candidate)
   rescue InvitationDraft::Refinement::Unavailable
     render json: { draft: @draft.reload.private_projection, error: "refinement_unavailable" }, status: :service_unavailable
@@ -152,13 +162,13 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   def run_discovery(followup:)
-    return invalid unless params[:paid_consent] == true
+    return invalid unless InvitationDraft::SessionBudget.authorized?(@draft, params[:paid_consent])
     started = @draft.begin_discovery!(revision: params[:revision], followup: followup)
     return render(json: @draft.private_projection) unless started
 
     begin
       entry = InvitationDraft::Discovery.new(owner: current_user, workspace: @workspace).generate!(
-        title: @draft.title, goal: @draft.goal, locale: @draft.locale, paid_consent: true,
+        title: @draft.title, goal: @draft.goal, locale: @draft.locale, paid_consent: params[:paid_consent], draft: @draft,
         answered_questions: followup ? @draft.questions.map { |card| card.merge("answer" => @draft.answers.fetch(card.fetch("id"))) } : [],
         before_reserve: ->(digest) { @draft.bind_discovery!(digest) }
       )

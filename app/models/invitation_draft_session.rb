@@ -6,6 +6,7 @@ class InvitationDraftSession < ApplicationRecord
   belongs_to :workspace
   belongs_to :discovery_entry, class_name: "AiSpendEntry", optional: true
   has_many :invitation_draft_revisions, dependent: :restrict_with_exception
+  has_many :ai_spend_entries, dependent: :restrict_with_exception
   STATES = %w[draft generating questions ready failed].freeze
 
   validates :creation_key, format: { with: /\A[0-9a-f]{32}\z/ }
@@ -21,6 +22,7 @@ class InvitationDraftSession < ApplicationRecord
       return false if state == "generating"
       return false unless followup ? (state == "ready" && discovery_round == 1 && questions.any?) : state == "draft"
       check_revision!(revision)
+      raise Conflict if ai_operation_pending?
       update!(state: "generating", authorized_at: Time.current,
         pending_request_digest: nil, discovery_round: followup ? 2 : 1)
       true
@@ -75,11 +77,17 @@ class InvitationDraftSession < ApplicationRecord
     end
   end
 
+  def ai_operation_pending?
+    state == "generating" || composition_request["status"] == "pending" ||
+      %w[pending candidate].include?(refinement_request["status"])
+  end
+
   def private_projection
     { id: id, title: title, goal: goal, locale: locale, state: state,
       revision: lock_version, questions: questions, answers: answers,
       discovery_round: discovery_round, max_discovery_rounds: MAX_DISCOVERY_ROUNDS,
       composition_status: composition_request["status"], refinement_status: refinement_request["status"],
+      ai_budget: InvitationDraft::SessionBudget.summary(self),
       updated_at: updated_at }
   end
 

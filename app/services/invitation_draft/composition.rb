@@ -17,7 +17,7 @@ module InvitationDraft
 
     def generate!(revision:, paid_consent:)
       authorize!
-      raise Unavailable, "Explicit AI authorization required" unless paid_consent == true
+      raise Unavailable, "Explicit AI authorization required" unless SessionBudget.authorized?(@draft.reload, paid_consent)
       # Recovery of existing work is free, including when the provider is offline.
       return recover! if @draft.reload.composition_request["status"] == "pending"
 
@@ -60,8 +60,12 @@ module InvitationDraft
 
       binding = prepared.fetch(:binding)
       context = prepared.fetch(:context)
-      entry, fresh = AiSpendLedger.reserve!(professional_profile: context.profile,
-        operation: VERSION, model: prepared.fetch(:model), request_digest: binding.fetch("request_digest"))
+      entry, fresh = SessionBudget.reserve!(draft: @draft, consent: paid_consent, professional_profile: context.profile,
+        operation: VERSION, model: prepared.fetch(:model), request_digest: binding.fetch("request_digest")) do
+        unless @draft.composition_request == binding && @draft.lock_version == binding["bound_revision"]
+          raise AiSpendLedger::Unavailable, "Composition no longer current"
+        end
+      end
       return recover! unless fresh
 
       unless IntakeAiQuota.reserve_call!

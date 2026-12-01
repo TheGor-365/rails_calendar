@@ -3,6 +3,8 @@
 class AiSpendEntry < ApplicationRecord
   belongs_to :project_intake, optional: true
   belongs_to :professional_profile, optional: true
+  belongs_to :invitation_draft_session, optional: true
+  validate :draft_matches_subject
   validate :exactly_one_subject
   validates :operation, presence: true, length: { maximum: 40 }
   validates :model, presence: true, length: { maximum: 64 }
@@ -42,6 +44,13 @@ class AiSpendEntry < ApplicationRecord
   end
 
   private
+
+  def draft_matches_subject
+    return unless invitation_draft_session
+    unless professional_profile && professional_profile.workspace_id == invitation_draft_session.workspace_id && project_intake_id.nil?
+      errors.add(:invitation_draft_session, "does not match AI subject")
+    end
+  end
 
   def exactly_one_subject
     errors.add(:base, "Exactly one AI subject required") if project_intake_id.present? == professional_profile_id.present?
