@@ -24,6 +24,7 @@ module InvitationDraft
              block_ids.uniq == block_ids && Protocol.text?(instruction, 1500)
         raise InvitationDraftSession::Invalid, "Invalid refinement input"
       end
+      replay_attempt = nil
       prepared = @draft.with_lock do
         old = @draft.refinement_request
         if %w[pending candidate].include?(old["status"])
@@ -32,6 +33,7 @@ module InvitationDraft
             old["block_ids"] == block_ids.sort &&
             old["instruction_digest"] == Digest::SHA256.hexdigest(instruction.strip)
           raise InvitationDraftSession::Conflict unless same_request
+          replay_attempt = old["attempt_id"]
           next nil
         end
         check_revision!(revision)
@@ -64,7 +66,7 @@ module InvitationDraft
         @draft.update!(refinement_request: binding)
         { binding: binding, base: base, context: context, model: model, system: system, input: input }
       end
-      return candidate! unless prepared
+      return candidate!(expected_attempt: replay_attempt) unless prepared
       binding, context, base = prepared.values_at(:binding, :context, :base)
       entry, fresh = SessionBudget.reserve!(draft: @draft, consent: paid_consent, professional_profile: context.profile,
         operation: VERSION, model: prepared.fetch(:model), request_digest: binding.fetch("request_digest")) do
@@ -99,7 +101,15 @@ module InvitationDraft
         "snapshot_id" => context.snapshot.id, "block_ids" => binding.fetch("block_ids"),
         "package" => package.payload, "package_digest" => package.digest })
       candidate!(expected_attempt: binding.fetch("attempt_id"))
-    rescue Context::Unavailable, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
+    rescue AiSpendLedger::LimitReached => error
+      @draft.with_lock do
+        if binding && @draft.refinement_request == binding
+          @draft.update!(refinement_request: binding.merge("status" => "budget_blocked"))
+        end
+      end
+      Rails.logger.warn("Invitation AI budget blocked: #{error.class}")
+      raise Unavailable, "Invitation AI budget exhausted"
+    rescue Context::Unavailable, AiSpendLedger::ReplayBlocked,
            AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error, IOError,
            SystemCallError, OpenSSL::SSL::SSLError, SocketError, JSON::ParserError,
            KeyError, NoMethodError, TypeError, ArgumentError, Unavailable => error

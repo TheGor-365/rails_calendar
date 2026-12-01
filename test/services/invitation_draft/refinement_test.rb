@@ -132,6 +132,47 @@ class InvitationDraftRefinementTest < ActiveSupport::TestCase
     assert_equal @payload, @base.reload.package
   end
 
+  test "late discarded response cannot replace the newer candidate" do
+    first = Marshal.load(Marshal.dump(@candidate))
+    second = Marshal.load(Marshal.dump(@candidate))
+    second["blocks"].first["technical"] = "Проверить Rails controller и PostgreSQL."
+    second["blocks"].first["human"] = "Починить сохранение формы."
+    calls = 0
+    newer = nil
+    handler = lambda do |_request|
+      calls += 1
+      if calls == 1
+        @service.discard!(revision: @draft.reload.lock_version)
+        newer = generate(instruction: "Проверить PostgreSQL")
+        payload = first
+      else
+        payload = second
+      end
+      Struct.new(:code, :body).new("200", JSON.generate(
+        status: "completed", id: "late-refine-#{calls}",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(payload) }] }],
+        usage: { input_tokens: 200, output_tokens: 150, cost_in_usd_ticks: 100_000 }
+      ))
+    end
+    http = Object.new
+    http.define_singleton_method(:request) { |request| handler.call(request) }
+    network = ->(*_args, **_kwargs, &block) { block.call(http) }
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, network) do
+        assert_difference "AiSpendEntry.count", 2 do
+          assert_no_difference "InvitationDraftRevision.count" do
+            assert_nil generate
+          end
+        end
+      end
+    end
+    assert_equal 2, calls
+    assert_equal newer, @service.candidate!
+    assert_includes newer.fetch(:documents).fetch("owner"), "PostgreSQL"
+    assert_equal @payload, @base.reload.package
+    assert_equal 2, @draft.ai_spend_entries.where(status: "settled").count
+  end
+
   private
 
   def generate(**overrides)

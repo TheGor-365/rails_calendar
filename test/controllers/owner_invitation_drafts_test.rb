@@ -338,6 +338,36 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "session budget authorization is private, explicit, expiring and never spends by itself" do
+    login(@owner)
+    post owner_invitation_drafts_path, params: attributes, as: :json
+    id = data.fetch("id")
+    revision = data.fetch("revision")
+    assert_no_difference "AiSpendEntry.count" do
+      post authorize_ai_owner_invitation_draft_path(id), params: { revision: revision, limit_cents: 50, paid_consent: false }, as: :json
+      assert_response :unprocessable_entity
+      post authorize_ai_owner_invitation_draft_path(id), params: { revision: revision, limit_cents: 100, paid_consent: true }, as: :json
+      assert_response :unprocessable_entity
+      post authorize_ai_owner_invitation_draft_path(id), params: { revision: revision, limit_cents: 30, paid_consent: true }, as: :json
+      assert_response :success
+      assert data.fetch("ai_budget").fetch("authorized")
+      assert_equal 3_000_000_000, data.fetch("ai_budget").fetch("remaining_ticks")
+      revision = data.fetch("revision")
+      get owner_invitation_draft_path(id)
+      assert_response :success
+      assert data.fetch("ai_budget").fetch("authorized")
+      post revoke_ai_owner_invitation_draft_path(id), params: { revision: revision }, as: :json
+      assert_response :success
+      refute data.fetch("ai_budget").fetch("authorized")
+      post discover_owner_invitation_draft_path(id), params: { revision: data.fetch("revision") }, as: :json
+      assert_response :unprocessable_entity
+      delete sign_out_path
+      login(@other)
+      post authorize_ai_owner_invitation_draft_path(id), params: { revision: revision, limit_cents: 50, paid_consent: true }, as: :json
+      assert_response :not_found
+    end
+  end
+
   private
 
   def attributes

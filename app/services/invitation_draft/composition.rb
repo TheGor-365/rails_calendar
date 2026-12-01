@@ -94,7 +94,15 @@ module InvitationDraft
         "locale" => @draft.locale, "package" => package.payload, "package_digest" => package.digest
       })
       recover!
-    rescue Context::Unavailable, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
+    rescue AiSpendLedger::LimitReached => error
+      @draft.with_lock do
+        if binding && @draft.composition_request == binding
+          @draft.update!(composition_request: binding.merge("status" => "budget_blocked"))
+        end
+      end
+      Rails.logger.warn("Invitation AI budget blocked: #{error.class}")
+      raise Unavailable, "Invitation AI budget exhausted"
+    rescue Context::Unavailable, AiSpendLedger::ReplayBlocked,
            AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error, IOError,
            SystemCallError, OpenSSL::SSL::SSLError, SocketError, JSON::ParserError,
            KeyError, NoMethodError, TypeError, ArgumentError, Unavailable => error
