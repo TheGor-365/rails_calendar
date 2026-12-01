@@ -21,7 +21,7 @@
       <p class="rc-hint"><%= t("invitation_workspace.selection_hint") %></p>
       <% if @selection_catalog[:categories].empty? %>
         <p class="rc-notice"><%= t("invitation_workspace.profile_required") %></p>
-        <%= link_to t("owner_setup.practice_title"), workspace_practice_path, class: "rc-action rc-action--quiet" %>
+        <%= link_to t("owner_setup.practice_title"), owner_practice_path, class: "rc-action rc-action--quiet" %>
       <% end %>
       <fieldset class="wa-inv-workspace__choices" data-wa-invitation-workspace-target="categories" aria-label="<%= t("invitation_workspace.choose_category") %>"></fieldset>
       <div data-wa-invitation-workspace-target="selectionDetails" hidden>

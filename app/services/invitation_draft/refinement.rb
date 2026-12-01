@@ -41,7 +41,6 @@ module InvitationDraft
           @draft.composition_request["status"] != "pending"
         base = latest!
         raise InvitationDraftSession::Conflict unless base.number == base_number && base.package_digest == base_digest
-        Selection.verify_current!(owner: @owner, draft: @draft)
         context = current_context
         source = RevisionWriter.source_digest(@draft)
         verify_base!(base, context, source)
@@ -181,6 +180,7 @@ module InvitationDraft
     end
 
     def current_context
+      Selection.verify_current!(owner: @owner, draft: @draft)
       Context.new(owner: @owner, workspace: @draft.workspace.reload, allow_private_classifications: true)
     end
 

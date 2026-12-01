@@ -28,7 +28,6 @@ module InvitationDraft
           raise InvitationDraftSession::Conflict unless revision.is_a?(Integer) && @draft.lock_version == revision
           raise InvitationDraftSession::Conflict unless @draft.state == "ready" &&
             @draft.questions.all? { |card| @draft.answers.key?(card.fetch("id")) }
-          Selection.verify_current!(owner: @owner, draft: @draft)
           context = current_context
           source = RevisionWriter.source_digest(@draft)
           latest = @draft.invitation_draft_revisions.order(number: :desc).first
@@ -169,6 +168,7 @@ module InvitationDraft
     end
 
     def current_context
+      Selection.verify_current!(owner: @owner, draft: @draft)
       Context.new(owner: @owner, workspace: @draft.workspace.reload, allow_private_classifications: true)
     end
   end

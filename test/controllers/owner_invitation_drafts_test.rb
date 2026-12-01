@@ -440,6 +440,39 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "guided selection creates a server-derived task without manual text and rejects forged choices" do
+    login(@owner)
+    catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "ru")
+    category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
+    selection = { catalog_digest: catalog.fetch(:digest), category_id: category.fetch(:id),
+      operations: ["forms", "tests"], scope: "single", situation: "existing", notes: "", title: "" }
+    input = { creation_key: "c" * 32, locale: "ru", selection: selection }
+    assert_no_difference "AiSpendEntry.count" do
+      assert_difference "InvitationDraftSession.count", 1 do
+        post owner_invitation_drafts_path, params: input, as: :json
+        assert_response :created
+        assert_includes data.fetch("title"), "Ruby on Rails"
+        assert_includes data.fetch("goal"), "CRUD"
+        assert_equal "owner_proposed_not_client_confirmed", data.fetch("selection_seed").fetch("status")
+        assert_equal ["forms", "tests"], data.fetch("selection_seed").fetch("operations")
+        post owner_invitation_drafts_path, params: input, as: :json
+        assert_response :created
+      end
+      assert_no_difference "InvitationDraftSession.count" do
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(category_id: "CAP-99999999")), as: :json
+        assert_response :unprocessable_entity
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(operations: ["new_site"])), as: :json
+        assert_response :unprocessable_entity
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(catalog_digest: "f" * 64)), as: :json
+        assert_response :unprocessable_entity
+      end
+      delete sign_out_path
+      login(@other)
+      post owner_invitation_drafts_path, params: input, as: :json
+      assert_response :unprocessable_entity
+    end
+  end
+
   private
 
   def attributes

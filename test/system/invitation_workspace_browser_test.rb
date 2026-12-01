@@ -20,6 +20,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
 
   test "single page prepares and refines a document pair, reloads without paid requests" do
     calls = []
+    inputs = []
     package = { "title" => "Repair form", "blocks" => [{
       "id" => "R-1", "section" => "functions", "status" => "proposed",
       "human" => "Restore form", "technical" => "Check Rails controller",
@@ -32,6 +33,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       body = JSON.parse(request.body)
       purpose = body.fetch("text").fetch("format").fetch("name")
       calls << purpose
+      inputs << JSON.parse(body.fetch("input").last.fetch("content"))
       result = case purpose
       when InvitationDraft::Discovery::VERSION
         { "questions" => [{ "id" => "Q-1", "text" => "Which symptom?", "options" => ["Save", "Validate"], "multiple" => false }] }
@@ -68,13 +70,21 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_empty calls
         assert_no_selector "#proposal_seed_goal"
         assert_no_selector "input[name='demo_consent']"
-        fill_in "Task title", with: "Repair form"
-        fill_in "What needs to be done?", with: "Restore correct form submission"
-        click_button "Save task"
+        assert_selector "[data-wa-banner='standard']"
+        assert_no_selector "select[data-rc-select-native]", visible: :all
+        assert_selector "label[for='inv-workspace-resume']"
+        assert_selector ".rc-select-trigger[role='combobox']"
+        assert_no_selector "[data-wa-invitation-workspace-target='status']", text: "Saved"
+        find(".wa-inv-workspace__choice", text: "Ruby on Rails").click
+        check "Fix a bug"
+        choose "One bounded task"
+        choose "Existing system"
+        click_button "Continue"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_text "Authorization required"
         assert_empty calls
-        select "$0.30", from: "Session allocation"
+        find("label[for=inv-workspace-budget]").click
+        find(".rc-select-menu:not([hidden]) [role=option]", text: "$0.30", exact_text: true).click
         click_button "Authorize and continue"
         assert_text "Which symptom?"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
@@ -86,6 +96,11 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_current_path owner_invitation_composer_path, ignore_query: true
         draft = @workspace.invitation_draft_sessions.last
         assert draft.answers.fetch("Q-1").fetch("unknown")
+        assert_equal ["repair"], draft.selection_seed.fetch("operations")
+        assert_equal "single", draft.selection_seed.fetch("scope")
+        assert_equal "rails", draft.selection_seed.fetch("source").fetch("domain")
+        assert_equal draft.selection_seed, inputs.first.fetch("structured_selection")
+        assert_equal draft.selection_seed, inputs.second.fetch("structured_selection")
         assert_equal 1, draft.invitation_draft_revisions.count
         assert_selector "button[disabled]", text: "Send"
         assert_selector "a[href$='/revisions/1/client']"
