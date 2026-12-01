@@ -9,6 +9,7 @@ module InvitationDraft
     def self.source_digest(draft)
       source = { "title" => draft.title, "goal" => draft.goal, "locale" => draft.locale,
         "questions" => draft.questions, "answers" => draft.answers }
+      source["selection_seed"] = draft.selection_seed if draft.selection_seed.present?
       Digest::SHA256.hexdigest(JSON.generate(canonical(source)))
     end
 

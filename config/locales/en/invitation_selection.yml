@@ -1,0 +1,30 @@
+en:
+  invitation_selection:
+    modes:
+      direct: "Direct"
+      ai_assisted: "AI-assisted · review"
+      evaluate_first: "Evaluate first"
+    operations:
+      repair: "Fix a bug"
+      forms: "Forms / CRUD"
+      features: "New feature"
+      integration: "API / integration"
+      tests: "Tests"
+      audit: "Audit / assessment"
+      data_import: "Import / clean data"
+      data_report: "Reports / analysis"
+      automation: "Automation"
+      interface: "Interface"
+      responsive: "Responsive layout"
+      new_site: "New site"
+      content: "Content"
+    scopes:
+      single: "One bounded task"
+      several: "Several related tasks"
+      project: "Project / staged work"
+      unknown: "Not yet known"
+    situations:
+      existing: "Existing system"
+      new: "New project"
+      review: "Assessment first"
+      unknown: "Not yet known"

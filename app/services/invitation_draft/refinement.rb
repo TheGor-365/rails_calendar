@@ -41,6 +41,7 @@ module InvitationDraft
           @draft.composition_request["status"] != "pending"
         base = latest!
         raise InvitationDraftSession::Conflict unless base.number == base_number && base.package_digest == base_digest
+        Selection.verify_current!(owner: @owner, draft: @draft)
         context = current_context
         source = RevisionWriter.source_digest(@draft)
         verify_base!(base, context, source)
@@ -52,6 +53,9 @@ module InvitationDraft
         input = JSON.generate("base_package" => base.package, "selected_ids" => block_ids.sort,
           "edit_instruction" => instruction.strip, "locale" => @draft.locale, "context" => context.payload,
           "task" => { "title" => @draft.title, "goal" => @draft.goal, "questions" => @draft.questions, "answers" => @draft.answers })
+        if @draft.selection_seed.present?
+          input = JSON.generate(JSON.parse(input).merge("structured_selection" => @draft.selection_seed))
+        end
         raise Unavailable if input.bytesize > 100_000
         model = OwnerIntelligence::Grok::MODEL
         fingerprint = Digest::SHA256.hexdigest(JSON.generate([

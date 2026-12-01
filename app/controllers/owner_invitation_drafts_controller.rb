@@ -6,6 +6,10 @@ class OwnerInvitationDraftsController < ApplicationController
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
   def composer
+    @selection_catalog = InvitationDraft::Selection.new(owner: current_user, workspace: @workspace).catalog(locale: I18n.locale.to_s)
+    render :composer, formats: [:html]
+  rescue InvitationDraft::Context::Unavailable
+    @selection_catalog = { categories: [], scopes: [], situations: [] }
     render :composer, formats: [:html]
   end
 
@@ -19,11 +23,16 @@ class OwnerInvitationDraftsController < ApplicationController
     title = params[:title]
     goal = params[:goal]
     locale = params[:locale]
-    unless key.is_a?(String) && key.match?(/\A[0-9a-f]{32}\z/) &&
-           title.is_a?(String) && goal.is_a?(String) && locale.is_a?(String)
-      return invalid
+    return invalid unless key.is_a?(String) && key.match?(/\A[0-9a-f]{32}\z/) && locale.is_a?(String)
+    if params.key?(:selection)
+      return invalid unless params[:selection].is_a?(ActionController::Parameters)
+      attributes = InvitationDraft::Selection.new(owner: current_user, workspace: @workspace)
+        .attributes!(params[:selection].to_unsafe_h.to_h, locale: locale)
+    else
+      # Existing private JSON consumers remain compatible. The new UI uses selection only.
+      return invalid unless title.is_a?(String) && goal.is_a?(String)
+      attributes = { title: title.strip, goal: goal.strip, locale: locale, selection_seed: {} }
     end
-    attributes = { title: title.strip, goal: goal.strip, locale: locale }
     draft = @workspace.with_lock do
       existing = @workspace.invitation_draft_sessions.find_by(creation_key: key)
       if existing
@@ -34,6 +43,8 @@ class OwnerInvitationDraftsController < ApplicationController
       end
     end
     render json: draft.private_projection, status: :created
+  rescue InvitationDraft::Context::Unavailable
+    invalid
   end
 
   def authorize_ai

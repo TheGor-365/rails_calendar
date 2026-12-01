@@ -1,0 +1,30 @@
+ru:
+  invitation_selection:
+    modes:
+      direct: "Личный опыт"
+      ai_assisted: "С ИИ · нужна оценка"
+      evaluate_first: "Сначала оценка"
+    operations:
+      repair: "Исправить ошибку"
+      forms: "Формы / CRUD"
+      features: "Новая функция"
+      integration: "API / интеграция"
+      tests: "Тесты"
+      audit: "Аудит / диагностика"
+      data_import: "Импорт / очистка данных"
+      data_report: "Отчёты / анализ"
+      automation: "Автоматизация"
+      interface: "Интерфейс"
+      responsive: "Адаптивность"
+      new_site: "Новый сайт"
+      content: "Контент"
+    scopes:
+      single: "Одна ограниченная задача"
+      several: "Несколько связанных задач"
+      project: "Проект / поэтапная работа"
+      unknown: "Пока неизвестно"
+    situations:
+      existing: "Существующая система"
+      new: "Новый проект"
+      review: "Сначала оценка"
+      unknown: "Пока неизвестно"

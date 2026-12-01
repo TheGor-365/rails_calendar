@@ -1,4 +1,4 @@
 Rails.application.config.filter_parameters += [
   :passw, :secret, :token, :_key, :crypt, :salt, :certificate,
-  :otp, :code, :replay_request_token, :outbox_replay_token, :email, :ssn, :reschedule_reason, :goal, :body, :document, :answer, :history, :creation_key, :title, :instruction
+  :otp, :code, :replay_request_token, :outbox_replay_token, :email, :ssn, :reschedule_reason, :goal, :body, :document, :answer, :history, :creation_key, :title, :instruction, :selection
 ]

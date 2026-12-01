@@ -1,0 +1,30 @@
+hy:
+  invitation_selection:
+    modes:
+      direct: "Անձնական փորձ"
+      ai_assisted: "ԱԲ-ով · գնահատում"
+      evaluate_first: "Նախ գնահատել"
+    operations:
+      repair: "Ուղղել սխալը"
+      forms: "Ձևեր / CRUD"
+      features: "Նոր գործառույթ"
+      integration: "API / ինտեգրում"
+      tests: "Թեստեր"
+      audit: "Աուդիտ / գնահատում"
+      data_import: "Տվյալների ներմուծում / մաքրում"
+      data_report: "Հաշվետվություններ / վերլուծություն"
+      automation: "Ավտոմատացում"
+      interface: "Միջերես"
+      responsive: "Հարմարվող դասավորություն"
+      new_site: "Նոր կայք"
+      content: "Բովանդակություն"
+    scopes:
+      single: "Մեկ սահմանված առաջադրանք"
+      several: "Մի քանի կապված առաջադրանք"
+      project: "Փուլային նախագիծ"
+      unknown: "Դեռ անհայտ է"
+    situations:
+      existing: "Գոյություն ունեցող համակարգ"
+      new: "Նոր նախագիծ"
+      review: "Նախ գնահատում"
+      unknown: "Դեռ անհայտ է"

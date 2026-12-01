@@ -25,11 +25,16 @@ module InvitationDraft
              Protocol::LABELS.key?(locale.to_s)
         raise Unavailable, "Invalid task or language"
       end
+      Selection.verify_current!(owner: @owner, draft: draft) if draft
       context = Context.new(owner: @owner, workspace: @workspace,
         allow_private_classifications: true, history: history)
       system = Protocol::SYSTEM + "\n" + Protocol::INSTRUCTIONS.fetch("discover")
       input = JSON.generate("title" => title.strip, "goal" => goal.strip,
         "question_language" => locale.to_s, "context" => context.payload)
+      if draft&.selection_seed.present?
+        system += "\nStructured owner selections are proposed inputs, not client agreement. Do not ask again for known selected facets; clarify unknowns only when material."
+        input = JSON.generate(JSON.parse(input).merge("structured_selection" => draft.selection_seed))
+      end
       raise Unavailable, "Invalid previous answers" unless answered_questions.is_a?(Array) && answered_questions.size <= 6
       if answered_questions.any?
         system += "\nAsk only NEW essential questions. Explicit unknown answers are deferred to the client; do not ask the owner the same question again."

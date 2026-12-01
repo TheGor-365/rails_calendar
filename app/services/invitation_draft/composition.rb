@@ -28,6 +28,7 @@ module InvitationDraft
           raise InvitationDraftSession::Conflict unless revision.is_a?(Integer) && @draft.lock_version == revision
           raise InvitationDraftSession::Conflict unless @draft.state == "ready" &&
             @draft.questions.all? { |card| @draft.answers.key?(card.fetch("id")) }
+          Selection.verify_current!(owner: @owner, draft: @draft)
           context = current_context
           source = RevisionWriter.source_digest(@draft)
           latest = @draft.invitation_draft_revisions.order(number: :desc).first
@@ -41,6 +42,10 @@ module InvitationDraft
           input = JSON.generate("title" => @draft.title, "goal" => @draft.goal,
             "locale" => @draft.locale, "context" => context.payload,
             "questions_and_answers" => @draft.questions.map { |card| card.merge("answer" => @draft.answers.fetch(card.fetch("id"))) })
+          if @draft.selection_seed.present?
+            system += "\nThe structured selections are preliminary owner proposals, never confirmed client requirements."
+            input = JSON.generate(JSON.parse(input).merge("structured_selection" => @draft.selection_seed))
+          end
           raise Unavailable, "Input too large" if input.bytesize > 32_000
           model = OwnerIntelligence::Grok::MODEL
           fingerprint = Digest::SHA256.hexdigest(JSON.generate([

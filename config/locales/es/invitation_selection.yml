@@ -1,0 +1,30 @@
+es:
+  invitation_selection:
+    modes:
+      direct: "Directo"
+      ai_assisted: "Con IA · revisión"
+      evaluate_first: "Evaluar primero"
+    operations:
+      repair: "Corregir error"
+      forms: "Formularios / CRUD"
+      features: "Nueva función"
+      integration: "API / integración"
+      tests: "Pruebas"
+      audit: "Auditoría / evaluación"
+      data_import: "Importar / limpiar datos"
+      data_report: "Informes / análisis"
+      automation: "Automatización"
+      interface: "Interfaz"
+      responsive: "Diseño adaptable"
+      new_site: "Nuevo sitio"
+      content: "Contenido"
+    scopes:
+      single: "Una tarea acotada"
+      several: "Varias tareas relacionadas"
+      project: "Proyecto por etapas"
+      unknown: "Por determinar"
+    situations:
+      existing: "Sistema existente"
+      new: "Nuevo proyecto"
+      review: "Evaluación previa"
+      unknown: "Por determinar"
