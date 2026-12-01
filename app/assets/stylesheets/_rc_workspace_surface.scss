@@ -310,3 +310,22 @@ body.app-shell {
   text-align: center;
 }
 .wa-banner__actions .rc-quiz-intake-entry .rc-action { min-height: 44px; }
+
+/* AI-first invitation: single page, accessible compact White Atlas controls. */
+.wa-inv-workspace { max-width: 1120px; min-width: 0; }
+.wa-inv-workspace [hidden] { display: none !important; }
+.wa-inv-workspace__head, .wa-inv-workspace__actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.wa-inv-workspace__head { justify-content: space-between; }
+.wa-inv-workspace__actions { justify-content: flex-end; }
+.wa-inv-workspace__actions .rc-action { min-height: 44px; white-space: normal; }
+.wa-inv-workspace__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+.wa-inv-workspace__grid > * { min-width: 0; }
+.wa-inv-workspace__doc { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.55; max-height: 36rem; overflow: auto; }
+.wa-inv-workspace__question { margin-block: .8rem; padding: .8rem; border: 1px solid var(--bs-border-color); border-radius: .75rem; min-width: 0; }
+.wa-inv-workspace__option { display: flex; align-items: start; gap: .55rem; margin-block: .45rem; overflow-wrap: anywhere; }
+.wa-inv-workspace__option input { flex: 0 0 auto; margin-top: .3rem; }
+.wa-inv-workspace__question legend { float: none; width: auto; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.wa-inv-workspace textarea, .wa-inv-workspace input, .wa-inv-workspace select { max-width: 100%; min-width: 0; }
+.wa-inv-workspace__diff { overflow-wrap: anywhere; white-space: pre-wrap; }
+.wa-inv-workspace [aria-busy="true"] { cursor: progress; }
+@media (max-width: 767px) { .wa-inv-workspace__grid { grid-template-columns: minmax(0, 1fr); } .wa-inv-workspace__actions > .rc-action { flex: 1 1 9rem; } }

@@ -1,6 +1,8 @@
 <div class="container my-4 my-sm-5 wa-invite-page">
   <%= render "shared/wa_banner", icon: "send", path: t("e2.owner_eyebrow"), title: t("e2.owner_title"), extra_class: "ws-owner-hero wa-invite-hero mb-4" %>
 
+  <div class="d-flex justify-content-end mb-3"><%= link_to rc_icon_label("stars", t("invitation_workspace.title")), owner_invitation_composer_path, class: "rc-action rc-action--primary" %></div>
+
   <% if (url = flash[:issued_invitation_url]).present? %>
     <section class="surface-panel p-3 p-sm-4 mb-4 wa-invite-copy" aria-label="<%= t('e2.copy_title') %>">
       <h2 class="h5"><%= t("e2.copy_title") %></h2>

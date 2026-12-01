@@ -65,7 +65,7 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
     sign_in_as(@owner)
     visit admin_project_intakes_path
 
-    assert_selector ".wa-requests header[data-wa-banner] .wa-banner__actions > a[href='#{owner_invitations_path}'].rc-action--quiet", count: 1
+    assert_selector ".wa-requests header[data-wa-banner] .wa-banner__actions > a[href='#{owner_invitation_composer_path}'].rc-action--quiet", count: 1
     assert_selector ".wa-requests header[data-wa-banner] .wa-banner__actions > a", count: 1
     assert_selector ".wa-requests__more > summary", count: 1
     assert_selector ".wa-requests__tab[data-view='incoming'][aria-selected='true']"

@@ -98,3 +98,6 @@ application.register("wa-page-dialog", WaPageDialogController)
 
 import WaBadgesController from "./wa_badges_controller"
 application.register("wa-badges", WaBadgesController)
+
+import WaInvitationWorkspaceController from "./wa_invitation_workspace_controller"
+application.register("wa-invitation-workspace", WaInvitationWorkspaceController)

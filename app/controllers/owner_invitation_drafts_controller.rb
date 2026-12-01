@@ -5,6 +5,10 @@ class OwnerInvitationDraftsController < ApplicationController
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
+  def composer
+    render :composer, formats: [:html]
+  end
+
   def index
     rows = @workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(50)
     render json: rows.map { |draft| draft.private_projection.slice(:id, :title, :state, :revision, :updated_at) }
@@ -88,7 +92,7 @@ class OwnerInvitationDraftsController < ApplicationController
     return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
     row = @draft.invitation_draft_revisions.find_by(number: number.to_i)
     return head :not_found unless row
-    render json: { revision: row.metadata, documents: {
+    render json: { revision: row.metadata, blocks: row.package.fetch("blocks").map { |block| block.slice("id", "section", "human", "technical") }, documents: {
       client: row.document_for("client"), owner: row.document_for("owner") } }
   rescue InvitationDraftRevision::IntegrityError
     head :conflict
