@@ -525,6 +525,76 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+
+  test "unstarted structured draft edit preserves identity and budget, rejects stale edits and revokes consent" do
+    login(@owner)
+    catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
+    rails = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
+    item = { category_id: rails.fetch(:id), operations: %w[repair tests], scopes: ["several"], situation: "existing",
+      action_details: { repair: { focus: "errors" }, tests: { focus: "system" } } }
+    selection = { catalog_digest: catalog.fetch(:digest), items: [item], notes: "Synthetic original note" }
+    input = { creation_key: "e" * 32, locale: "en", selection: selection }
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
+      post owner_invitation_drafts_path, params: input, as: :json
+      assert_response :created
+      id, revision = data.values_at("id", "revision")
+      assert data.fetch("selection_editable")
+      draft = @workspace.invitation_draft_sessions.find(id)
+      post authorize_ai_owner_invitation_draft_path(id), params: { revision: revision, limit_cents: 20, paid_consent: true }, as: :json
+      assert_response :success
+      revision = data.fetch("revision")
+      assert data.fetch("ai_budget").fetch("authorized")
+      assert_no_difference "InvitationDraftSession.count" do
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: revision, locale: "en", selection: selection }, as: :json
+        assert_response :success
+        assert_equal revision, data.fetch("revision")
+        assert data.fetch("ai_budget").fetch("authorized")
+
+        changed = selection.merge(notes: "Synthetic changed note", items: [item.merge(operations: ["tests"],
+          action_details: { tests: { scope: "single", focus: "unit" } })])
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: revision, locale: "en", selection: changed }, as: :json
+        assert_response :success
+        assert_equal id, data.fetch("id")
+        assert_operator data.fetch("revision"), :>, revision
+        assert_equal "Synthetic changed note", data.fetch("selection_seed").fetch("notes")
+        assert_equal ["tests"], data.fetch("selection_seed").fetch("items").first.fetch("operations")
+        assert_equal "Unit tests", data.fetch("action_detail_projection").first.fetch("actions").first.fetch("focus")
+        assert_equal 20 * (AiSpendLedger::USD_TICKS / 100), data.fetch("ai_budget").fetch("limit_ticks")
+        refute data.fetch("ai_budget").fetch("authorized")
+        assert_equal "e" * 32, draft.reload.creation_key
+        assert_equal "draft", draft.state
+        current = data.fetch("revision")
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: revision, locale: "en", selection: selection }, as: :json
+        assert_response :conflict
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: current, locale: "en",
+          selection: changed.merge(items: [item.merge(action_details: { repair: { focus: "unit" } })]) }, as: :json
+        assert_response :unprocessable_entity
+        get owner_invitation_draft_path(id)
+        assert_equal "Synthetic changed note", data.fetch("selection_seed").fetch("notes")
+
+        # Historical catalog mismatch must not silently rebind saved sources.
+        original_seed = draft.reload.selection_seed
+        draft.update!(selection_seed: original_seed.merge("catalog_digest" => "f" * 64))
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: draft.lock_version, locale: "en", selection: changed }, as: :json
+        assert_response :conflict
+        draft.update!(selection_seed: original_seed, state: "failed")
+        patch update_selection_owner_invitation_draft_path(id), params: { revision: draft.lock_version, locale: "en", selection: changed }, as: :json
+        assert_response :conflict
+        get owner_invitation_draft_path(id)
+        refute data.fetch("selection_editable")
+        assert_equal original_seed, draft.reload.selection_seed
+      end
+      delete sign_out_path
+      login(@other)
+      patch update_selection_owner_invitation_draft_path(id), params: {}, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      patch update_selection_owner_invitation_draft_path(id), params: {}, as: :json
+      assert_response :unauthorized
+    end
+  end
+
   private
 
   def attributes
