@@ -1,5 +1,5 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-12-02. NEXT = AI3.2e-b optional action controls cumulative CI → isolated local update and combined manual QA (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-12-02. NEXT = AI3.2f optional operation work focus cumulative CI → isolated local update and focused QA → saved draft editing/recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## AI-first invitation priority (owner directive 2026-11-30)
 [AI-first master and prompt contract](RAILS_CALENDAR_AI_FIRST_INVITATION_MASTER_2026-11-30.md). This overrides the old execution order; CF0 privacy and REL.0 remain mandatory.
@@ -204,3 +204,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-02 — AI3.2e-b optional action controls
 - Candidate 039cd16: localized optional individual scope/situation controls, deselection-safe submission, saved detail projection independent of catalog digest, White Atlas styling and regression tests. Cumulative CI unconfirmed. NEXT exact CI/Security then isolated :3004 update and combined AI3.2d/e manual QA. Existing draft #1 and direction totals preserved by design; verify locally. No acceptance box advanced, paid request or production activity. See Execution Status.
+
+## 2026-12-02 — AI3.2e local PASS / AI3.2f work focus
+- Owner terminal confirms 039cd16 local PASS, draft #1 fingerprint and source :3003 preserved, fresh PG16 archive verified; owner confirms verification passed. Proceed to AI3.2f optional main-area selector for all 13 actions, localized and saved in action_details; candidate 107b01b CI pending. Detailed per-item manual evidence not separately supplied. NEXT exact CI, isolated local update/focus QA, then saved draft editing/recovery. AI3 overall OPEN; no paid calls or release operations. See Execution Status.
