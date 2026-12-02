@@ -125,13 +125,13 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           end
           assert_selector ".wa-inv-workspace__breakdown-card", count: 3
         end
-        within(find(".wa-inv-workspace__summary-card", text: "Ruby on Rails", match: :first)) do
+        within(find(".wa-inv-workspace__summary-grid > article", text: "Ruby on Rails")) do
           assert_text "Fix a bug"
           assert_text "Tests"
           assert_text "Several related tasks"
           assert_text "Existing system"
         end
-        within(find(".wa-inv-workspace__summary-card", text: "React")) do
+        within(find(".wa-inv-workspace__summary-grid > article", text: "React")) do
           assert_text "Responsive layout"
           assert_text "Project / staged work"
           assert_text "New project"
@@ -178,6 +178,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_button "New draft"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace__work-table tbody tr", count: 2
+        assert_equal ["2", "3", "3"], all(".wa-inv-workspace__work-metrics .wa-inv-workspace__metric-value").map(&:text)
         assert_composer_icon_spacing
         check "R-1 · Restore form"
         fill_in "What should change?", with: "Add Turbo"
