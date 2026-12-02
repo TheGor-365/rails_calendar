@@ -137,7 +137,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           assert_text "New project"
         end
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
-        assert_selector ".wa-inv-workspace__metric", count: 4
+        assert_selector "[data-wa-invitation-workspace-target='budgetStatus'] .wa-inv-workspace__metric", count: 4
         assert_composer_icon_spacing
         assert_empty calls
         find("label[for=inv-workspace-budget]").click
