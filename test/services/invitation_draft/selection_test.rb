@@ -76,7 +76,15 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       seed = attributes.fetch(:selection_seed)
       assert_equal "selection_v2", seed.fetch("version")
       assert_equal "owner_proposed_not_client_confirmed", seed.fetch("status")
-      assert_includes attributes.fetch(:title), "Ruby on Rails"
+      assert_equal "Доработка веб-приложения", attributes.fetch(:title)
+      %w[ru en hy es].each do |locale|
+        title = selection.attributes!(input, locale: locale).fetch(:title)
+        assert_includes 2..3, title.split.size
+        refute_includes title, "Ruby on Rails"
+        refute_includes title, "React"
+      end
+      single = input.merge("items" => [input.fetch("items").first.merge("operations" => ["repair"])])
+      assert_equal "Исправление ошибок", selection.attributes!(single, locale: "ru").fetch(:title)
       assert_includes attributes.fetch(:goal), "React"
       assert_equal 2, seed.fetch("items").size
       assert_equal attributes, selection.attributes!(input.merge("items" => input.fetch("items").reverse), locale: "ru")
