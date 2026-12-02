@@ -98,3 +98,8 @@ es:
     summary_situations: "Distribución de situaciones"
     summary_operations: "Distribución de acciones"
     summary_count_note: "Selecciones por área, no número de tareas individuales ni estimación de tiempo."
+    action_details: "Detalles de acciones"
+    action_details_hint: "Opcional: indique el alcance y la situación de cada acción por separado. No se heredan los valores del área."
+    action_unspecified: "Sin especificar"
+    saved_action_details: "Detalles individuales de acciones"
+    action_details_summary_hint: "La tabla anterior muestra los valores del área; los detalles individuales aparecen abajo."
