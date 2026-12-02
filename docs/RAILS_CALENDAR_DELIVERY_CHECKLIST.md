@@ -1,5 +1,5 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-12-02. NEXT = AI3.2d final synthetic notes/reload/mobile QA + AI3.2e-a server detail CI → optional action controls (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-12-02. NEXT = AI3.2e-b optional action controls cumulative CI → isolated local update and combined manual QA (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## AI-first invitation priority (owner directive 2026-11-30)
 [AI-first master and prompt contract](RAILS_CALENDAR_AI_FIRST_INVITATION_MASTER_2026-11-30.md). This overrides the old execution order; CF0 privacy and REL.0 remain mandatory.
@@ -201,3 +201,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-02 — AI3.2e-a server contract
 - Additional mobile statistics/budget evidence at 400px on draft #1; full matrix and new-draft notes/reload manual QA OPEN. Optional action-level scope/situation server contract and provider attribution instructions implemented, candidate ce8e9ff CI unconfirmed. NEXT optional UI and cumulative tests after server CI, no local update or paid request yet. See Execution Status.
+
+## 2026-12-02 — AI3.2e-b optional action controls
+- Candidate 039cd16: localized optional individual scope/situation controls, deselection-safe submission, saved detail projection independent of catalog digest, White Atlas styling and regression tests. Cumulative CI unconfirmed. NEXT exact CI/Security then isolated :3004 update and combined AI3.2d/e manual QA. Existing draft #1 and direction totals preserved by design; verify locally. No acceptance box advanced, paid request or production activity. See Execution Status.
