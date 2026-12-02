@@ -99,9 +99,33 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           within(find("fieldset", text: "React")) { choose "New project" }
         end
         assert_selector ".rc-select-trigger[role='combobox']"
+        assert_selector ".wa-inv-workspace__settings > section", count: 2
+        find("summary", text: "Optional corrections and notes").click
+        fill_in "Clarifications (optional)", with: "Synthetic QA note; no client data."
+        assert_composer_icon_spacing
+        [390, 320, 1440].each do |width|
+          page.driver.browser.manage.window.resize_to(width, 900)
+          bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+          assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+        end
         click_button "Continue"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_text "Authorization required"
+        assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
+        within(find(".wa-inv-workspace__summary-card", text: "Ruby on Rails")) do
+          assert_text "Fix a bug"
+          assert_text "Tests"
+          assert_text "Several related tasks"
+          assert_text "Existing system"
+        end
+        within(find(".wa-inv-workspace__summary-card", text: "React")) do
+          assert_text "Responsive layout"
+          assert_text "Project / staged work"
+          assert_text "New project"
+        end
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace__metric", count: 4
+        assert_composer_icon_spacing
         assert_empty calls
         find("label[for=inv-workspace-budget]").click
         find(".rc-select-menu:not([hidden]) [role=option]", text: "$0.30", exact_text: true).click
@@ -117,6 +141,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         draft = @workspace.invitation_draft_sessions.last
         assert draft.answers.fetch("Q-1").fetch("unknown")
         assert_equal "selection_v2", draft.selection_seed.fetch("version")
+        assert_equal "Synthetic QA note; no client data.", draft.selection_seed.fetch("notes")
         items = draft.selection_seed.fetch("items").index_by { |item| item.fetch("source").fetch("domain") }
         assert_equal %w[repair tests], items.fetch("rails").fetch("operations")
         assert_equal %w[several single], items.fetch("rails").fetch("scopes")
@@ -138,6 +163,9 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal 2, calls.size
         assert_selector "[data-wa-invitation-workspace-target='draftHistory'] summary", text: "Saved drafts"
         assert_button "New draft"
+        assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_composer_icon_spacing
         check "R-1 · Restore form"
         fill_in "What should change?", with: "Add Turbo"
         click_button "Propose changes"
@@ -162,5 +190,17 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     end
   ensure
     page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
+  private
+
+  def assert_composer_icon_spacing
+    gaps = page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll(".wa-inv-workspace .wa-inv-workspace__section-title"))
+        .filter(node => node.getClientRects().length && node.querySelector(":scope > .rc-icon"))
+        .map(node => parseFloat(getComputedStyle(node).columnGap) || 0)
+    JS
+    assert_operator gaps.length, :>=, 3
+    assert gaps.all? { |gap| gap >= 6 }, "Composer icon gaps: #{gaps.inspect}"
   end
 end
