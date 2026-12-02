@@ -276,16 +276,11 @@ export default class extends Controller {
     this.newDraftTarget.hidden = false
     this.savedTaskTarget.hidden = false
     this.savedTitleTarget.textContent = draft.title
-    this.savedGoalTarget.textContent = draft.goal
+    this.renderSavedGoal(draft)
     this.budgetPanelTarget.hidden = false
     this.workPanelTarget.hidden = false
     const budget = draft.ai_budget
-    this.budgetStatusTarget.textContent = [
-      budget.authorized ? this.t("authorized") : this.t("not_authorized"),
-      this.t("billed") + " " + this.money(budget.billed_ticks),
-      this.t("held") + " " + this.money(budget.held_ticks),
-      this.t("remaining") + " " + this.money(budget.remaining_ticks)
-    ].join(" · ")
+    this.renderBudget(budget)
     this.budgetFormTarget.hidden = this.pending()
     if (budget.limit_ticks) this.budgetTarget.value = String(Math.round(budget.limit_ticks / 100000000))
     this.syncSelects()
@@ -299,6 +294,80 @@ export default class extends Controller {
     this.composeTarget.hidden = draft.state !== "ready" || !budget.authorized || this.pending()
     this.renderQuestions()
     this.updateEditVisibility()
+  }
+
+  // A presentation-only projection of the persisted selection. Never infer
+  // a historical choice from a changed profile or parse free text as facts.
+  renderSavedGoal(draft) {
+    const target = this.savedGoalTarget
+    target.replaceChildren()
+    const seed = draft.selection_seed
+    const catalog = this.catalogValue
+    const fallback = () => {
+      target.replaceChildren(this.node("p", draft.goal, "wa-inv-workspace__summary-notes"))
+    }
+    if (seed?.version !== "selection_v2" || !Array.isArray(seed.items) ||
+        !seed.items.length || seed.catalog_digest !== catalog.digest) return fallback()
+
+    const categories = new Map((catalog.categories || []).map(item => [item.id, item]))
+    const scopeLabels = new Map((catalog.scopes || []).map(item => [item.id, item.label]))
+    const situationLabels = new Map((catalog.situations || []).map(item => [item.id, item.label]))
+    const grid = this.node("div", "", "wa-inv-workspace__summary-grid")
+    for (const item of seed.items) {
+      const category = categories.get(item.source?.id)
+      if (!category || !Array.isArray(item.operations) || !Array.isArray(item.scopes)) return fallback()
+      const operations = new Map(category.operations.map(entry => [entry.id, entry.label]))
+      const actions = item.operations.map(id => operations.get(id))
+      const volumes = item.scopes.map(id => scopeLabels.get(id))
+      const situation = situationLabels.get(item.situation)
+      if (!actions.length || !volumes.length || actions.some(label => !label) ||
+          volumes.some(label => !label) || !situation) return fallback()
+
+      const card = this.node("article", "", "wa-inv-workspace__summary-card")
+      const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
+      const icon = this.glyph(category.icon)
+      icon.classList.add("wa-inv-workspace__summary-icon")
+      heading.append(icon, this.node("span", category.label))
+      const facts = this.node("dl", "", "wa-inv-workspace__summary-facts")
+      for (const [label, value] of [
+        [this.t("choose_operations"), actions.join(", ")],
+        [this.t("choose_scope"), volumes.join(", ")],
+        [this.t("choose_situation"), situation]
+      ]) {
+        const row = this.node("div")
+        row.append(this.node("dt", label), this.node("dd", value))
+        facts.append(row)
+      }
+      card.append(heading, facts)
+      grid.append(card)
+    }
+    target.append(grid)
+    if (seed.notes) {
+      const notes = this.node("section", "", "wa-inv-workspace__summary-card")
+      const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
+      const icon = this.glyph("pencil-square")
+      icon.classList.add("wa-inv-workspace__summary-icon")
+      heading.append(icon, this.node("span", this.t("optional_notes")))
+      notes.append(heading, this.node("p", seed.notes, "wa-inv-workspace__summary-notes"))
+      target.append(notes)
+    }
+  }
+
+  renderBudget(budget) {
+    const target = this.budgetStatusTarget
+    target.replaceChildren()
+    for (const [iconName, label, value] of [
+      ["shield-check", this.t("ai_title"), this.t(budget.authorized ? "authorized" : "not_authorized")],
+      ["receipt", this.t("billed"), this.money(budget.billed_ticks)],
+      ["clock", this.t("held"), this.money(budget.held_ticks)],
+      ["wallet2", this.t("remaining"), this.money(budget.remaining_ticks)]
+    ]) {
+      const metric = this.node("div", "", "wa-inv-workspace__metric")
+      const caption = this.node("span", "", "wa-inv-workspace__metric-label wa-inv-workspace__icon-label")
+      caption.append(this.glyph(iconName), this.node("span", label))
+      metric.append(caption, this.node("strong", value, "wa-inv-workspace__metric-value"))
+      target.append(metric)
+    }
   }
 
   authorize(event) {
