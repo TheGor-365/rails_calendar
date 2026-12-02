@@ -1,5 +1,13 @@
 es:
   invitation_workspace:
+    selection_edit: "Editar tarea"
+    selection_save: "Guardar cambios"
+    selection_cancel: "Cancelar y cargar la tarea guardada"
+    selection_edit_title: "Edición de la tarea guardada"
+    selection_edit_hint: "Los cambios se guardan solo al pulsar Guardar cambios. Cambiar la tarea exige una nueva autorización de IA. Al salir de la página se pueden perder los cambios no guardados."
+    selection_edit_conflict: "La tarea o el catálogo cambió. Tus cambios siguen en esta página; no se sobrescribió la versión nueva. Copia las notas necesarias antes de cancelar y recargar."
+    selection_edit_error: "No se pudo confirmar el guardado. Tus cambios siguen en la página. Cancela y recarga para comprobar la versión guardada antes de reintentar."
+    selection_catalog_changed: "El catálogo aprobado cambió. No se puede editar esta tarea guardada directamente."
     title: "Nueva invitación"
     history: "Invitaciones existentes"
     javascript: "Activa JavaScript para preparar una invitación."
