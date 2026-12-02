@@ -479,7 +479,8 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     rails = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
     react = catalog.fetch(:categories).find { |row| row.fetch(:label) == "React" }
     items = [
-      { category_id: rails.fetch(:id), operations: %w[repair tests], scopes: %w[single several], situation: "existing" },
+      { category_id: rails.fetch(:id), operations: %w[repair tests], scopes: %w[single several], situation: "existing",
+        action_details: { repair: { scope: "single" }, tests: { situation: "unknown" } } },
       { category_id: react.fetch(:id), operations: ["responsive"], scopes: ["project"], situation: "new" }
     ]
     selection = { catalog_digest: catalog.fetch(:digest), items: items, notes: "" }
@@ -493,6 +494,11 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         assert_equal 2, data.fetch("selection_seed").fetch("items").length
         assert_equal "Доработка веб-приложения", data.fetch("title")
         assert_equal data.fetch("title"), data.fetch("display_title")
+        projection = data.fetch("action_detail_projection")
+        assert_equal 1, projection.size
+        assert_equal 2, projection.first.fetch("actions").size
+        assert_nil projection.first.fetch("actions").first.fetch("situation")
+        assert_nil projection.first.fetch("actions").last.fetch("scope")
         draft = @workspace.invitation_draft_sessions.find(id)
         legacy_title = "Ruby on Rails + React — old generated title"
         draft.update!(title: legacy_title)
@@ -504,9 +510,13 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         assert_equal legacy_title, draft.reload.title
         post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(items: items.take(1))), as: :json
         assert_response :conflict
+        changed = items.first.merge(action_details: { repair: { scope: "project" } })
+        post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(items: [changed, items.last])), as: :json
+        assert_response :conflict
         get owner_invitation_draft_path(id)
         assert_response :success
         assert_equal 2, data.fetch("selection_seed").fetch("items").length
+        assert_equal projection, data.fetch("action_detail_projection")
       end
       delete sign_out_path
       login(@other)
