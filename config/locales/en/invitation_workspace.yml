@@ -1,5 +1,13 @@
 en:
   invitation_workspace:
+    selection_edit: "Edit task"
+    selection_save: "Save changes"
+    selection_cancel: "Cancel and reload saved task"
+    selection_edit_title: "Editing saved task"
+    selection_edit_hint: "Changes are saved only when you select Save changes. Changing the task requires new AI authorization. Leaving this page may lose unsaved changes."
+    selection_edit_conflict: "The saved task or catalog changed. Your edits remain on this page; do not overwrite the newer version. Copy any needed notes before cancelling and reloading."
+    selection_edit_error: "The task could not be saved or the response was lost. Your edits remain on this page. Cancel and reload to verify the saved version before trying again."
+    selection_catalog_changed: "The approved catalog has changed. This saved task cannot be edited in place."
     title: "New invitation"
     history: "Existing invitations"
     javascript: "Enable JavaScript to prepare an invitation."
