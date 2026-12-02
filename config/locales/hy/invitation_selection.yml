@@ -37,3 +37,57 @@ hy:
       site: "Կայքեր և առևտուր"
       automation: "Ավտոմատացում և ԱԲ"
       services: "Հրապարակված ծառայություններ"
+    focus_label: "Աշխատանքի հիմնական ոլորտ"
+    focus_options:
+      repair:
+        behavior: "Բիզնես տրամաբանություն"
+        errors: "Կատարման սխալներ"
+        performance: "Արտադրողականություն"
+      forms:
+        validation: "Վավերացում"
+        persistence: "Տվյալների պահպանում"
+        workflow: "Ձևի աշխատանքային ընթացք"
+      features:
+        business_logic: "Բիզնես տրամաբանություն"
+        user_flow: "Օգտատիրոջ ընթացք"
+        admin: "Կառավարում"
+      integration:
+        api: "API վերջնակետեր"
+        webhooks: "Webhooks"
+        external_service: "Արտաքին ծառայություն"
+      tests:
+        unit: "Մոդուլային թեստեր"
+        integration: "Ինտեգրման թեստեր"
+        system: "Համակարգային թեստեր"
+      audit:
+        code: "Կոդի վերանայում"
+        performance: "Արտադրողականության վերլուծություն"
+        dependencies: "Կախվածություններ"
+      data_import:
+        mapping: "Դաշտերի համապատասխանեցում"
+        cleaning: "Տվյալների մաքրում"
+        import: "Տվյալների ներմուծում"
+      data_report:
+        aggregation: "Ագրեգացում"
+        visualization: "Վիզուալացում"
+        export: "Հաշվետվությունների արտահանում"
+      automation:
+        workflow: "Աշխատանքային ընթացք"
+        scheduled_jobs: "Պլանավորված առաջադրանքներ"
+        notifications: "Ծանուցումներ"
+      interface:
+        layout: "Դասավորություն"
+        components: "Միջերեսի բաղադրիչներ"
+        navigation: "Նավիգացիա"
+      responsive:
+        mobile: "Բջջային դասավորություն"
+        tablet: "Պլանշետի դասավորություն"
+        cross_viewport: "Էկրանի տարբեր չափեր"
+      new_site:
+        landing: "Վայրէջքի էջ"
+        business: "Ընկերության կայք"
+        catalog: "Կատալոգի կայք"
+      content:
+        copy: "Տեքստային բովանդակություն"
+        media: "Մեդիա բովանդակություն"
+        structure: "Բովանդակության կառուցվածք"
