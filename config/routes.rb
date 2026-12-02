@@ -86,6 +86,7 @@ Rails.application.routes.draw do
     post :apply_refinement, on: :member
     post :discard_refinement, on: :member
     get "revisions/:number/preview", action: :preview, as: :preview, on: :member
+    patch :update_selection, on: :member
     patch :answer, on: :member
     get :revisions, on: :member
     get "revisions/:number/:audience", action: :document, as: :document, on: :member
