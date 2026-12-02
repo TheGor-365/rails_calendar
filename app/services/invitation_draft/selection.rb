@@ -22,6 +22,33 @@ module InvitationDraft
       "site" => %w[new_site interface responsive forms content repair],
       "automation" => %w[automation integration features audit tests]
     }.freeze
+    # One optional main area per selected operation; a proposal, not a
+    # diagnosis or a commitment. Keep IDs stable for saved drafts.
+    ACTION_FOCUS = {
+      "repair" => %w[behavior errors performance],
+      "forms" => %w[validation persistence workflow],
+      "features" => %w[business_logic user_flow admin],
+      "integration" => %w[api webhooks external_service],
+      "tests" => %w[unit integration system],
+      "audit" => %w[code performance dependencies],
+      "data_import" => %w[mapping cleaning import],
+      "data_report" => %w[aggregation visualization export],
+      "automation" => %w[workflow scheduled_jobs notifications],
+      "interface" => %w[layout components navigation],
+      "responsive" => %w[mobile tablet cross_viewport],
+      "new_site" => %w[landing business catalog],
+      "content" => %w[copy media structure]
+    }.transform_values(&:freeze).freeze
+
+    def self.focus_options(operation)
+      ACTION_FOCUS.fetch(operation) + ["unknown"]
+    end
+
+    def self.focus_label(operation, id, locale:)
+      key = id == "unknown" ? "scopes.unknown" : "focus_options.#{operation}.#{id}"
+      I18n.t("invitation_selection.#{key}", locale: locale, raise: true)
+    end
+
     GROUP_ICONS = {
       "backend" => "code-slash", "frontend" => "window", "data" => "database",
       "quality" => "clipboard-check", "integration" => "diagram-3",
@@ -60,9 +87,12 @@ module InvitationDraft
           group: source["service_title"] ? "services" : source.fetch("group"),
           icon: GROUP_ICONS.fetch(source.fetch("group")),
           mode: label("modes.#{source.fetch('delivery_mode')}", locale),
-          operations: OPERATIONS.fetch(source.fetch("group")).map { |id| { id: id, label: label("operations.#{id}", locale) } } }
+          operations: OPERATIONS.fetch(source.fetch("group")).map { |id|
+            { id: id, label: label("operations.#{id}", locale),
+              focus_options: self.class.focus_options(id).map { |focus| { id: focus, label: self.class.focus_label(id, focus, locale: locale) } } }
+          } }
       }, groups: GROUP_ICONS.map { |id, icon| { id: id, icon: icon, label: label("groups.#{id}", locale) } },
-        max_categories: MAX_CATEGORIES, scopes: SCOPES.map { |id| { id: id, label: label("scopes.#{id}", locale) } },
+        focus_label: label("focus_label", locale), max_categories: MAX_CATEGORIES, scopes: SCOPES.map { |id| { id: id, label: label("scopes.#{id}", locale) } },
         situations: SITUATIONS.map { |id| { id: id, label: label("situations.#{id}", locale) } } }
     end
 
@@ -181,10 +211,14 @@ module InvitationDraft
           next unless allowed.include?(operation) && detail.is_a?(Hash)
           scope = detail["scope"]
           situation = detail["situation"]
-          next unless SCOPES.include?(scope) || SITUATIONS.include?(situation)
-          { operation: I18n.t("invitation_selection.operations.#{operation}", locale: locale, raise: true),
+          focus = detail["focus"]
+          valid_focus = focus_options(operation).include?(focus)
+          next unless SCOPES.include?(scope) || SITUATIONS.include?(situation) || valid_focus
+          row = { operation: I18n.t("invitation_selection.operations.#{operation}", locale: locale, raise: true),
             scope: SCOPES.include?(scope) ? I18n.t("invitation_selection.scopes.#{scope}", locale: locale, raise: true) : nil,
             situation: SITUATIONS.include?(situation) ? I18n.t("invitation_selection.situations.#{situation}", locale: locale, raise: true) : nil }
+          row[:focus] = focus_label(operation, focus, locale: locale) if valid_focus
+          row
         end
         next if rows.empty?
         domain = source["domain"]
@@ -214,14 +248,15 @@ module InvitationDraft
         raise InvitationDraftSession::Invalid, "Invalid action details"
       end
 
-      input.sort.to_h.transform_values do |detail|
+      input.sort.to_h.each_with_object({}) do |(operation, detail), normalized|
         unless detail.is_a?(Hash) && detail.any? &&
-          (detail.keys - %w[scope situation]).empty? &&
+          (detail.keys - %w[scope situation focus]).empty? &&
           (!detail.key?("scope") || SCOPES.include?(detail["scope"])) &&
-          (!detail.key?("situation") || SITUATIONS.include?(detail["situation"]))
+          (!detail.key?("situation") || SITUATIONS.include?(detail["situation"])) &&
+          (!detail.key?("focus") || self.class.focus_options(operation).include?(detail["focus"]))
           raise InvitationDraftSession::Invalid, "Invalid action detail facets"
         end
-        detail.sort.to_h
+        normalized[operation] = detail.sort.to_h
       end
     end
 
