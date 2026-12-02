@@ -112,7 +112,20 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_text "Authorization required"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
-        within(find(".wa-inv-workspace__summary-card", text: "Ruby on Rails")) do
+        assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "Web application improvements", exact_text: true
+        within(".wa-inv-workspace__work-summary") do
+          assert_selector "table tbody tr", count: 2
+          within(find("table tbody tr", text: "Ruby on Rails")) do
+            assert_text "Fix a bug"
+            assert_text "Tests"
+            assert_text "Existing system"
+          end
+          within(".wa-inv-workspace__work-metrics") do
+            assert_equal ["2", "3", "3"], all(".wa-inv-workspace__metric-value").map(&:text)
+          end
+          assert_selector ".wa-inv-workspace__breakdown-card", count: 3
+        end
+        within(find(".wa-inv-workspace__summary-card", text: "Ruby on Rails", match: :first)) do
           assert_text "Fix a bug"
           assert_text "Tests"
           assert_text "Several related tasks"
