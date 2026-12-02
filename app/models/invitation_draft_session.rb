@@ -92,10 +92,36 @@ class InvitationDraftSession < ApplicationRecord
       %w[pending candidate].include?(refinement_request["status"])
   end
 
+  # Only an unstarted structured task can be edited in place. Existing
+  # provider attempts, answers and immutable document history are never reset.
+  def selection_editable?
+    selection_seed["version"] == "selection_v2" &&
+      state == "draft" && discovery_round == 0 && authorized_at.nil? &&
+      discovery_entry_id.nil? && pending_request_digest.nil? &&
+      questions.empty? && answers.empty? &&
+      composition_request.empty? && refinement_request.empty? &&
+      !ai_spend_entries.exists? && !invitation_draft_revisions.exists?
+  end
+
+  def update_selection!(revision:, attributes:)
+    with_lock do
+      check_revision!(revision)
+      raise Conflict unless selection_editable?
+      seed = attributes.fetch(:selection_seed)
+      raise Invalid unless seed["version"] == "selection_v2"
+      # A changed approved catalog requires a separate explicit reconciliation.
+      raise Conflict unless seed["catalog_digest"] == selection_seed["catalog_digest"]
+      # Exact semantic no-op preserves even a historical generated title.
+      return if attributes.except(:title).all? { |name, value| public_send(name) == value }
+      # Require new consent for any modified source; keep lifetime allocation.
+      update!(attributes.merge(ai_authorized_until: nil))
+    end
+  end
+
   def private_projection
     { id: id, title: title, display_title: InvitationDraft::Selection.short_title(selection_seed, locale: locale) || title,
       goal: goal, locale: locale, state: state,
-      revision: lock_version, questions: questions, answers: answers, selection_seed: selection_seed,
+      selection_editable: selection_editable?, revision: lock_version, questions: questions, answers: answers, selection_seed: selection_seed,
       action_detail_projection: InvitationDraft::Selection.action_detail_projection(selection_seed, locale: locale),
       discovery_round: discovery_round, max_discovery_rounds: MAX_DISCOVERY_ROUNDS,
       composition_status: composition_request["status"], refinement_status: refinement_request["status"],
