@@ -39,6 +39,13 @@
         <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("diagram-3", t("invitation_workspace.choose_situation")) %></h2>
         <div data-wa-invitation-workspace-target="situations"></div>
       </section>
+      <section class="surface-panel p-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="actionDetailsPanel" hidden>
+        <details>
+          <summary class="wa-inv-workspace__heading"><span class="wa-inv-workspace__section-title"><%= rc_icon_label("sliders", t("invitation_workspace.action_details")) %></span></summary>
+          <p class="rc-hint mt-3"><%= t("invitation_workspace.action_details_hint") %></p>
+          <div data-wa-invitation-workspace-target="actionDetails"></div>
+        </details>
+      </section>
       <div class="wa-inv-workspace__settings">
         <section class="surface-panel p-3 wa-inv-workspace__panel">
           <details>
