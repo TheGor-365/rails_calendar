@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show update_selection discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -50,6 +50,18 @@ class OwnerInvitationDraftsController < ApplicationController
       end
     end
     render json: draft.private_projection, status: :created
+  rescue InvitationDraft::Context::Unavailable
+    invalid
+  end
+
+  def update_selection
+    return invalid unless params[:selection].is_a?(ActionController::Parameters) && params[:locale].is_a?(String)
+    input = params[:selection].to_unsafe_h.to_h
+    return invalid unless input.key?("items")
+    attributes = InvitationDraft::Selection.new(owner: current_user, workspace: @workspace)
+      .attributes!(input, locale: params[:locale])
+    @draft.update_selection!(revision: params[:revision], attributes: attributes)
+    render json: @draft.reload.private_projection
   rescue InvitationDraft::Context::Unavailable
     invalid
   end
