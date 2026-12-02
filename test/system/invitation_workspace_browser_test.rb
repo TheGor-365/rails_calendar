@@ -167,6 +167,70 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector "[data-wa-invitation-workspace-target='budgetStatus'] .wa-inv-workspace__metric", count: 4
         assert_composer_icon_spacing
         assert_empty calls
+        # Restore the existing task, cancel a local change, then save an
+        # explicit edit under the same identity. No provider call is involved.
+        saved = @workspace.invitation_draft_sessions.last
+        original_seed = saved.selection_seed.deep_dup
+        original_revision = saved.lock_version
+        click_button "Edit task"
+        assert_text "Editing saved task"
+        assert_no_button "Authorize and continue"
+        assert_no_button "New draft"
+        assert_selector "[data-wa-invitation-workspace-target='categories'] input:checked", count: 2
+        assert_selector "[data-wa-invitation-workspace-target='operations'] input:checked", count: 3
+        assert_selector "[data-wa-invitation-workspace-target='scopes'] input:checked", count: 3
+        assert_selector "[data-wa-invitation-workspace-target='situations'] input:checked", count: 2
+        assert_selector "[data-operation-id='repair'] [data-action-facet='focus'] input[value='errors']:checked"
+        assert_selector "[data-operation-id='tests'] [data-action-facet='focus'] input[value='system']:checked"
+        assert_field "Clarifications (optional)", with: "Synthetic QA note; no client data."
+        assert_equal "en", find("#inv-workspace-language", visible: :all).value
+        fill_in "Clarifications (optional)", with: "Discard this synthetic edit"
+        click_button "Cancel and reload saved task"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal original_seed, saved.reload.selection_seed
+        assert_equal original_revision, saved.lock_version
+
+        click_button "Edit task"
+        within("[data-operation-id='tests'] [data-action-facet='focus']") { choose "Unit tests" }
+        fill_in "Clarifications (optional)", with: "Synthetic edited note"
+        click_button "Save changes"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic edited note"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal 1, @workspace.invitation_draft_sessions.count
+        assert_equal saved.id.to_s, URI.parse(page.current_url).query.then { |query| CGI.parse(query).fetch("draft_id").first }
+        assert_operator saved.reload.lock_version, :>, original_revision
+        assert_text "Unit tests"
+        visit owner_invitation_composer_path(draft_id: saved.id)
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic edited note"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        click_button "Edit task"
+        assert_selector "[data-operation-id='tests'] [data-action-facet='focus'] input[value='unit']:checked"
+        within("[data-operation-id='tests'] [data-action-facet='focus']") { choose "System tests" }
+        fill_in "Clarifications (optional)", with: "Synthetic QA note; no client data."
+        click_button "Save changes"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal original_seed, saved.reload.selection_seed
+        assert_empty calls
+        assert_equal 0, saved.ai_spend_entries.count
+
+        # A second writer invalidates the open edit. Keep the local inputs,
+        # disable retry, and use explicit cancel to reload the server revision.
+        click_button "Edit task"
+        fill_in "Clarifications (optional)", with: "Unsaved conflict note"
+        saved.update!(title: "Concurrent synthetic title")
+        click_button "Save changes"
+        assert_text "The saved task or catalog changed."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_field "Clarifications (optional)", with: "Unsaved conflict note"
+        assert_button "Save changes", disabled: true
+        assert_equal original_seed, saved.reload.selection_seed
+        click_button "Cancel and reload saved task"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_empty calls
+        assert_equal 0, saved.ai_spend_entries.count
         find("label[for=inv-workspace-budget]").click
         find(".rc-select-menu:not([hidden]) [role=option]", text: "$0.30", exact_text: true).click
         click_button "Authorize and continue"
@@ -204,6 +268,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal 2, calls.size
+        assert_no_button "Edit task"
         within(".wa-inv-workspace__saved-action-details") do
           assert_selector ".wa-inv-workspace__saved-action", count: 2
           within(find("article", text: "Fix a bug")) do
