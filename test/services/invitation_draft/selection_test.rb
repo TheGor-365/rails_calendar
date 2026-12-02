@@ -156,4 +156,48 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "operation focus is optional localized and validated against its own action" do
+    owner = make_test_owner("selection-action-focus@example.test")
+    workspace, _profile, _snapshot, rows = approved_profile_for(owner)
+    selection = InvitationDraft::Selection.new(owner: owner, workspace: workspace)
+    klass = InvitationDraft::Selection
+    assert_equal klass::OPERATIONS.values.flatten.uniq.sort, klass::ACTION_FOCUS.keys.sort
+    %w[en ru es hy].each do |locale|
+      klass::ACTION_FOCUS.each_key do |operation|
+        assert_equal 4, klass.focus_options(operation).size
+        klass.focus_options(operation).each do |id|
+          assert klass.focus_label(operation, id, locale: locale).present?
+        end
+      end
+      assert selection.catalog(locale: locale).fetch(:focus_label).present?
+    end
+    catalog = selection.catalog(locale: "en")
+    rails = catalog.fetch(:categories).find { |category| category.fetch(:id) == "CAP-#{rows.first.id}" }
+    repair = rails.fetch(:operations).find { |operation| operation.fetch(:id) == "repair" }
+    assert_equal %w[behavior errors performance unknown], repair.fetch(:focus_options).map { |option| option.fetch(:id) }
+    item = { "category_id" => rails.fetch(:id), "operations" => %w[repair tests],
+      "scopes" => ["several"], "situation" => "existing" }
+    input = { "catalog_digest" => catalog.fetch(:digest), "notes" => "", "items" => [item] }
+    old = selection.attributes!(input, locale: "en")
+    details = { "repair" => { "focus" => "errors" }, "tests" => { "scope" => "single", "focus" => "unknown" } }
+    assert_no_difference "AiSpendEntry.count" do
+      result = selection.attributes!(input.merge("items" => [item.merge("action_details" => details)]), locale: "en")
+      seed = result.fetch(:selection_seed)
+      assert_equal details, seed.fetch("items").first.fetch("action_details")
+      assert_equal old.fetch(:title), result.fetch(:title)
+      assert_equal old.fetch(:goal), result.fetch(:goal)
+      assert_equal old, selection.attributes!(input.merge("items" => [item.merge("action_details" => {})]), locale: "en")
+      actions = klass.action_detail_projection(seed, locale: "en").first.fetch(:actions)
+      assert_equal "Runtime errors", actions.first.fetch(:focus)
+      assert_nil actions.first.fetch(:scope)
+      assert_equal klass.focus_label("tests", "unknown", locale: "en"), actions.last.fetch(:focus)
+      assert_equal result, selection.attributes!(input.merge("items" => [item.merge("action_details" => details.to_a.reverse.to_h)]), locale: "en")
+      ["unit", "", nil, ["errors"], { "id" => "errors" }].each do |bad|
+        assert_raises(InvitationDraftSession::Invalid) do
+          selection.attributes!(input.merge("items" => [item.merge("action_details" => { "repair" => { "focus" => bad } })]), locale: "en")
+        end
+      end
+    end
+  end
 end
