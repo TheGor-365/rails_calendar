@@ -393,3 +393,111 @@ body.app-shell {
 .wa-inv-workspace__draft-list { display: grid; gap: .45rem; }
 .wa-inv-workspace__draft-link { justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; }
 .wa-inv-workspace__heading { color: var(--ws-teal-deep, var(--ws-teal)); }
+
+/* AI3.2d owner feedback: reuse cabinet depth, icon tiles and typography.
+   Keep every rule within the invitation composer, including reduced motion. */
+.wa-inv-workspace {
+  --inv-card-tint: color-mix(in srgb, var(--ws-paper) 66%, var(--ws-teal-wash));
+  --inv-choice-tint: color-mix(in srgb, var(--ws-paper) 62%, var(--ws-soft));
+}
+.wa-inv-workspace .wa-inv-workspace__rubric,
+.wa-inv-workspace .wa-inv-workspace__facet {
+  background: var(--inv-card-tint);
+  box-shadow: var(--ws-shadow);
+  border-radius: 16px;
+  margin-bottom: .8rem;
+  padding: clamp(.75rem, 1.6vw, 1.1rem);
+}
+.wa-inv-workspace .wa-inv-workspace__choice {
+  background: var(--inv-choice-tint);
+  border-color: var(--ws-border);
+  min-height: 44px;
+  line-height: 1.4;
+  font-size: .86rem;
+  font-weight: 650;
+  box-shadow: 0 2px 5px rgba(30,65,75,.045);
+  transition: transform .18s var(--ws-easing), box-shadow .18s var(--ws-easing), border-color .18s, background .18s;
+}
+.wa-inv-workspace .wa-inv-workspace__choice:has(input:checked) {
+  background: var(--ws-teal-wash);
+  border-color: var(--ws-teal);
+  color: var(--ws-teal-deep);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wa-inv-workspace .wa-inv-workspace__choice:hover {
+    transform: translateY(-2px);
+    border-color: var(--ws-teal);
+    box-shadow: var(--ws-shadow-up);
+  }
+}
+.wa-inv-workspace .wa-inv-workspace__choice:focus-within { border-color: var(--ws-teal); }
+.wa-inv-workspace .wa-inv-workspace__mode { font-weight: 450; line-height: 1.4; }
+.wa-inv-workspace .wa-inv-workspace__choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.wa-inv-workspace .wa-inv-workspace__rubric legend,
+.wa-inv-workspace .wa-inv-workspace__facet legend { gap: .65rem; font-weight: 790; }
+.wa-inv-workspace .wa-inv-workspace__rubric legend > .bi,
+.wa-inv-workspace .wa-inv-workspace__facet legend > .bi,
+.wa-inv-workspace .wa-inv-workspace__section-title > .rc-icon,
+.wa-inv-workspace .wa-inv-workspace__summary-icon {
+  display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px;
+  border-radius: 11px; background: var(--ws-teal-wash); color: var(--ws-teal); font-size: 1.05rem;
+}
+.wa-inv-workspace .wa-inv-workspace__section-title,
+.wa-inv-workspace .wa-inv-workspace__stages h2.wa-inv-workspace__heading {
+  display: flex; align-items: center; gap: .65rem; min-width: 0;
+  font-weight: 790; color: var(--ws-ink); line-height: 1.4; overflow-wrap: anywhere;
+}
+.wa-inv-workspace .wa-inv-workspace__section-title > .rc-action-label { min-width: 0; white-space: normal; }
+.wa-inv-workspace summary.wa-inv-workspace__heading {
+  cursor: pointer; color: var(--ws-ink); padding-block: .15rem;
+}
+.wa-inv-workspace summary .wa-inv-workspace__section-title { display: inline-flex; max-width: calc(100% - 1.5rem); vertical-align: middle; }
+.wa-inv-workspace .wa-inv-workspace__icon-label {
+  display: flex; align-items: center; gap: .5rem; color: var(--ws-muted);
+  font-weight: 740; overflow-wrap: anywhere;
+}
+.wa-inv-workspace .wa-inv-workspace__icon-label > .rc-icon { flex: 0 0 auto; color: var(--ws-teal); }
+.wa-inv-workspace .wa-inv-workspace__settings {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .8rem;
+  align-items: start;
+}
+.wa-inv-workspace .wa-inv-workspace__panel {
+  min-width: 0; border-radius: 16px; box-shadow: var(--ws-shadow); padding: 1.15rem !important;
+}
+.wa-inv-workspace .wa-inv-workspace__saved-goal { display: grid; gap: .75rem; white-space: normal; }
+.wa-inv-workspace .wa-inv-workspace__summary-grid,
+.wa-inv-workspace .wa-inv-workspace__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.wa-inv-workspace .wa-inv-workspace__summary-card {
+  min-width: 0; border: 1px solid var(--ws-border); border-radius: 13px; padding: .85rem;
+  background: var(--inv-card-tint); box-shadow: var(--ws-shadow);
+}
+.wa-inv-workspace .wa-inv-workspace__summary-title {
+  display: flex; align-items: center; gap: .6rem; font-size: .92rem; font-weight: 790;
+  color: var(--ws-ink); margin: 0 0 .6rem; overflow-wrap: anywhere;
+}
+.wa-inv-workspace .wa-inv-workspace__summary-facts { margin: 0; display: grid; gap: .45rem; }
+.wa-inv-workspace .wa-inv-workspace__summary-facts > div { border-top: 1px solid var(--ws-border); padding-top: .45rem; }
+.wa-inv-workspace .wa-inv-workspace__summary-facts dt { color: var(--ws-muted); font-size: .73rem; font-weight: 740; }
+.wa-inv-workspace .wa-inv-workspace__summary-facts dd { margin: .1rem 0 0; color: var(--ws-ink); font-size: .86rem; overflow-wrap: anywhere; }
+.wa-inv-workspace .wa-inv-workspace__summary-notes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; line-height: 1.55; }
+.wa-inv-workspace .wa-inv-workspace__metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 1rem; }
+.wa-inv-workspace .wa-inv-workspace__metric {
+  min-width: 0; background: var(--ws-soft); border: 1px solid var(--ws-border);
+  padding: .75rem; border-radius: 12px; display: grid; gap: .35rem;
+}
+.wa-inv-workspace .wa-inv-workspace__metric-label { color: var(--ws-muted); font-size: .75rem; font-weight: 650; }
+.wa-inv-workspace .wa-inv-workspace__metric-value { font-size: .95rem; color: var(--ws-teal-deep); font-weight: 790; overflow-wrap: anywhere; }
+.wa-inv-workspace .wa-inv-workspace__status:not(:empty) {
+  border-inline-start: 3px solid var(--ws-teal); border-radius: 9px;
+  padding: .65rem .85rem; background: var(--ws-teal-wash); color: var(--ws-ink);
+}
+.wa-inv-workspace .wa-inv-workspace__doc { background: var(--ws-soft); border: 1px solid var(--ws-border); border-radius: 12px; padding: .9rem; }
+@media (max-width: 767px) {
+  .wa-inv-workspace .wa-inv-workspace__settings,
+  .wa-inv-workspace .wa-inv-workspace__summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .wa-inv-workspace .wa-inv-workspace__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-inv-workspace .wa-inv-workspace__choice { transition: none; }
+  .wa-inv-workspace .wa-inv-workspace__choice:hover { transform: none; }
+}
