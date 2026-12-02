@@ -192,3 +192,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-02 — AI3.2d cabinet-inspired polish candidate
 - Owner authenticated :3004 screenshots show six-direction draft #1, automatic title and saved direction summary; separate reload and notes persistence unverified manually. Owner rejects remaining flat cards and attached icons. CODE 33bafe5 / 239a8fa / 66db765 / 018d85a presentation-only polish and mocked browser checks. Exact CI pending; NEXT CI then isolated :3004 update/review. No manual checkbox advanced. Grok disabled, :3003 preserved; no migrations or production changes. See Execution Status.
+
+## 2026-12-02 — AI3.2d concise title and work matrix
+- Polish II local runtime PASS, existing draft #1 reopened, desktop/mobile screenshots received. Owner requests third correction: white inner content, no dividers, 2–3-word titles and work matrix with exact selection statistics. Candidate 87cfc0a CI pending; next isolated :3004 update and manual review. No acceptance checkbox advanced; see Execution Status. Grok disabled; source :3003 and production preserved.
