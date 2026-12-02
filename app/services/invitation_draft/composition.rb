@@ -42,7 +42,7 @@ module InvitationDraft
             "locale" => @draft.locale, "context" => context.payload,
             "questions_and_answers" => @draft.questions.map { |card| card.merge("answer" => @draft.answers.fetch(card.fetch("id"))) })
           if @draft.selection_seed.present?
-            system += "\nThe structured selections are preliminary owner proposals, never confirmed client requirements. Each selection_v2 item binds operations, scopes and situation to its own source; never merge facets across sources or infer agreement."
+            system += "\nThe structured selections are preliminary owner proposals, never confirmed client requirements. Each selection_v2 item binds operations, scopes and situation to its own source; never merge facets across sources or infer agreement. Optional action_details maps selected operation IDs to explicit scope and/or situation proposals. Never copy category-wide facets to individual actions or infer allocation from missing details; clarify material gaps, respecting explicit unknowns. Preserve the source and operation association."
             input = JSON.generate(JSON.parse(input).merge("structured_selection" => @draft.selection_seed))
           end
           raise Unavailable, "Input too large" if input.bytesize > 32_000
