@@ -168,6 +168,34 @@ module InvitationDraft
       I18n.t("invitation_workspace.short_titles.#{key}", locale: locale, raise: true)
     end
 
+    # Private display projection uses only saved facts, including if the
+    # current approved catalog has changed. No source re-resolution or writes.
+    def self.action_detail_projection(seed, locale:)
+      return [] unless seed.is_a?(Hash) && seed["version"] == "selection_v2" && seed["items"].is_a?(Array)
+      seed["items"].filter_map do |item|
+        next unless item.is_a?(Hash) && item["source"].is_a?(Hash) && item["operations"].is_a?(Array) && item["action_details"].is_a?(Hash)
+        source = item["source"]
+        allowed = OPERATIONS.fetch(source["group"], [])
+        rows = item["operations"].filter_map do |operation|
+          detail = item["action_details"][operation]
+          next unless allowed.include?(operation) && detail.is_a?(Hash)
+          scope = detail["scope"]
+          situation = detail["situation"]
+          next unless SCOPES.include?(scope) || SITUATIONS.include?(situation)
+          { operation: I18n.t("invitation_selection.operations.#{operation}", locale: locale, raise: true),
+            scope: SCOPES.include?(scope) ? I18n.t("invitation_selection.scopes.#{scope}", locale: locale, raise: true) : nil,
+            situation: SITUATIONS.include?(situation) ? I18n.t("invitation_selection.situations.#{situation}", locale: locale, raise: true) : nil }
+        end
+        next if rows.empty?
+        domain = source["domain"]
+        section = OwnerIntelligence::Catalog.options_for("B").key?(domain) ? "B" : "C"
+        category = source["service_title"].presence ||
+          I18n.t("owner_setup.options.#{section}.#{domain}", locale: locale,
+            default: OwnerIntelligence::Catalog.options_for(section).fetch(domain, domain.to_s))
+        { category: category, icon: GROUP_ICONS.fetch(source["group"], "briefcase"), actions: rows }
+      end
+    end
+
     def self.verify_current!(owner:, draft:)
       return if draft.selection_seed.blank?
       selection = new(owner: owner, workspace: draft.workspace)
