@@ -634,7 +634,7 @@ body.app-shell {
 .wa-inv-workspace .wa-inv-workspace__action-options .wa-inv-workspace__choice {
   padding: .45rem .55rem;
   font-size: .8rem;
-  background: var(--ws-soft);
+  background: var(--ws-paper);
 }
 .wa-inv-workspace .wa-inv-workspace__action-options .wa-inv-workspace__choice:has(input:checked) {
   background: var(--ws-paper);
