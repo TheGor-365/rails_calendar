@@ -98,3 +98,8 @@ en:
     summary_situations: "Situation breakdown"
     summary_operations: "Action breakdown"
     summary_count_note: "Selections by direction, not a count of individual tasks or a time estimate."
+    action_details: "Action details"
+    action_details_hint: "Optional: specify scope and situation for each action separately. Direction-level values are not inherited."
+    action_unspecified: "Not specified"
+    saved_action_details: "Individual action details"
+    action_details_summary_hint: "The table above shows direction-level values; individual details are shown below."
