@@ -37,3 +37,57 @@ ru:
       site: "Сайты и интернет-магазины"
       automation: "Автоматизация и ИИ"
       services: "Опубликованные услуги"
+    focus_label: "Основная область работ"
+    focus_options:
+      repair:
+        behavior: "Бизнес-логика"
+        errors: "Ошибки выполнения"
+        performance: "Производительность"
+      forms:
+        validation: "Валидация"
+        persistence: "Сохранение данных"
+        workflow: "Сценарий формы"
+      features:
+        business_logic: "Бизнес-логика"
+        user_flow: "Пользовательский сценарий"
+        admin: "Администрирование"
+      integration:
+        api: "API endpoints"
+        webhooks: "Webhooks"
+        external_service: "Внешний сервис"
+      tests:
+        unit: "Модульные тесты"
+        integration: "Интеграционные тесты"
+        system: "Системные тесты"
+      audit:
+        code: "Ревью кода"
+        performance: "Анализ производительности"
+        dependencies: "Зависимости"
+      data_import:
+        mapping: "Сопоставление полей"
+        cleaning: "Очистка данных"
+        import: "Импорт данных"
+      data_report:
+        aggregation: "Агрегация"
+        visualization: "Визуализация"
+        export: "Экспорт отчётов"
+      automation:
+        workflow: "Рабочий процесс"
+        scheduled_jobs: "Задачи по расписанию"
+        notifications: "Уведомления"
+      interface:
+        layout: "Компоновка"
+        components: "UI-компоненты"
+        navigation: "Навигация"
+      responsive:
+        mobile: "Мобильная вёрстка"
+        tablet: "Планшетная вёрстка"
+        cross_viewport: "Разные размеры экрана"
+      new_site:
+        landing: "Лендинг"
+        business: "Сайт компании"
+        catalog: "Сайт-каталог"
+      content:
+        copy: "Текстовый контент"
+        media: "Медиаконтент"
+        structure: "Структура контента"
