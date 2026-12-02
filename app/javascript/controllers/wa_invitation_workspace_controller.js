@@ -6,7 +6,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static values = { url: String, copy: Object, locale: String, catalog: Object }
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
-    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton",
+    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditActions", "selectionCatalogNotice",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -16,6 +16,8 @@ export default class extends Controller {
   connect() {
     this.connected = true
     this.unsavedAnswers = new Map()
+    this.selectionEditing = false
+    this.selectionSaveBlocked = false
     this.renderSelection()
     this.run(async () => {
       await this.loadList()
@@ -41,8 +43,8 @@ export default class extends Controller {
     if (!this.connected) throw new Error("disconnected")
     if (!response.ok || payload === null) {
       // Only accept the current draft returned by an authenticated action.
-      if (payload?.draft && payload.draft.id === this.draft?.id) this.setDraft(payload.draft)
-      else if (payload?.state && payload.id === this.draft?.id) this.setDraft(payload)
+      if (!this.selectionEditing && payload?.draft && payload.draft.id === this.draft?.id) this.setDraft(payload.draft)
+      else if (!this.selectionEditing && payload?.state && payload.id === this.draft?.id) this.setDraft(payload)
       throw new Error(response.status === 409 ? "conflict" : "error")
     }
     return payload
@@ -59,7 +61,12 @@ export default class extends Controller {
       await work()
       if (this.connected) this.statusTarget.textContent = ""
     } catch (error) {
-      if (this.connected) this.statusTarget.textContent = this.t(error.message === "conflict" ? "conflict" : "error")
+      if (this.connected) {
+        if (this.selectionEditing) {
+          this.selectionSaveBlocked = true
+          this.statusTarget.textContent = this.t(error.message === "conflict" ? "selection_edit_conflict" : "selection_edit_error")
+        } else this.statusTarget.textContent = this.t(error.message === "conflict" ? "conflict" : "error")
+      }
     } finally {
       disabled.forEach(node => { node.disabled = false })
       this.busy = false
@@ -90,7 +97,7 @@ export default class extends Controller {
       button.prepend(this.glyph("file-earmark-text"))
       this.resumeTarget.append(button)
     })
-    this.draftHistoryTarget.hidden = list.length === 0
+    this.draftHistoryTarget.hidden = this.selectionEditing || list.length === 0
   }
 
   rememberId(id) {
@@ -111,6 +118,7 @@ export default class extends Controller {
   }
 
   startNew() {
+    if (this.selectionEditing) return
     this.run(async () => {
       this.draft = null
       this.creationKey = null
@@ -121,10 +129,92 @@ export default class extends Controller {
       this.workPanelTarget.hidden = true
       this.newDraftTarget.hidden = true
       this.goalTarget.value = ""
+      this.languageTarget.value = this.localeValue
       this.renderSelection()
       this.rememberId(null)
       await this.loadList()
     })
+  }
+
+  // Only hydrate exact saved IDs from an unchanged catalog. Never guess a
+  // missing option or silently drop an historical facet.
+  canEditSelection(draft) {
+    return Boolean(draft?.selection_editable && draft.selection_seed?.version === "selection_v2" &&
+      draft.selection_seed.catalog_digest === this.catalogValue.digest)
+  }
+
+  restoreSelection(draft) {
+    const seed = draft.selection_seed
+    this.renderSelection()
+    const checkValues = (group, values) => {
+      const inputs = Array.from(group.querySelectorAll("input"))
+      if (!Array.isArray(values) || values.some(value => !inputs.some(input => input.value === value))) throw new Error("conflict")
+      inputs.forEach(input => { input.checked = values.includes(input.value) })
+    }
+    for (const item of seed.items) {
+      const id = item.source.id
+      const category = this.catalogValue.categories.find(row => row.id === id)
+      const input = this.categoryControls.get(id)
+      if (!category || !input) throw new Error("conflict")
+      input.checked = true
+      this.toggleCategory(category)
+      if (!input.checked) throw new Error("conflict")
+      const facets = this.facetGroups.get(id)
+      checkValues(facets.actions, item.operations)
+      checkValues(facets.scopes, item.scopes)
+      checkValues(facets.situation, [item.situation])
+      this.syncActionDetails(category)
+      for (const [operation, detail] of Object.entries(item.action_details || {})) {
+        const controls = this.actionGroups.get(id)?.actions.get(operation)?.controls
+        if (!controls) throw new Error("conflict")
+        for (const [key, value] of Object.entries(detail)) {
+          if (!controls[key]) throw new Error("conflict")
+          checkValues(controls[key], [value])
+        }
+      }
+    }
+    this.goalTarget.value = seed.notes
+    this.languageTarget.value = draft.locale
+    if (this.languageTarget.value !== draft.locale || !this.selectionPayload()) throw new Error("conflict")
+    this.actionDetailsPanelTarget.querySelector("details").open = !this.actionDetailsPanelTarget.hidden
+    this.goalTarget.closest("details").open = Boolean(seed.notes)
+    this.syncSelects()
+  }
+
+  setSelectionEditing(active) {
+    this.selectionEditing = active
+    this.selectionSaveBlocked = false
+    this.selectionEditNoticeTarget.hidden = !active
+    this.cancelSelectionTarget.hidden = !active
+    this.saveSelectionTarget.hidden = !active
+    this.createButtonTarget.hidden = active
+    this.syncSelection()
+  }
+
+  startSelectionEdit() {
+    if (this.busy || this.selectionEditing || !this.canEditSelection(this.draft)) return
+    try {
+      this.restoreSelection(this.draft)
+    } catch {
+      this.statusTarget.textContent = this.t("selection_catalog_changed")
+      return
+    }
+    this.setSelectionEditing(true)
+    this.createFormTarget.hidden = false
+    this.savedTaskTarget.hidden = true
+    this.budgetPanelTarget.hidden = true
+    this.workPanelTarget.hidden = true
+    this.newDraftTarget.hidden = true
+    this.draftHistoryTarget.hidden = true
+    this.statusTarget.textContent = ""
+    this.selectionEditNoticeTarget.scrollIntoView({ block: "start" })
+  }
+
+  cancelSelectionEdit() {
+    if (this.busy || !this.selectionEditing) return
+    // Explicit cancel is the only in-page discard/reload path; a failed
+    // reload leaves the working controls intact.
+    this.run(() => this.loadDraft(String(this.draft.id)))
   }
 
   create(event) {
@@ -132,6 +222,16 @@ export default class extends Controller {
     if (this.busy) return
     const fields = { locale: this.languageTarget.value, selection: this.selectionPayload() }
     if (!fields.selection) { this.statusTarget.textContent = this.t("selection_required"); return }
+    if (this.selectionEditing) {
+      if (this.selectionSaveBlocked) return
+      this.run(async () => {
+        const draft = await this.request(this.path("/update_selection"), "PATCH", { ...fields, revision: this.draft.revision })
+        this.setDraft(draft)
+        this.rememberId(draft.id)
+        await this.loadList()
+      })
+      return
+    }
     this.run(async () => {
       if (!this.creationKey) this.creationKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
       const draft = await this.request("", "POST", { ...fields, creation_key: this.creationKey })
@@ -334,7 +434,9 @@ export default class extends Controller {
   }
 
   syncSelection() {
-    this.createButtonTarget.disabled = this.busy || !this.selectionPayload()
+    const valid = Boolean(this.selectionPayload())
+    this.createButtonTarget.disabled = this.busy || this.selectionEditing || !valid
+    this.saveSelectionTarget.disabled = this.busy || !this.selectionEditing || this.selectionSaveBlocked || !valid
   }
 
   money(ticks) { return "$" + (Number(ticks || 0) / 10000000000).toFixed(2) }
@@ -346,6 +448,10 @@ export default class extends Controller {
 
   setDraft(draft) {
     this.draft = draft
+    this.setSelectionEditing(false)
+    this.draftHistoryTarget.hidden = this.resumeTarget.children.length === 0
+    this.selectionEditActionsTarget.hidden = !this.canEditSelection(draft)
+    this.selectionCatalogNoticeTarget.hidden = !(draft.selection_editable && !this.canEditSelection(draft))
     this.createFormTarget.hidden = true
     this.newDraftTarget.hidden = false
     this.savedTaskTarget.hidden = false
