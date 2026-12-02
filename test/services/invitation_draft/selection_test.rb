@@ -125,6 +125,20 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       assert_equal ["several"], stored.fetch("scopes")
       assert_equal "existing", stored.fetch("situation")
       assert_equal legacy.fetch(:title), result.fetch(:title)
+      projection = InvitationDraft::Selection.action_detail_projection(result.fetch(:selection_seed), locale: "en")
+      assert_equal 1, projection.size
+      assert_equal "Ruby on Rails", projection.first.fetch(:category)
+      assert_equal [
+        { operation: I18n.t("invitation_selection.operations.repair", locale: "en"),
+          scope: I18n.t("invitation_selection.scopes.single", locale: "en"),
+          situation: I18n.t("invitation_selection.situations.existing", locale: "en") },
+        { operation: I18n.t("invitation_selection.operations.tests", locale: "en"),
+          scope: I18n.t("invitation_selection.scopes.unknown", locale: "en"),
+          situation: I18n.t("invitation_selection.situations.new", locale: "en") }
+      ], projection.first.fetch(:actions)
+      assert_equal projection, InvitationDraft::Selection.action_detail_projection(
+        result.fetch(:selection_seed).merge("catalog_digest" => "f" * 64), locale: "en")
+      assert_empty InvitationDraft::Selection.action_detail_projection(legacy.fetch(:selection_seed), locale: "en")
       reordered = details.to_a.reverse.to_h.transform_values { |d| d.to_a.reverse.to_h }
       assert_equal result, selection.attributes!(input.merge("items" => [item.merge("operations" => %w[tests repair],
         "action_details" => reordered)]), locale: "en")
