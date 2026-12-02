@@ -15,7 +15,7 @@ class OwnerInvitationDraftsController < ApplicationController
 
   def index
     rows = @workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(50)
-    render json: rows.map { |draft| draft.private_projection.slice(:id, :title, :state, :revision, :updated_at) }
+    render json: rows.map { |draft| draft.private_projection.slice(:id, :title, :display_title, :state, :revision, :updated_at) }
   end
 
   def create
@@ -36,7 +36,14 @@ class OwnerInvitationDraftsController < ApplicationController
     draft = @workspace.with_lock do
       existing = @workspace.invitation_draft_sessions.find_by(creation_key: key)
       if existing
-        raise InvitationDraftSession::Conflict unless attributes.all? { |name, value| existing.public_send(name) == value }
+        # V2 title is server-generated; an identical request saved before the
+        # naming rule changed must still replay without rewriting the draft.
+        comparable = if attributes.fetch(:selection_seed)["version"] == "selection_v2"
+          attributes.except(:title)
+        else
+          attributes
+        end
+        raise InvitationDraftSession::Conflict unless comparable.all? { |name, value| existing.public_send(name) == value }
         existing
       else
         @workspace.invitation_draft_sessions.create!(attributes.merge(creation_key: key))
