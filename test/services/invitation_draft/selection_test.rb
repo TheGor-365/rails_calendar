@@ -101,4 +101,45 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "optional action facets stay independent and canonical without changing legacy v2" do
+    owner = make_test_owner("selection-action-details@example.test")
+    workspace, _profile, _snapshot, rows = approved_profile_for(owner)
+    selection = InvitationDraft::Selection.new(owner: owner, workspace: workspace)
+    catalog = selection.catalog(locale: "en")
+    item = { "category_id" => "CAP-#{rows.first.id}", "operations" => %w[repair tests],
+      "scopes" => ["several"], "situation" => "existing" }
+    input = { "catalog_digest" => catalog.fetch(:digest), "notes" => "", "items" => [item] }
+    legacy = selection.attributes!(input, locale: "en")
+    assert_equal legacy, selection.attributes!(input.merge("items" => [item.merge("action_details" => {})]), locale: "en")
+    refute legacy.fetch(:selection_seed).fetch("items").first.key?("action_details")
+
+    details = { "repair" => { "scope" => "single", "situation" => "existing" },
+      "tests" => { "scope" => "unknown", "situation" => "new" } }
+    detailed = input.merge("items" => [item.merge("action_details" => details)])
+    assert_no_difference "AiSpendEntry.count" do
+      result = selection.attributes!(detailed, locale: "en")
+      stored = result.fetch(:selection_seed).fetch("items").first
+      assert_equal "selection_v2", result.fetch(:selection_seed).fetch("version")
+      assert_equal details, stored.fetch("action_details")
+      assert_equal ["several"], stored.fetch("scopes")
+      assert_equal "existing", stored.fetch("situation")
+      assert_equal legacy.fetch(:title), result.fetch(:title)
+      reordered = details.to_a.reverse.to_h.transform_values { |d| d.to_a.reverse.to_h }
+      assert_equal result, selection.attributes!(input.merge("items" => [item.merge("operations" => %w[tests repair],
+        "action_details" => reordered)]), locale: "en")
+      partial = selection.attributes!(input.merge("items" => [item.merge("action_details" => { "tests" => { "scope" => "unknown" } })]), locale: "en")
+      assert_equal({ "tests" => { "scope" => "unknown" } }, partial.fetch(:selection_seed).fetch("items").first.fetch("action_details"))
+      [
+        nil, [], { "forms" => { "scope" => "single" } }, { "repair" => {} },
+        { "repair" => { "scope" => "invalid" } }, { "repair" => { "scope" => ["single"] } },
+        { "repair" => { "situation" => "invalid" } }, { "repair" => { "situation" => nil } },
+        { "repair" => { "hours" => 5 } }, { "repair" => "single" }
+      ].each do |bad|
+        assert_raises(InvitationDraftSession::Invalid) do
+          selection.attributes!(input.merge("items" => [item.merge("action_details" => bad)]), locale: "en")
+        end
+      end
+    end
+  end
 end
