@@ -96,6 +96,7 @@ class InvitationDraftSession < ApplicationRecord
     { id: id, title: title, display_title: InvitationDraft::Selection.short_title(selection_seed, locale: locale) || title,
       goal: goal, locale: locale, state: state,
       revision: lock_version, questions: questions, answers: answers, selection_seed: selection_seed,
+      action_detail_projection: InvitationDraft::Selection.action_detail_projection(selection_seed, locale: locale),
       discovery_round: discovery_round, max_discovery_rounds: MAX_DISCOVERY_ROUNDS,
       composition_status: composition_request["status"], refinement_status: refinement_request["status"],
       ai_budget: InvitationDraft::SessionBudget.summary(self),
