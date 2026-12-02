@@ -53,7 +53,7 @@ module InvitationDraft
           "edit_instruction" => instruction.strip, "locale" => @draft.locale, "context" => context.payload,
           "task" => { "title" => @draft.title, "goal" => @draft.goal, "questions" => @draft.questions, "answers" => @draft.answers })
         if @draft.selection_seed.present?
-          system += "\nKeep selection_v2 facets bound to their own source. Treat them as owner proposals, not client commitments. Optional action_details maps selected operation IDs to explicit scope and/or situation proposals. Never copy category-wide facets to individual actions or infer allocation from missing details; clarify material gaps, respecting explicit unknowns. Preserve the source and operation association."
+          system += "\nKeep selection_v2 facets bound to their own source. Treat them as owner proposals, not client commitments. Optional action_details maps selected operation IDs to explicit scope, situation and/or focus proposals. Focus is a selected main work area, not a diagnosis or confirmed requirement. Do not infer facts about unselected areas. Never copy category-wide facets to individual actions or infer allocation from missing details; clarify material gaps, respecting explicit unknowns. Preserve the source and operation association."
           input = JSON.generate(JSON.parse(input).merge("structured_selection" => @draft.selection_seed))
         end
         raise Unavailable if input.bytesize > 100_000
