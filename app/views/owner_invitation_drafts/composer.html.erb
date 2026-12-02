@@ -17,6 +17,10 @@
     <div class="wa-inv-workspace__draft-list mt-2" data-wa-invitation-workspace-target="resume"></div>
   </details>
   <form class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="createForm" data-action="submit->wa-invitation-workspace#create">
+    <section class="surface-panel p-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="selectionEditNotice" hidden>
+      <h2 class="h6 wa-inv-workspace__section-title"><%= rc_icon_label("pencil-square", t("invitation_workspace.selection_edit_title")) %></h2>
+      <p class="rc-hint mb-0"><%= t("invitation_workspace.selection_edit_hint") %></p>
+    </section>
     <section class="surface-panel p-3">
       <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("grid", t("invitation_workspace.choose_category")) %></h2>
       <% if @selection_catalog[:categories].empty? %>
@@ -63,12 +67,18 @@
       </div>
     </div>
     <div class="wa-inv-workspace__actions mb-3">
+      <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="cancelSelection" data-action="wa-invitation-workspace#cancelSelectionEdit" hidden><%= rc_icon_label("x-circle", t("invitation_workspace.selection_cancel")) %></button>
+      <button type="submit" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="saveSelection" hidden disabled><%= rc_icon_label("check2-circle", t("invitation_workspace.selection_save")) %></button>
       <button class="rc-action rc-action--primary" type="submit" data-wa-invitation-workspace-target="createButton" disabled><%= rc_icon_label("arrow-right", t("invitation_workspace.continue")) %></button>
     </div>
   </form>
   <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="savedTask" hidden>
     <h2 class="h5 wa-inv-workspace__section-title mb-3"><i class="bi bi-clipboard-check rc-icon" aria-hidden="true"></i><span data-wa-invitation-workspace-target="savedTitle"></span></h2>
     <div class="wa-inv-workspace__saved-goal" data-wa-invitation-workspace-target="savedGoal"></div>
+    <p class="rc-hint mt-3 mb-0" data-wa-invitation-workspace-target="selectionCatalogNotice" hidden><%= t("invitation_workspace.selection_catalog_changed") %></p>
+    <div class="wa-inv-workspace__actions mt-3" data-wa-invitation-workspace-target="selectionEditActions" hidden>
+      <button type="button" class="rc-action rc-action--quiet" data-action="wa-invitation-workspace#startSelectionEdit"><%= rc_icon_label("pencil-square", t("invitation_workspace.selection_edit")) %></button>
+    </div>
   </section>
   <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="budgetPanel" hidden>
     <h2 class="h6 wa-inv-workspace__section-title mb-3"><%= rc_icon_label("stars", t("invitation_workspace.ai_title")) %></h2>
