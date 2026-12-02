@@ -271,11 +271,13 @@ export default class extends Controller {
         const controls = {}
         for (const [key, label, options] of [
           ["scope", "choose_scope", this.catalogValue.scopes],
-          ["situation", "choose_situation", this.catalogValue.situations]
+          ["situation", "choose_situation", this.catalogValue.situations],
+          ["focus", null, operation.focus_options || []]
         ]) {
+          if (!options.length) continue
           const field = this.node("fieldset", "", "wa-inv-workspace__action-field")
           field.dataset.actionFacet = key
-          field.append(this.node("legend", this.t(label), "rc-field-label"))
+          field.append(this.node("legend", key === "focus" ? this.catalogValue.focus_label : this.t(label), "rc-field-label"))
           const choices = this.node("div", "", "wa-inv-workspace__action-options")
           const name = "inv-action-" + category.id + "-" + operation.id + "-" + key
           const unspecified = this.choice(choices, { id: "", label: this.t("action_unspecified") }, name)
@@ -319,8 +321,8 @@ export default class extends Controller {
         const controls = this.actionGroups.get(id)?.actions.get(operation)?.controls
         if (!controls) continue
         const detail = {}
-        for (const key of ["scope", "situation"]) {
-          const value = controls[key].querySelector("input:checked")?.value
+        for (const key of ["scope", "situation", "focus"]) {
+          const value = controls[key]?.querySelector("input:checked")?.value
           if (value) detail[key] = value
         }
         if (Object.keys(detail).length) details[operation] = detail
@@ -449,6 +451,11 @@ export default class extends Controller {
         for (const [key, value] of [["choose_scope", action.scope], ["choose_situation", action.situation]]) {
           const row = this.node("div")
           row.append(this.node("dt", this.t(key)), this.node("dd", value ?? this.t("action_unspecified")))
+          facts.append(row)
+        }
+        if (action.focus != null) {
+          const row = this.node("div")
+          row.append(this.node("dt", this.catalogValue.focus_label), this.node("dd", action.focus))
           facts.append(row)
         }
         card.append(facts)
