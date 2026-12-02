@@ -6,7 +6,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static values = { url: String, copy: Object, locale: String, catalog: Object }
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
-    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "createButton",
+    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -176,6 +176,10 @@ export default class extends Controller {
     this.operationsTarget.replaceChildren()
     this.scopesTarget.replaceChildren()
     this.situationsTarget.replaceChildren()
+    this.actionDetailsTarget.replaceChildren()
+    this.actionDetailsPanelTarget.hidden = true
+    this.actionDetailsPanelTarget.querySelector("details").open = false
+    this.actionGroups = new Map()
     this.selectionDetailsTarget.hidden = true
     this.categoryControls = new Map()
     this.facetGroups = new Map()
@@ -223,7 +227,7 @@ export default class extends Controller {
       const actions = this.facetGroup(this.operationsTarget, category, "operations")
       const scopes = this.facetGroup(this.scopesTarget, category, "scopes")
       const situation = this.facetGroup(this.situationsTarget, category, "situation")
-      category.operations.forEach(item => this.choice(actions.options, item, "inv-operation-" + category.id, true))
+      category.operations.forEach(item => this.choice(actions.options, item, "inv-operation-" + category.id, true, () => this.syncActionDetails(category)))
       this.catalogValue.scopes.forEach(item => this.choice(scopes.options, item, "inv-scope-" + category.id, true, () => {
         const input = scopes.options.querySelector('input[value="' + item.id + '"]')
         if (!input.checked) return
@@ -237,6 +241,61 @@ export default class extends Controller {
     const facets = this.facetGroups.get(category.id)
     if (facets) Object.values(facets).forEach(group => { group.hidden = !active; group.disabled = !active })
     this.selectionDetailsTarget.hidden = this.selectedCategories().length === 0
+    this.syncActionDetails(category)
+  }
+
+  syncActionDetails(category) {
+    const facets = this.facetGroups.get(category.id)
+    const active = this.categoryControls.get(category.id).checked
+    const selected = active && facets ? Array.from(facets.actions.querySelectorAll("input:checked"), input => input.value) : []
+    let entry = this.actionGroups.get(category.id)
+    if (!entry && selected.length) {
+      const group = this.node("fieldset", "", "wa-inv-workspace__facet")
+      group.dataset.categoryId = category.id
+      const legend = this.node("legend", "", "wa-inv-workspace__heading")
+      legend.append(this.glyph(category.icon), this.node("span", category.label))
+      const cards = this.node("div", "", "wa-inv-workspace__action-grid")
+      group.append(legend, cards)
+      this.actionDetailsTarget.append(group)
+      entry = { group, cards, actions: new Map() }
+      this.actionGroups.set(category.id, entry)
+    }
+    if (entry) {
+      category.operations.filter(operation => selected.includes(operation.id)).forEach(operation => {
+        if (entry.actions.has(operation.id)) return
+        const card = this.node("fieldset", "", "wa-inv-workspace__action-card")
+        card.dataset.operationId = operation.id
+        const legend = this.node("legend", "", "wa-inv-workspace__summary-title")
+        legend.append(this.glyph("check2-square"), this.node("span", operation.label))
+        card.append(legend)
+        const controls = {}
+        for (const [key, label, options] of [
+          ["scope", "choose_scope", this.catalogValue.scopes],
+          ["situation", "choose_situation", this.catalogValue.situations]
+        ]) {
+          const field = this.node("fieldset", "", "wa-inv-workspace__action-field")
+          field.dataset.actionFacet = key
+          field.append(this.node("legend", this.t(label), "rc-field-label"))
+          const choices = this.node("div", "", "wa-inv-workspace__action-options")
+          const name = "inv-action-" + category.id + "-" + operation.id + "-" + key
+          const unspecified = this.choice(choices, { id: "", label: this.t("action_unspecified") }, name)
+          unspecified.checked = true
+          options.forEach(option => this.choice(choices, option, name))
+          field.append(choices)
+          card.append(field)
+          controls[key] = field
+        }
+        entry.cards.append(card)
+        entry.actions.set(operation.id, { card, controls })
+      })
+      entry.actions.forEach(({ card }, id) => {
+        card.hidden = !selected.includes(id)
+        card.disabled = card.hidden
+      })
+      entry.group.hidden = selected.length === 0
+      entry.group.disabled = entry.group.hidden
+    }
+    this.actionDetailsPanelTarget.hidden = !Array.from(this.actionGroups.values()).some(group => !group.group.hidden)
   }
 
   selectedCategories() {
@@ -254,7 +313,20 @@ export default class extends Controller {
       const scopes = Array.from(facets.scopes.querySelectorAll("input:checked"), input => input.value)
       const situation = facets.situation.querySelector("input:checked")?.value
       if (!operations.length || !scopes.length || !situation) return null
-      items.push({ category_id: id, operations, scopes, situation })
+      const item = { category_id: id, operations, scopes, situation }
+      const details = {}
+      for (const operation of operations) {
+        const controls = this.actionGroups.get(id)?.actions.get(operation)?.controls
+        if (!controls) continue
+        const detail = {}
+        for (const key of ["scope", "situation"]) {
+          const value = controls[key].querySelector("input:checked")?.value
+          if (value) detail[key] = value
+        }
+        if (Object.keys(detail).length) details[operation] = detail
+      }
+      if (Object.keys(details).length) item.action_details = details
+      items.push(item)
     }
     return { catalog_digest: this.catalogValue.digest, items, notes: this.goalTarget.value.trim() }
   }
@@ -305,6 +377,7 @@ export default class extends Controller {
     const catalog = this.catalogValue
     const fallback = () => {
       target.replaceChildren(this.node("p", draft.goal, "wa-inv-workspace__summary-notes"))
+      this.appendSavedActionDetails(target, draft.action_detail_projection)
     }
     if (seed?.version !== "selection_v2" || !Array.isArray(seed.items) ||
         !seed.items.length || seed.catalog_digest !== catalog.digest) return fallback()
@@ -344,6 +417,7 @@ export default class extends Controller {
       grid.append(card)
     }
     target.append(grid, this.renderWorkSummary(rows))
+    this.appendSavedActionDetails(target, draft.action_detail_projection, true)
     if (seed.notes) {
       const notes = this.node("section", "", "wa-inv-workspace__summary-card")
       const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
@@ -353,6 +427,38 @@ export default class extends Controller {
       notes.append(heading, this.node("p", seed.notes, "wa-inv-workspace__summary-notes"))
       target.append(notes)
     }
+  }
+
+  appendSavedActionDetails(target, groups, matrix = false) {
+    if (!Array.isArray(groups) || !groups.length) return
+    const section = this.node("section", "", "wa-inv-workspace__summary-card wa-inv-workspace__saved-action-details")
+    const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
+    const icon = this.glyph("sliders")
+    icon.classList.add("wa-inv-workspace__summary-icon")
+    heading.append(icon, this.node("span", this.t("saved_action_details")))
+    section.append(heading)
+    if (matrix) section.append(this.node("p", this.t("action_details_summary_hint"), "rc-hint"))
+    groups.forEach(group => {
+      const title = this.node("h4", "", "wa-inv-workspace__summary-title")
+      title.append(this.glyph(group.icon), this.node("span", group.category))
+      const cards = this.node("div", "", "wa-inv-workspace__action-grid")
+      group.actions.forEach(action => {
+        const card = this.node("article", "", "wa-inv-workspace__saved-action")
+        card.append(this.node("h5", action.operation, "wa-inv-workspace__summary-title"))
+        const facts = this.node("dl", "", "wa-inv-workspace__summary-facts")
+        for (const [key, value] of [["choose_scope", action.scope], ["choose_situation", action.situation]]) {
+          const row = this.node("div")
+          row.append(this.node("dt", this.t(key)), this.node("dd", value ?? this.t("action_unspecified")))
+          facts.append(row)
+        }
+        card.append(facts)
+        cards.append(card)
+      })
+      const block = this.node("div", "", "wa-inv-workspace__saved-action-group")
+      block.append(title, cards)
+      section.append(block)
+    })
+    target.append(section)
   }
 
   renderWorkSummary(rows) {
