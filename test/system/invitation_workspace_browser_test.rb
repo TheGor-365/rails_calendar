@@ -104,9 +104,11 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
             within("[data-operation-id='repair']") do
               within("[data-action-facet='scope']") { choose "One bounded task" }
               within("[data-action-facet='situation']") { choose "Existing system" }
+              within("[data-action-facet='focus']") { choose "Runtime errors" }
             end
             within("[data-operation-id='tests']") do
               within("[data-action-facet='scope']") { choose "Several related tasks" }
+              within("[data-action-facet='focus']") { choose "System tests" }
             end
           end
         end
@@ -119,6 +121,9 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         end
         within("[data-operation-id='tests'] [data-action-facet='scope']") do
           assert_selector "input[value='several']:checked"
+        end
+        within("[data-operation-id='tests'] [data-action-facet='focus']") do
+          assert_selector "input[value='system']:checked"
         end
         assert_selector ".rc-select-trigger[role='combobox']"
         assert_selector ".wa-inv-workspace__settings > section", count: 2
@@ -179,8 +184,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal "Synthetic QA note; no client data.", draft.selection_seed.fetch("notes")
         items = draft.selection_seed.fetch("items").index_by { |item| item.fetch("source").fetch("domain") }
         assert_equal %w[repair tests], items.fetch("rails").fetch("operations")
-        assert_equal({ "repair" => { "scope" => "single", "situation" => "existing" },
-          "tests" => { "scope" => "several" } }, items.fetch("rails").fetch("action_details"))
+        assert_equal({ "repair" => { "scope" => "single", "situation" => "existing", "focus" => "errors" },
+          "tests" => { "scope" => "several", "focus" => "system" } }, items.fetch("rails").fetch("action_details"))
         refute items.fetch("react").key?("action_details")
         assert_equal %w[several single], items.fetch("rails").fetch("scopes")
         assert_equal "existing", items.fetch("rails").fetch("situation")
@@ -204,10 +209,12 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           within(find("article", text: "Fix a bug")) do
             assert_text "One bounded task"
             assert_text "Existing system"
+            assert_text "Runtime errors"
           end
           within(find("article", text: "Tests")) do
             assert_text "Several related tasks"
             assert_text "Not specified"
+            assert_text "System tests"
           end
         end
         assert_selector "[data-wa-invitation-workspace-target='draftHistory'] summary", text: "Saved drafts"
