@@ -501,3 +501,93 @@ body.app-shell {
   .wa-inv-workspace .wa-inv-workspace__choice { transition: none; }
   .wa-inv-workspace .wa-inv-workspace__choice:hover { transform: none; }
 }
+
+/* AI3.2d third feedback: keep tinted outer surfaces, white content cards,
+   no internal dividers, and a compact, responsive work matrix. */
+.wa-inv-workspace .wa-inv-workspace__choice {
+  background: var(--ws-paper);
+}
+.wa-inv-workspace .wa-inv-workspace__choice:has(input:checked) {
+  background: var(--ws-paper);
+  border-color: var(--ws-teal);
+  box-shadow: inset 0 0 0 1px var(--ws-teal);
+  color: var(--ws-teal-deep);
+}
+.wa-inv-workspace .wa-inv-workspace__summary-facts {
+  background: var(--ws-paper);
+  border-radius: 11px;
+  padding: .75rem;
+  gap: .65rem;
+}
+.wa-inv-workspace .wa-inv-workspace__summary-facts > div {
+  border: 0;
+  padding: 0;
+}
+.wa-inv-workspace .wa-inv-workspace__work-summary {
+  display: grid;
+  gap: .85rem;
+}
+.wa-inv-workspace .wa-inv-workspace__work-summary > .wa-inv-workspace__summary-title { margin: 0; }
+.wa-inv-workspace .wa-inv-workspace__table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  background: var(--ws-paper);
+  border-radius: 12px;
+  padding: .5rem;
+}
+.wa-inv-workspace .wa-inv-workspace__work-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 .35rem;
+  font-size: .85rem;
+  line-height: 1.5;
+}
+.wa-inv-workspace .wa-inv-workspace__work-table th,
+.wa-inv-workspace .wa-inv-workspace__work-table td {
+  border: 0;
+  padding: .65rem;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.wa-inv-workspace .wa-inv-workspace__work-table thead th {
+  font-size: .75rem;
+  font-weight: 790;
+  color: var(--ws-muted);
+}
+.wa-inv-workspace .wa-inv-workspace__work-table tbody tr { background: var(--ws-soft); }
+.wa-inv-workspace .wa-inv-workspace__work-table tbody th { border-radius: 9px 0 0 9px; }
+.wa-inv-workspace .wa-inv-workspace__work-table tbody td:last-child { border-radius: 0 9px 9px 0; }
+.wa-inv-workspace .wa-inv-workspace__table-direction { display: flex; align-items: start; gap: .5rem; color: var(--ws-teal-deep); }
+.wa-inv-workspace .wa-inv-workspace__table-direction > .bi { flex: 0 0 auto; color: var(--ws-teal); }
+.wa-inv-workspace .wa-inv-workspace__mobile-label { display: none; }
+.wa-inv-workspace .wa-inv-workspace__work-metrics,
+.wa-inv-workspace .wa-inv-workspace__work-breakdown {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;
+}
+.wa-inv-workspace .wa-inv-workspace__work-metrics .wa-inv-workspace__metric,
+.wa-inv-workspace .wa-inv-workspace__breakdown-card {
+  background: var(--ws-paper); border: 0; border-radius: 12px; padding: .8rem; min-width: 0;
+}
+.wa-inv-workspace .wa-inv-workspace__work-metrics .wa-inv-workspace__metric-value { font-size: 1.35rem; }
+.wa-inv-workspace .wa-inv-workspace__breakdown-card h4 { font-size: .82rem; font-weight: 790; margin: 0 0 .6rem; }
+.wa-inv-workspace .wa-inv-workspace__breakdown-card dl { margin: 0; display: grid; gap: .4rem; }
+.wa-inv-workspace .wa-inv-workspace__breakdown-card dl > div { display: flex; gap: .6rem; align-items: baseline; justify-content: space-between; }
+.wa-inv-workspace .wa-inv-workspace__breakdown-card dt { font-size: .78rem; font-weight: 500; overflow-wrap: anywhere; }
+.wa-inv-workspace .wa-inv-workspace__breakdown-card dd { margin: 0; font-weight: 790; color: var(--ws-teal-deep); }
+@media (max-width: 767px) {
+  .wa-inv-workspace .wa-inv-workspace__work-metrics,
+  .wa-inv-workspace .wa-inv-workspace__work-breakdown { grid-template-columns: minmax(0, 1fr); }
+  .wa-inv-workspace .wa-inv-workspace__work-table,
+  .wa-inv-workspace .wa-inv-workspace__work-table tbody,
+  .wa-inv-workspace .wa-inv-workspace__work-table tbody tr,
+  .wa-inv-workspace .wa-inv-workspace__work-table tbody th,
+  .wa-inv-workspace .wa-inv-workspace__work-table td { display: block; width: 100%; }
+  .wa-inv-workspace .wa-inv-workspace__work-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .wa-inv-workspace .wa-inv-workspace__work-table tbody tr { border-radius: 10px; margin-bottom: .5rem; padding: .25rem; }
+  .wa-inv-workspace .wa-inv-workspace__work-table td { padding-block: .35rem; }
+  .wa-inv-workspace .wa-inv-workspace__mobile-label { display: block; font-size: .72rem; font-weight: 740; color: var(--ws-muted); }
+}
