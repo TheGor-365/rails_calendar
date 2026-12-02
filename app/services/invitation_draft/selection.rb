@@ -126,18 +126,40 @@ module InvitationDraft
         "status" => "owner_proposed_not_client_confirmed" }
       raise InvitationDraftSession::Invalid, "Selection too large" if JSON.generate(seed).bytesize > 12_000
 
-      names = items.map { |item| category_label(item.fetch("source"), locale) }
       details = items.map do |item|
         [category_label(item.fetch("source"), locale),
          item.fetch("operations").map { |id| label("operations.#{id}", locale) }.join(", "),
          item.fetch("scopes").map { |id| label("scopes.#{id}", locale) }.join(", "),
          label("situations.#{item.fetch('situation')}", locale)].join(" · ")
       end
-      title = "#{names.join(' + ')} — #{items.first.fetch('operations').map { |id| label("operations.#{id}", locale) }.join(', ')}"
+      title = self.class.short_title(seed, locale: locale)
       goal = (details + [seed.fetch("notes")]).reject(&:blank?).join("\n")
       # The structured seed is authoritative; never truncate or drop a facet.
       raise InvitationDraftSession::Invalid, "Selection summary too large" if goal.length > 3000
-      { title: title.truncate(120, omission: "…"), goal: goal, locale: locale, selection_seed: seed }
+      { title: title, goal: goal, locale: locale, selection_seed: seed }
+    end
+
+    # Deterministic, localized, two/three-word description of the proposed work.
+    # Never include technology lists or ask a paid provider to name a draft.
+    # Also usable for displaying older v2 drafts without changing stored titles.
+    def self.short_title(seed, locale:)
+      return unless seed.is_a?(Hash) && seed["version"] == "selection_v2"
+      items = seed["items"]
+      return unless items.is_a?(Array) && items.any? && items.all? { |item| item.is_a?(Hash) && item["operations"].is_a?(Array) && item["source"].is_a?(Hash) }
+
+      operations = items.flat_map { |item| item["operations"] }.uniq
+      return if operations.empty? || (operations - OPERATIONS.values.flatten).any?
+
+      key = if operations.one?
+        operations.first
+      elsif items.all? { |item| item["situation"] == "new" }
+        "development"
+      elsif items.any? { |item| %w[backend frontend site].include?(item["source"]["group"]) }
+        "web_improvements"
+      else
+        "improvements"
+      end
+      I18n.t("invitation_workspace.short_titles.#{key}", locale: locale, raise: true)
     end
 
     def self.verify_current!(owner:, draft:)
