@@ -98,6 +98,28 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           within(find("fieldset", text: "Ruby on Rails")) { choose "Existing system" }
           within(find("fieldset", text: "React")) { choose "New project" }
         end
+        find("summary", text: "Action details", exact_text: true).click
+        within("[data-wa-invitation-workspace-target='actionDetails']") do
+          within(find("fieldset.wa-inv-workspace__facet", text: "Ruby on Rails")) do
+            within("[data-operation-id='repair']") do
+              within("[data-action-facet='scope']") { choose "One bounded task" }
+              within("[data-action-facet='situation']") { choose "Existing system" }
+            end
+            within("[data-operation-id='tests']") do
+              within("[data-action-facet='scope']") { choose "Several related tasks" }
+            end
+          end
+        end
+        within("[data-wa-invitation-workspace-target='operations']") do
+          within(find("fieldset", text: "Ruby on Rails")) { uncheck "Tests" }
+        end
+        assert_no_selector "[data-operation-id='tests']", visible: true
+        within("[data-wa-invitation-workspace-target='operations']") do
+          within(find("fieldset", text: "Ruby on Rails")) { check "Tests" }
+        end
+        within("[data-operation-id='tests'] [data-action-facet='scope']") do
+          assert_selector "input[value='several']:checked"
+        end
         assert_selector ".rc-select-trigger[role='combobox']"
         assert_selector ".wa-inv-workspace__settings > section", count: 2
         find("summary", text: "Optional corrections and notes").click
@@ -157,6 +179,9 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal "Synthetic QA note; no client data.", draft.selection_seed.fetch("notes")
         items = draft.selection_seed.fetch("items").index_by { |item| item.fetch("source").fetch("domain") }
         assert_equal %w[repair tests], items.fetch("rails").fetch("operations")
+        assert_equal({ "repair" => { "scope" => "single", "situation" => "existing" },
+          "tests" => { "scope" => "several" } }, items.fetch("rails").fetch("action_details"))
+        refute items.fetch("react").key?("action_details")
         assert_equal %w[several single], items.fetch("rails").fetch("scopes")
         assert_equal "existing", items.fetch("rails").fetch("situation")
         assert_equal ["responsive"], items.fetch("react").fetch("operations")
@@ -174,6 +199,17 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal 2, calls.size
+        within(".wa-inv-workspace__saved-action-details") do
+          assert_selector ".wa-inv-workspace__saved-action", count: 2
+          within(find("article", text: "Fix a bug")) do
+            assert_text "One bounded task"
+            assert_text "Existing system"
+          end
+          within(find("article", text: "Tests")) do
+            assert_text "Several related tasks"
+            assert_text "Not specified"
+          end
+        end
         assert_selector "[data-wa-invitation-workspace-target='draftHistory'] summary", text: "Saved drafts"
         assert_button "New draft"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
