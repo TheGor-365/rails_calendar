@@ -85,7 +85,7 @@ export default class extends Controller {
     const list = await this.request()
     this.resumeTarget.replaceChildren()
     list.forEach(item => {
-      const button = this.button(item.title, () => this.run(() => this.loadDraft(String(item.id))))
+      const button = this.button(item.display_title || item.title, () => this.run(() => this.loadDraft(String(item.id))))
       button.classList.add("wa-inv-workspace__draft-link")
       button.prepend(this.glyph("file-earmark-text"))
       this.resumeTarget.append(button)
@@ -275,7 +275,7 @@ export default class extends Controller {
     this.createFormTarget.hidden = true
     this.newDraftTarget.hidden = false
     this.savedTaskTarget.hidden = false
-    this.savedTitleTarget.textContent = draft.title
+    this.savedTitleTarget.textContent = draft.display_title || draft.title
     this.renderSavedGoal(draft)
     this.budgetPanelTarget.hidden = false
     this.workPanelTarget.hidden = false
@@ -313,6 +313,7 @@ export default class extends Controller {
     const scopeLabels = new Map((catalog.scopes || []).map(item => [item.id, item.label]))
     const situationLabels = new Map((catalog.situations || []).map(item => [item.id, item.label]))
     const grid = this.node("div", "", "wa-inv-workspace__summary-grid")
+    const rows = []
     for (const item of seed.items) {
       const category = categories.get(item.source?.id)
       if (!category || !Array.isArray(item.operations) || !Array.isArray(item.scopes)) return fallback()
@@ -323,6 +324,7 @@ export default class extends Controller {
       if (!actions.length || !volumes.length || actions.some(label => !label) ||
           volumes.some(label => !label) || !situation) return fallback()
 
+      rows.push({ category, actions, volumes, situation, operationIds: item.operations })
       const card = this.node("article", "", "wa-inv-workspace__summary-card")
       const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
       const icon = this.glyph(category.icon)
@@ -341,7 +343,7 @@ export default class extends Controller {
       card.append(heading, facts)
       grid.append(card)
     }
-    target.append(grid)
+    target.append(grid, this.renderWorkSummary(rows))
     if (seed.notes) {
       const notes = this.node("section", "", "wa-inv-workspace__summary-card")
       const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
@@ -351,6 +353,83 @@ export default class extends Controller {
       notes.append(heading, this.node("p", seed.notes, "wa-inv-workspace__summary-notes"))
       target.append(notes)
     }
+  }
+
+  renderWorkSummary(rows) {
+    const section = this.node("section", "", "wa-inv-workspace__summary-card wa-inv-workspace__work-summary")
+    const heading = this.node("h3", "", "wa-inv-workspace__summary-title")
+    const icon = this.glyph("bar-chart")
+    icon.classList.add("wa-inv-workspace__summary-icon")
+    heading.append(icon, this.node("span", this.t("summary_total")))
+    const labels = ["summary_direction", "choose_operations", "choose_scope", "choose_situation"].map(key => this.t(key))
+    const wrap = this.node("div", "", "wa-inv-workspace__table-wrap")
+    const table = this.node("table", "", "wa-inv-workspace__work-table")
+    table.setAttribute("aria-label", this.t("summary_total"))
+    const thead = this.node("thead")
+    const headRow = this.node("tr")
+    labels.forEach(label => {
+      const th = this.node("th", label)
+      th.scope = "col"
+      headRow.append(th)
+    })
+    thead.append(headRow)
+    const tbody = this.node("tbody")
+    rows.forEach(row => {
+      const tr = this.node("tr")
+      const th = this.node("th")
+      th.scope = "row"
+      const title = this.node("span", "", "wa-inv-workspace__table-direction")
+      title.append(this.glyph(row.category.icon), this.node("span", row.category.label))
+      th.append(title)
+      tr.append(th)
+      ;[row.actions.join(", "), row.volumes.join(", "), row.situation].forEach((value, index) => {
+        const cell = this.node("td")
+        const label = this.node("span", labels[index + 1], "wa-inv-workspace__mobile-label")
+        label.setAttribute("aria-hidden", "true")
+        cell.append(label, this.node("span", value))
+        tr.append(cell)
+      })
+      tbody.append(tr)
+    })
+    table.append(thead, tbody)
+    wrap.append(table)
+
+    const metrics = this.node("div", "", "wa-inv-workspace__work-metrics")
+    const operations = rows.flatMap(row => row.operationIds)
+    for (const [iconName, key, value] of [
+      ["layers", "summary_directions", rows.length],
+      ["check2-square", "summary_actions", operations.length],
+      ["list-check", "summary_action_types", new Set(operations).size]
+    ]) {
+      const metric = this.node("div", "", "wa-inv-workspace__metric")
+      const caption = this.node("span", "", "wa-inv-workspace__metric-label wa-inv-workspace__icon-label")
+      caption.append(this.glyph(iconName), this.node("span", this.t(key)))
+      metric.append(caption, this.node("strong", String(value), "wa-inv-workspace__metric-value"))
+      metrics.append(metric)
+    }
+
+    const breakdown = this.node("div", "", "wa-inv-workspace__work-breakdown")
+    for (const [key, values] of [
+      ["summary_operations", rows.flatMap(row => row.actions)],
+      ["summary_scopes", rows.flatMap(row => row.volumes)],
+      ["summary_situations", rows.map(row => row.situation)]
+    ]) {
+      const counts = new Map()
+      values.forEach(value => counts.set(value, (counts.get(value) || 0) + 1))
+      const group = this.node("div", "", "wa-inv-workspace__breakdown-card")
+      group.append(this.node("h4", this.t(key)))
+      const list = this.node("dl")
+      counts.forEach((count, label) => {
+        const fact = this.node("div")
+        fact.append(this.node("dt", label), this.node("dd", String(count)))
+        list.append(fact)
+      })
+      group.append(list)
+      breakdown.append(group)
+    }
+    section.append(heading, wrap, metrics, breakdown,
+      this.node("p", this.t("summary_count_note"), "rc-hint mb-0"))
+    return section
   }
 
   renderBudget(budget) {
