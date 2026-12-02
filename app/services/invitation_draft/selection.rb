@@ -103,7 +103,8 @@ module InvitationDraft
       end
 
       items = input.fetch("items").map do |item|
-        unless item.is_a?(Hash) && item.keys.sort == %w[category_id operations scopes situation]
+        unless item.is_a?(Hash) && [%w[category_id operations scopes situation],
+          %w[action_details category_id operations scopes situation]].include?(item.keys.sort)
           raise InvitationDraftSession::Invalid, "Invalid selection item"
         end
         source = @sources.find { |row| row["id"] == item["category_id"] }
@@ -115,7 +116,12 @@ module InvitationDraft
                SITUATIONS.include?(situation)
           raise InvitationDraftSession::Invalid, "Invalid selection facets"
         end
-        { "source" => source, "operations" => operations.sort, "scopes" => scopes.sort, "situation" => situation }
+        normalized = { "source" => source, "operations" => operations.sort, "scopes" => scopes.sort, "situation" => situation }
+        if item.key?("action_details")
+          details = normalize_action_details!(item.fetch("action_details"), operations)
+          normalized["action_details"] = details if details.any?
+        end
+        normalized
       end
       ids = items.map { |item| item.fetch("source").fetch("id") }
       raise InvitationDraftSession::Invalid, "Duplicate category" unless ids.uniq == ids
@@ -171,6 +177,25 @@ module InvitationDraft
     end
 
     private
+
+    # Optional independent facts about a selected action. Category-level
+    # facets are not defaults for individual actions; missing means unallocated.
+    # Keep the v2 envelope and omit empty details to preserve existing replay.
+    def normalize_action_details!(input, operations)
+      unless input.is_a?(Hash) && (input.keys - operations).empty?
+        raise InvitationDraftSession::Invalid, "Invalid action details"
+      end
+
+      input.sort.to_h.transform_values do |detail|
+        unless detail.is_a?(Hash) && detail.any? &&
+          (detail.keys - %w[scope situation]).empty? &&
+          (!detail.key?("scope") || SCOPES.include?(detail["scope"])) &&
+          (!detail.key?("situation") || SITUATIONS.include?(detail["situation"]))
+          raise InvitationDraftSession::Invalid, "Invalid action detail facets"
+        end
+        detail.sort.to_h
+      end
+    end
 
     def label(key, locale)
       I18n.t("invitation_selection.#{key}", locale: locale, raise: true)
