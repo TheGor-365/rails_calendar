@@ -141,7 +141,14 @@ export default class extends Controller {
     } catch (error) {
       if (this.connected) {
         if (this.selectionEditing) {
+          // Explicit save/discard can also fail before or after an autosave.
+          // A formerly acknowledged checkpoint may now be stale or absent.
+          clearTimeout(this.recoveryTimer)
+          this.recoveryFailed = true
+          this.recoveryAcknowledged = false
           this.selectionSaveBlocked = true
+          if (this.selectionDirty) window.addEventListener("beforeunload", this.guardSelectionUnload)
+          this.recoveryStatusTarget.textContent = this.t(error.message === "conflict" ? "recovery_conflict" : "recovery_write_error")
           this.statusTarget.textContent = this.t(error.message === "conflict" ? "selection_edit_conflict" : "selection_edit_error")
         } else this.statusTarget.textContent = this.t(error.message === "conflict" ? "conflict" : "error")
       }

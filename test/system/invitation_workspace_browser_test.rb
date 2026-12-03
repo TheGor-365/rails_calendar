@@ -261,14 +261,45 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         # A second writer invalidates the open edit. Keep the local inputs,
         # disable retry, and use explicit cancel to reload the server revision.
         click_button "Edit task"
-        fill_in "Clarifications (optional)", with: "Unsaved conflict note"
         saved.update!(title: "Concurrent synthetic title")
-        click_button "Save changes"
-        assert_text "The saved task or catalog changed."
+        conflict_revision = saved.reload.lock_version
+        fill_in "Clarifications (optional)", with: "Unsaved conflict note"
+        # The debounced write can detect the conflict before a manual submit.
+        # Wait for the real server rejection rather than click a disabled button.
+        assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "The task or another tab changed.", wait: 10
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_field "Clarifications (optional)", with: "Unsaved conflict note"
         assert_button "Save changes", disabled: true
+        refute page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
         assert_equal original_seed, saved.reload.selection_seed
+        assert_equal conflict_revision, saved.lock_version
+        assert_nil InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: saved.id)
+        click_button "Cancel and reload saved task"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+
+        # Simulate only the checkpoint transport failing, without touching
+        # canonical data or any provider. Input must remain on screen.
+        click_button "Edit task"
+        page.execute_script(<<~JS)
+          window.__recoveryTestFetch = window.fetch
+          window.fetch = (url, options) =>
+            String(url).endsWith("/save_selection_checkpoint")
+              ? Promise.reject(new Error("synthetic offline recovery"))
+              : window.__recoveryTestFetch.call(window, url, options)
+        JS
+        begin
+          fill_in "Clarifications (optional)", with: "Unacknowledged synthetic offline note"
+          assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Recovery not confirmed.", wait: 10
+          assert_field "Clarifications (optional)", with: "Unacknowledged synthetic offline note"
+          assert_button "Save changes", disabled: true
+          refute page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+          assert_equal original_seed, saved.reload.selection_seed
+          assert_equal conflict_revision, saved.lock_version
+          assert_nil InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: saved.id)
+        ensure
+          page.execute_script("window.fetch = window.__recoveryTestFetch; delete window.__recoveryTestFetch")
+        end
         click_button "Cancel and reload saved task"
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
         assert_selector ".wa-inv-workspace[aria-busy='false']"
