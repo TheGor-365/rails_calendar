@@ -22,15 +22,17 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
   end
 
   test "calendar projects canonical saved drafts at their local creation and latest update, never recovery" do
-    login(@owner)
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
     category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
     selection = { catalog_digest: catalog.fetch(:digest), notes: "Synthetic private canonical note",
       items: [{ category_id: category.fetch(:id), operations: ["repair"], scopes: ["single"], situation: "existing" }] }
-    created_at = Time.zone.local(2026, 12, 2, 19, 56)
-    updated_at = Time.zone.local(2026, 12, 3, 11, 39)
+    created_at = Time.zone.local(2026, 12, 2, 23, 56)
+    updated_at = Time.zone.local(2026, 12, 3, 0, 39)
     draft = nil
+    # Authenticate inside the simulated clock; changes cross midnight
+    # within the actual eight-hour session lifetime.
     travel_to created_at do
+      login(@owner)
       post owner_invitation_drafts_path, params: { creation_key: "d" * 32, locale: "en", selection: selection }, as: :json
       assert_response :created
       draft = @workspace.invitation_draft_sessions.find(data.fetch("id"))
@@ -42,13 +44,15 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
       assert_response :success
       draft.reload
     end
-    travel_to Time.zone.local(2026, 12, 4, 14, 0) do
+    travel_to Time.zone.local(2026, 12, 3, 1, 0) do
       patch save_selection_checkpoint_owner_invitation_draft_path(draft), params: {
         checkpoint_version: nil, base_revision: draft.lock_version, locale: "en",
         selection: selection.merge(notes: "Synthetic recovery must not appear")
       }, as: :json
       assert_response :success
     end
+    # Return to the actual clock with a fresh authenticated session.
+    login(@owner)
     other_draft = @other.owner_workspace.invitation_draft_sessions.create!(
       creation_key: "f" * 32, title: "Foreign calendar synthetic draft", goal: "Private foreign synthetic goal",
       locale: "en", created_at: created_at, updated_at: created_at
@@ -56,8 +60,8 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     link = owner_invitation_composer_path(draft_id: draft.id)
     foreign_link = owner_invitation_composer_path(draft_id: other_draft.id)
     reads = [root_path(start_date: "2026-12-02"), calendar_day_path(date: "2026-12-02"),
-      calendar_hour_path(date: "2026-12-02", hour: 19), calendar_day_path(date: "2026-12-03"),
-      calendar_hour_path(date: "2026-12-03", hour: 11)]
+      calendar_hour_path(date: "2026-12-02", hour: 23), calendar_day_path(date: "2026-12-03"),
+      calendar_hour_path(date: "2026-12-03", hour: 0)]
     assert_no_difference ["ActivityEvent.count", "AiSpendEntry.count", "ClientRequestInvitation.count",
       "ProjectIntake.count", "Consultation.count", "InvitationSelectionCheckpoint.count"] do
       reads.each do |path|
@@ -70,10 +74,10 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         refute_includes response.body, "Synthetic recovery must not appear"
         refute_includes response.body, "Updated synthetic private note"
       end
-      get calendar_hour_path(date: "2026-12-04", hour: 14)
+      get calendar_hour_path(date: "2026-12-03", hour: 1)
       assert_response :success
       assert_select "a[href=?]", link, count: 0
-      get calendar_hour_path(date: "2026-12-02", hour: 18)
+      get calendar_hour_path(date: "2026-12-02", hour: 22)
       assert_response :success
       assert_select "a[href=?]", link, count: 0
       rows = Calendar::OwnerActivity.between(workspace: @workspace, from: created_at.beginning_of_day,
