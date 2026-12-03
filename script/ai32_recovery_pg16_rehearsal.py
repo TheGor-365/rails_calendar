@@ -112,7 +112,11 @@ for p in (PRIVATE, ARCHIVE_DIR, ARCHIVE, ARCHIVE_DIR / "SHA256SUMS",
           ARCHIVE_DIR / "drafts-before.txt", ARCHIVE_DIR / "drafts-after.txt"):
     require(p.exists() and not p.is_symlink() and p.stat().st_uid == os.getuid(),
             "Backup path/ownership guard failed")
-    require(p.stat().st_mode & 0o077 == 0, "Backup path not private")
+    info = p.stat()
+    require(p.is_dir() if p in (PRIVATE, ARCHIVE_DIR) else p.is_file() and info.st_nlink == 1,
+            f"Backup path type/link guard failed: {p.name}")
+    require(info.st_mode & 0o077 == 0,
+            f"Backup path not private: {p.name} (mode {info.st_mode & 0o777:04o})")
 expected = (ARCHIVE_DIR / "SHA256SUMS").read_text().split()
 require(len(expected) == 2 and expected[1] == "database.dump"
         and re.fullmatch(r"[0-9a-f]{64}", expected[0]), "Unexpected checksum manifest")
