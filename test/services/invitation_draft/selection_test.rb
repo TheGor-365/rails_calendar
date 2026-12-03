@@ -190,7 +190,10 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
       seed = attrs.fetch(:selection_seed)
       first = seed.fetch("items").first
       conflict = seed.merge("items" => [first, first.merge("action_details" => { "repair" => { "focus" => "unknown" } })])
-      assert_equal "Bug fixes · Application testing", klass.display_title(conflict, locale: "en")
+      # The tests focus remains unambiguous; only the conflicting repair focus disappears.
+      assert_equal "Bug fixes · Application testing (Unit tests)", klass.display_title(conflict, locale: "en")
+      both_conflict = seed.merge("items" => [first, first.merge("action_details" => {})])
+      assert_equal "Bug fixes · Application testing", klass.display_title(both_conflict, locale: "en")
       assert_nil klass.display_title({}, locale: "en")
     end
   end

@@ -4,9 +4,17 @@
     align-items: end; gap: .7rem;
   }
   .wa-activity-journal__filters > div { min-width: 0; }
-  .wa-activity-journal__filters .rc-input { display: block; width: 100%; min-height: 42px;
+  // Do not override the shared flex combobox with the native field layout.
+  .wa-activity-journal__filters .rc-input:not(.rc-select-trigger) { display: block; width: 100%; min-height: 47px;
     padding: .6rem .75rem; border: 1px solid #d6e3e1; border-radius: 10px; background: #f8fbfa; }
-  .wa-activity-journal__filters .rc-input:focus { outline: none; border-color: var(--rc-accent); box-shadow: 0 0 0 3px #e0f5ee; }
+  .wa-activity-journal__filters .rc-input:not(.rc-select-trigger):focus { outline: none; border-color: var(--rc-accent); box-shadow: 0 0 0 3px #e0f5ee; }
+  .wa-activity-journal__filters .rc-select-trigger { min-height: 47px; }
+  .wa-activity-journal__filters .rc-select-display {
+    white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  }
+  .wa-activity-journal__filter-action .rc-action { min-height: 47px; }
+  #wa-activity-filter-title { display: flex; align-items: center; gap: .5rem; }
+  #wa-activity-filter-title > .bi { flex: 0 0 auto; }
   .wa-activity-journal__head { display: flex; align-items: center; justify-content: space-between; gap: .7rem; margin-bottom: 1rem; }
   .wa-activity-journal__head h2 { margin: 0; font-size: 1.1rem; font-weight: 800; }
   .wa-activity-journal__head h2 span { display: inline-grid; place-items: center; background: var(--rc-accent-wash); color: var(--rc-accent-dark); border-radius: 8px; padding: .2rem .5rem; font-size: .75rem; }

@@ -138,6 +138,58 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     end
   end
 
+  test "long saved task labels wrap and Journal select retains shared geometry" do
+    title = "Synthetic extended task title — " + ("LocalizedLongWord" * 4)
+    draft = create_task(title)
+    date = draft.created_at.in_time_zone.to_date
+    path = owner_invitation_composer_path(draft_id: draft.id)
+    visit root_path(start_date: date.iso8601)
+    desktop = ".calendar-grid a[href='#{path}'] .wa-calendar-event-label"
+    mobile = "#month-events a[href='#{path}'] .wa-calendar-event-label"
+    [1440, 1280, 768, 430, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 1000)
+      selector = width >= 768 ? desktop : mobile
+      assert_selector selector, text: "##{draft.id} · #{title}", exact_text: true
+      assert page.evaluate_script(<<~JS, selector)
+        (function(selector) {
+          const node = document.querySelector(selector);
+          const r = node.getBoundingClientRect();
+          const parent = node.closest("a").getBoundingClientRect();
+          return r.width > 0 && node.scrollWidth <= node.clientWidth + 1 &&
+            r.left >= parent.left - 1 && r.right <= parent.right + 1 &&
+            r.top >= parent.top - 1 && r.bottom <= parent.bottom + 1 &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
+        })(arguments[0])
+      JS
+    end
+
+    visit owner_activity_events_path(kind: "invitation_draft")
+    trigger = ".wa-activity-journal__filters .rc-select-trigger"
+    assert_selector trigger
+    [1440, 1280, 768, 430, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 1000)
+      assert page.evaluate_script(<<~JS)
+        (() => {
+          const button = document.querySelector(".wa-activity-journal__filters .rc-select-trigger");
+          const label = button.querySelector(".rc-select-display").getBoundingClientRect();
+          const caret = button.querySelector(".rc-select-caret").getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          return getComputedStyle(button).display === "flex" &&
+            caret.left >= label.right - 1 && caret.right <= bounds.right + 1 &&
+            caret.top >= bounds.top - 1 && caret.bottom <= bounds.bottom + 1 &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
+        })()
+      JS
+    end
+    find(trigger).click
+    assert_selector ".rc-select-menu[role='listbox']", visible: true
+    find(trigger).send_keys(:escape)
+    assert_selector "#{trigger}[aria-expanded='false']"
+    assert_selector "#activity-results a[href='#{path}']"
+  ensure
+    page.driver.browser.manage.window.resize_to(1400, 1400)
+  end
+
   private
 
   def refresh_calendar
