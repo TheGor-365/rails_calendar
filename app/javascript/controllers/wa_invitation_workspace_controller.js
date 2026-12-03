@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { requestConfirmation } from "../lib/wa_confirmation"
 
 // Private single-screen composer. Paid requests originate only from an
 // explicit action in this connected screen and a current server authorization.
@@ -30,7 +31,15 @@ export default class extends Controller {
       event.returnValue = ""
     }
     this.guardSelectionVisit = event => {
-      if (this.selectionEditing && this.selectionDirty && !window.confirm(this.t("selection_leave_warning"))) event.preventDefault()
+      if (event.defaultPrevented || !this.selectionEditing || !this.selectionDirty) return
+      const destination = event.detail?.url
+      if (this.selectionVisitApproval && this.selectionVisitApproval === destination) {
+        this.selectionVisitApproval = null
+        return
+      }
+      event.preventDefault()
+      if (!destination || this.busy || this.selectionVisitPending) return
+      this.confirmSelectionVisit(destination)
     }
     this.selectionForm = this.createFormTarget
     this.selectionForm.addEventListener("input", this.markSelectionDirty)
@@ -50,6 +59,37 @@ export default class extends Controller {
     this.selectionForm?.removeEventListener("change", this.markSelectionDirty)
     document.removeEventListener("turbo:before-visit", this.guardSelectionVisit)
     window.removeEventListener("beforeunload", this.guardSelectionUnload)
+  }
+
+  // Browser-managed reload/close still needs beforeunload until durable
+  // recovery exists. Application-controlled visits use the shared White Atlas dialog.
+  async confirmSelectionVisit(destination) {
+    let url
+    try { url = new URL(destination, location.href) } catch (_) { return }
+    if (url.origin !== location.origin || !["http:", "https:"].includes(url.protocol)) return
+    const dialog = document.querySelector("dialog.wa-confirm-dialog")
+    const source = location.href
+    const draft = this.draft
+    const edit = this.selectionEditIdentity
+    const current = () => this.connected && this.selectionEditing && this.selectionDirty &&
+      !this.busy && this.draft === draft && this.selectionEditIdentity === edit && location.href === source
+    this.selectionVisitPending = true
+    try {
+      const approved = await requestConfirmation(document, {
+        kind: "discard",
+        title: dialog?.querySelector("#wa-discard-title")?.textContent,
+        message: this.t("selection_leave_warning"),
+        cancel: dialog?.querySelector("[data-wa-page-dialog-target='keepEditing']")?.textContent,
+        approve: dialog?.querySelector("[data-action='wa-page-dialog#confirmDiscard']")?.textContent,
+        isCurrent: current
+      })
+      if (!approved || !current()) return
+      this.selectionVisitApproval = url.href
+      window.Turbo.visit(url.href)
+    } finally {
+      this.selectionVisitApproval = null
+      this.selectionVisitPending = false
+    }
   }
 
   t(key) { return this.copyValue[key] || key }
@@ -211,6 +251,7 @@ export default class extends Controller {
 
   setSelectionEditing(active) {
     this.selectionEditing = active
+    this.selectionEditIdentity = active ? {} : null
     this.selectionDirty = false
     window.removeEventListener("beforeunload", this.guardSelectionUnload)
     this.selectionSaveBlocked = false
