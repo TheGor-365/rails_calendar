@@ -5,7 +5,10 @@ class OwnerArtifactsController < ApplicationController
 
   def index
     @library_kinds = %w[all invitation ai requirements conversation service]
-    @library_kinds.insert(1, "invitation_draft") if ClientRequestPilot.enabled?(request: request)
+    if ClientRequestPilot.enabled?(request: request)
+      @library_kinds.insert(1, "invitation_draft")
+      @saved_task_revision = Activity::SavedTaskRevision.for(workspace: workspace)
+    end
     @kind = @library_kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @artifacts = collection

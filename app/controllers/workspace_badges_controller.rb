@@ -15,6 +15,9 @@ class WorkspaceBadgesController < ApplicationController
         owner_requests: badge(requests, I18n.t("intake.unread_count", count: requests)),
         owner_activity: badge(activity, I18n.t("notifications.unread"))
       } }
+      if params[:saved_tasks] == "1" && current_user.owner_workspace
+        payload[:saved_tasks_revision] = Activity::SavedTaskRevision.for(workspace: current_user.owner_workspace)
+      end
       if current_user.owner_workspace && %w[all unread].include?(params[:notifications])
         filter = params[:notifications]
         scope = filter == "unread" ? Activity::Inbox.unread_for(owner: current_user, request: request) :

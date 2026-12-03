@@ -55,6 +55,31 @@ class SavedTaskNotificationVisibilityTest < ActionDispatch::IntegrationTest
     assert_equal 0, JSON.parse(response.body).dig("badges", "owner_activity", "count")
   end
 
+  test "saved-task revision is opt-in owner scoped and changes only for visible ledger changes" do
+    login(@owner)
+    get workspace_badges_path(participant: @owner.id), as: :json
+    refute JSON.parse(response.body).key?("saved_tasks_revision")
+    path = workspace_badges_path(participant: @owner.id, saved_tasks: "1")
+    get path, as: :json
+    initial = JSON.parse(response.body).fetch("saved_tasks_revision")
+    assert_match(/\A[0-9a-f]{64}\z/, initial)
+    get owner_artifacts_path(kind: "invitation_draft")
+    assert_select "[data-wa-saved-task-surface='library'][data-wa-saved-task-revision=?]", initial
+    get owner_activity_events_path(kind: "invitation_draft")
+    assert_select "[data-wa-saved-task-surface='journal'][data-wa-saved-task-revision=?]", initial
+    create_saved_event(@foreign)
+    get path, as: :json
+    assert_equal initial, JSON.parse(response.body).fetch("saved_tasks_revision")
+    create_saved_event(@workspace)
+    get path, as: :json
+    refute_equal initial, JSON.parse(response.body).fetch("saved_tasks_revision")
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+    get path, as: :json
+    assert_response :not_found
+    get owner_artifacts_path
+    assert_select "[data-wa-saved-task-surface]", count: 0
+  end
+
   test "pilot off denies stored event even to its owner and read all leaves it unread" do
     login(@owner)
     ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"

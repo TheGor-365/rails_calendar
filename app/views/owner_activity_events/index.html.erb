@@ -1,4 +1,5 @@
-<div class="container wa-activity-journal my-4 my-sm-5">
+<div class="container wa-activity-journal my-4 my-sm-5"
+     <% if @saved_task_revision %>data-wa-saved-task-surface="journal" data-wa-saved-task-revision="<%= @saved_task_revision %>" data-wa-saved-task-participant="<%= current_user.id %>"<% end %>>
   <% banner_actions = capture do %>
     <%= link_to rc_icon_label("clipboard-data", t("outbox_health.title")), owner_outbox_health_path, class: "rc-action rc-action--quiet" %>
       <%= link_to rc_icon_label("collection", t("artifact_library.title")), owner_artifacts_path, class: "rc-action rc-action--quiet" %>

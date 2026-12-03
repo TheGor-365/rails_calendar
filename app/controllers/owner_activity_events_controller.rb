@@ -4,7 +4,10 @@ class OwnerActivityEventsController < ApplicationController
 
   def index
     @kinds = ActivityEvent::KINDS.dup
-    @kinds << "invitation_draft" if ClientRequestPilot.enabled?(request: request)
+    if ClientRequestPilot.enabled?(request: request)
+      @kinds << "invitation_draft"
+      @saved_task_revision = Activity::SavedTaskRevision.for(workspace: current_user.owner_workspace)
+    end
     @kind = @kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @from = parse_date(params[:from])
