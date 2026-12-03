@@ -1,5 +1,6 @@
 hy:
   invitation_workspace:
+    selection_leave_warning: "Էջից հեռանալիս առաջադրանքի չպահված փոփոխությունները կկորչեն։ Հեռանա՞լ առանց պահպանելու։"
     selection_edit: "Խմբագրել առաջադրանքը"
     selection_save: "Պահպանել փոփոխությունները"
     selection_cancel: "Չեղարկել և բեռնել պահված առաջադրանքը"
