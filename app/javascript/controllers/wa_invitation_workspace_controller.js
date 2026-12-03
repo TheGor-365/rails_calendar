@@ -160,20 +160,21 @@ export default class extends Controller {
     this.resumeTarget.replaceChildren()
     list.forEach(item => {
       const button = this.button(this.draftLabel(item), () => this.run(() => this.loadDraft(String(item.id))))
-      button.classList.add("wa-inv-workspace__draft-link")
+      button.classList.add("wa-inv-workspace__draft-link", "wa-record-row")
       button.dataset.draftId = String(item.id)
-      button.prepend(this.glyph("file-earmark-text"))
-      const row = document.createElement("div")
-      row.classList.add("d-grid", "gap-1")
-      const metadata = document.createElement("small")
-      metadata.classList.add("rc-hint")
-      metadata.textContent = [
-        this.t("state_" + item.state),
-        this.t("history_created") + ": " + item.created_at_label,
-        this.t("history_updated") + ": " + item.updated_at_label
-      ].join(" · ")
-      row.append(button, metadata)
-      this.resumeTarget.append(row)
+      const icon = this.node("span", "", "wa-record-row__icon")
+      icon.append(this.glyph("file-earmark-text"))
+      const title = this.node("span", this.draftLabel(item), "wa-record-row__title")
+      const metadata = this.node("span", "", "wa-record-row__meta")
+      metadata.append(
+        this.node("span", this.t("state_" + item.state), "wa-record-row__state"),
+        this.node("span", this.t("history_created") + ": " + item.created_at_label),
+        this.node("span", this.t("history_updated") + ": " + item.updated_at_label)
+      )
+      const arrow = this.glyph("chevron-right")
+      arrow.classList.add("wa-record-row__arrow")
+      button.replaceChildren(icon, title, metadata, arrow)
+      this.resumeTarget.append(button)
     })
     this.draftHistoryTarget.hidden = this.selectionEditing || list.length === 0
   }

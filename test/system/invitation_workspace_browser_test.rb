@@ -355,8 +355,10 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     find("summary", text: "Saved drafts").click
     [first, second].each do |draft|
-      assert_selector "button[data-draft-id='#{draft.id}']", text: "##{draft.id} · Repair form", exact_text: true
+      assert_selector "button[data-draft-id='#{draft.id}'] .wa-record-row__title", text: "##{draft.id} · Repair form", exact_text: true
+      assert_selector "button[data-draft-id='#{draft.id}'] .wa-record-row__meta", text: "Created:"
     end
+    assert_record_geometry("button[data-draft-id='#{first.id}']")
     find("button[data-draft-id='#{first.id}']").click
     assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{first.id} · Repair form", exact_text: true
     assert_selector ".wa-inv-workspace[aria-busy='false']"
@@ -367,9 +369,38 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_equal 2, @workspace.invitation_draft_sessions.count
     assert_equal ["Repair form", "Repair form"], [first.reload.title, second.reload.title]
     assert_equal 0, first.ai_spend_entries.count + second.ai_spend_entries.count
+    visit owner_invitation_history_path
+    assert_selector "[data-invitation-draft-id='#{first.id}'] .wa-record-row__meta", text: "Updated:"
+    assert_record_geometry("[data-invitation-draft-id='#{first.id}'] .wa-record-row")
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
   end
 
   private
+
+  def assert_record_geometry(selector)
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      assert_selector selector
+      result = page.evaluate_script(<<~JS, selector)
+        (() => {
+          const row = document.querySelector(arguments[0])
+          const r = row.getBoundingClientRect()
+          const icon = row.querySelector(".wa-record-row__icon").getBoundingClientRect()
+          const title = row.querySelector(".wa-record-row__title").getBoundingClientRect()
+          const meta = row.querySelector(".wa-record-row__meta").getBoundingClientRect()
+          return { gap: title.left - icon.right, inside: meta.left >= r.left - 1 && meta.right <= r.right + 1 &&
+            meta.top >= r.top - 1 && meta.bottom <= r.bottom + 1, right: meta.left >= title.right,
+            page: document.documentElement.scrollWidth, viewport: innerWidth }
+        })()
+      JS
+      assert_operator result["gap"], :>=, 8
+      assert result["inside"], "Metadata outside record at #{width}px"
+      assert result["right"], "Desktop metadata not to right" if width == 1440
+      assert_operator result["page"], :<=, result["viewport"] + 1
+    end
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
 
   def assert_composer_icon_spacing
     gaps = page.evaluate_script(<<~JS)

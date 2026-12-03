@@ -1781,6 +1781,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 
 // Private owner event history, traceable to canonical records.
 @import 'wa_activity_journal';
+@import 'wa_record_rows';
 
 
 // C2.5f — White Atlas bidirectional disclosure motion.

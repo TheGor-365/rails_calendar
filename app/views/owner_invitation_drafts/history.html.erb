@@ -1,10 +1,10 @@
 <% content_for :page_meta do %><meta name="turbo-cache-control" content="no-cache"><% end %>
-<div class="container ws-hub my-4 my-sm-5">
+<div class="container ws-hub wa-invitation-history my-4 my-sm-5">
   <% actions = capture do %>
     <%= link_to rc_icon_label("plus-circle", t("invitation_workspace.new_draft")), owner_invitation_composer_path, class: "rc-action rc-action--primary" %>
     <%= link_to rc_icon_label("send-check", t("e2.sent_title")), owner_invitations_path(anchor: "invitation-history"), class: "rc-action rc-action--quiet" %>
   <% end %>
-  <%= render "shared/wa_banner", icon: "clock-history", path: t("invitation_workspace.path"), title: t("invitation_workspace.history"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
+  <%= render "shared/wa_banner", variant: :detail, icon: "clock-history", path: t("invitation_workspace.path"), title: t("invitation_workspace.history"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
   <%= render "records", drafts: @drafts, count: @draft_count, show_all: false %>
   <div class="d-flex flex-wrap gap-2">
     <% if @draft_page > 1 %>
