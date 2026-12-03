@@ -216,3 +216,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-03 — AI3.2g local PASS / AI3.2h-a
 - Exact e3beb34 local update PASS; both drafts unchanged at startup; owner confirms edit/save in #2 and accepts with duplicate-title correction. Candidate 90afc06 shows permanent #id prefix in list/detail and warns before dirty page departure, with localized copies and browser tests; CI pending. Dirty exit guard is not durable recovery; server checkpoint design remains OPEN. NEXT exact CI → isolated local QA → durable recovery. No migrations, live provider, delivery or release. See Execution Status.
+
+## 2026-12-03 — AI3.2h-a CI rerun and preflight PASS
+- Exact candidate 90afc06, a8f41ea after rerun, and 891bcf9: 12/12 current workflow conclusions SUCCESS. Prior E2 failure did not recur; cause unproven. Operator fetch/scope/HTTP preflight PASS. NEXT guarded isolated update and manual QA; preserve both drafts and :3003. Durable server recovery remains OPEN. No migrations, paid calls or release. See Execution Status.
