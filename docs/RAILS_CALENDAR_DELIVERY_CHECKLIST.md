@@ -1,5 +1,5 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-12-02. NEXT = AI3.2g-b edit/restore UI cumulative CI → isolated local update/QA → interrupted edit recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-12-02. NEXT = AI3.2h-a stable draft IDs and dirty exit guard cumulative CI → isolated local QA → durable interruption recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## AI-first invitation priority (owner directive 2026-11-30)
 [AI-first master and prompt contract](RAILS_CALENDAR_AI_FIRST_INVITATION_MASTER_2026-11-30.md). This overrides the old execution order; CF0 privacy and REL.0 remain mandatory.
@@ -213,3 +213,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-03 — AI3.2g-b edit/restore UI
 - Backend 8d3b872 and docs fafa663 exact CI/Security 8/8 SUCCESS. Candidate e3beb34 includes localized edit/restore/save/cancel and explicit stale conflict handling, browser tests; cumulative CI pending. Unsubmitted edits in memory only, not durable across reload; no started draft edit. NEXT exact CI → isolated :3004 update and manual QA → interruption recovery. Preserve #1/#2, :3003, no paid calls or release. See Execution Status.
+
+## 2026-12-03 — AI3.2g local PASS / AI3.2h-a
+- Exact e3beb34 local update PASS; both drafts unchanged at startup; owner confirms edit/save in #2 and accepts with duplicate-title correction. Candidate 90afc06 shows permanent #id prefix in list/detail and warns before dirty page departure, with localized copies and browser tests; CI pending. Dirty exit guard is not durable recovery; server checkpoint design remains OPEN. NEXT exact CI → isolated local QA → durable recovery. No migrations, live provider, delivery or release. See Execution Status.
