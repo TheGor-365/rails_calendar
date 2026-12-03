@@ -67,6 +67,12 @@ class SavedTaskNotificationVisibilityTest < ActionDispatch::IntegrationTest
     assert_select "[data-wa-saved-task-surface='library'][data-wa-saved-task-revision=?]", initial
     get owner_activity_events_path(kind: "invitation_draft")
     assert_select "[data-wa-saved-task-surface='journal'][data-wa-saved-task-revision=?]", initial
+    get root_path
+    assert_select "[data-wa-saved-task-surface='calendar-month'][data-wa-saved-task-revision=?]", initial
+    get calendar_day_path(date: Time.zone.today.iso8601)
+    assert_select "[data-wa-saved-task-surface='calendar-day'][data-wa-saved-task-revision=?]", initial
+    get calendar_hour_path(date: Time.zone.today.iso8601, hour: 12)
+    assert_select "[data-wa-saved-task-surface='calendar-hour'][data-wa-saved-task-revision=?]", initial
     create_saved_event(@foreign)
     get path, as: :json
     assert_equal initial, JSON.parse(response.body).fetch("saved_tasks_revision")
@@ -77,6 +83,8 @@ class SavedTaskNotificationVisibilityTest < ActionDispatch::IntegrationTest
     get path, as: :json
     assert_response :not_found
     get owner_artifacts_path
+    assert_select "[data-wa-saved-task-surface]", count: 0
+    get root_path
     assert_select "[data-wa-saved-task-surface]", count: 0
   end
 

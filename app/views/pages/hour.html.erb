@@ -1,4 +1,5 @@
-<div class="container my-4 my-sm-5">
+<div class="container my-4 my-sm-5"
+     <% if @saved_task_revision %>data-wa-saved-task-surface="calendar-hour" data-wa-saved-task-revision="<%= @saved_task_revision %>" data-wa-saved-task-participant="<%= current_user.id %>" data-wa-saved-task-view="<%= "#{@selected_date.iso8601}:#{@selected_hour}" %>"<% end %>>
   <div class="content-page">
     <% banner_title = capture do %>
           <time datetime="<%= @hour_start.iso8601 %>"><%= @hour_start.strftime("%H:%M") %></time>
@@ -6,7 +7,7 @@
           <time datetime="<%= @hour_end.iso8601 %>"><%= @hour_end.strftime("%H:%M") %></time>
         <% end %>
   <% banner_metadata = capture do %>
-    <p class="rc-muted mb-0">
+    <p class="rc-muted mb-0" id="calendar-hour-summary">
           <time datetime="<%= @selected_date.iso8601 %>"><%= rc_local_date(@selected_date, format: :rc_full) %></time>
           <span aria-hidden="true">·</span>
           <%= Time.zone.name %> <span aria-hidden="true">·</span>

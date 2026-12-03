@@ -45,7 +45,50 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     assert_equal "Synthetic refresh", find(".wa-activity-journal__filters input[name=q]").value
   end
 
+  test "calendar month day and hour refresh without navigation or replacing creation controls" do
+    freeze_time do
+      first = create_task("Synthetic calendar first")
+      date = first.created_at.in_time_zone.to_date
+      hour = first.created_at.in_time_zone.hour
+
+      visit root_path(start_date: date.iso8601)
+      assert_selector "[data-wa-saved-task-surface='calendar-month']"
+      page.execute_script("window.__calendarScroll = document.querySelector('.calendar-scroll-region')")
+      second = create_task("Synthetic calendar second")
+      refresh_calendar
+      assert_selector ".calendar-grid a[href='#{owner_invitation_composer_path(draft_id: second.id)}']", wait: 10
+      assert_current_path root_path(start_date: date.iso8601)
+      assert page.evaluate_script("document.querySelector('.calendar-scroll-region') === window.__calendarScroll")
+
+      visit calendar_day_path(date: date.iso8601)
+      assert_selector "[data-wa-saved-task-surface='calendar-day']"
+      page.execute_script("window.__calendarScroll = document.querySelector('.rc-day-scroll'); window.__calendarDialog = document.querySelector('.wa-calendar-dialog')")
+      page.execute_script("window.__calendarDialog.showModal(); document.querySelector('#wa-calendar-title').value = 'Unsaved synthetic consultation'")
+      third = create_task("Synthetic calendar third")
+      refresh_calendar
+      assert_selector "[data-wa-badge='owner_activity']", text: "3", exact_text: true, wait: 10
+      assert_no_selector ".wa-calendar-day-recap a[href='#{owner_invitation_composer_path(draft_id: third.id)}']", wait: 0
+      assert_equal "Unsaved synthetic consultation", find("#wa-calendar-title").value
+      page.execute_script("window.__calendarDialog.close()")
+      refresh_calendar
+      assert_selector ".wa-calendar-day-recap a[href='#{owner_invitation_composer_path(draft_id: third.id)}']", wait: 10
+      assert page.evaluate_script("document.querySelector('.rc-day-scroll') === window.__calendarScroll && document.querySelector('.wa-calendar-dialog') === window.__calendarDialog")
+      assert_current_path calendar_day_path(date: date.iso8601)
+
+      visit calendar_hour_path(date: date.iso8601, hour: hour)
+      assert_selector "[data-wa-saved-task-surface='calendar-hour']"
+      fourth = create_task("Synthetic calendar fourth")
+      refresh_calendar
+      assert_selector ".wa-calendar-hour-details a[href='#{owner_invitation_composer_path(draft_id: fourth.id)}']", wait: 10
+      assert_current_path calendar_hour_path(date: date.iso8601, hour: hour)
+    end
+  end
+
   private
+
+  def refresh_calendar
+    page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('wa:saved-task-committed'))")
+  end
 
   def create_task(title)
     InvitationDraftSession.transaction(requires_new: true) do

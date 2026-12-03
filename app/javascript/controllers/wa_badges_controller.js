@@ -65,11 +65,88 @@ export default class extends Controller {
     })
   }
 
+  // Calendar keeps its navigation, scroll containers, and creation controller.
+  // Only replace server-rendered read projections after checking interaction
+  // state both before and after the read; a deferred revision is retried.
+  async refreshCalendar(root, participant, controller) {
+    const surface = root.dataset.waSavedTaskSurface
+    const view = root.dataset.waSavedTaskView
+    const regions = {
+      "calendar-month": [".ws-overview", ".calendar-grid", "#month-events", ".wa-calendar-activity"],
+      "calendar-day": ["#calendar-day-summary", ".rc-time-axis", ".rc-day-canvas", ".wa-calendar-activity"],
+      "calendar-hour": ["#calendar-hour-summary", ".surface-panel"]
+    }[surface]
+    if (!regions || !view) return
+    const href = location.href
+    const requestUrl = new URL(href)
+    requestUrl.hash = ""
+    // Pin the displayed interval even if the original route defaulted to today.
+    if (surface === "calendar-month") requestUrl.searchParams.set("start_date", view)
+    else {
+      const [date, hour] = view.split(":")
+      requestUrl.searchParams.set("date", date)
+      if (surface === "calendar-hour") requestUrl.searchParams.set("hour", hour)
+    }
+    const safe = () => this.connected && !controller.signal.aborted && !this.submitting &&
+      document.visibilityState === "visible" && root.isConnected && location.href === href &&
+      root.dataset.waSavedTaskParticipant === participant && root.dataset.waSavedTaskView === view &&
+      !root.contains(document.activeElement) && !root.querySelector("details[open]") &&
+      !document.querySelector("dialog[open]") && !root.querySelector("[popover]:popover-open") &&
+      !root.querySelector("[data-wa-calendar-create-target='submit']:disabled") &&
+      !root.querySelector("turbo-frame[busy], [aria-busy='true']")
+    if (!safe()) return
+    const response = await fetch(requestUrl, {
+      credentials: "same-origin", cache: "no-store",
+      headers: { Accept: "text/html" }, signal: controller.signal
+    })
+    if (!this.connected || controller.signal.aborted || !root.isConnected) return
+    if ([401, 403, 404].includes(response.status) || response.redirected) {
+      this.clearBadges()
+      return
+    }
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return
+    const fresh = new DOMParser().parseFromString(await response.text(), "text/html")
+    if (!this.connected || controller.signal.aborted || !root.isConnected || location.href !== href) return
+    const next = fresh.querySelector("[data-wa-saved-task-surface]")
+    if (!next || next.dataset.waSavedTaskSurface !== surface ||
+        next.dataset.waSavedTaskParticipant !== participant) {
+      this.clearBadges()
+      return
+    }
+    const revision = next.dataset.waSavedTaskRevision
+    if (!revision || next.dataset.waSavedTaskView !== view || !safe()) return
+    const replacements = regions.map(selector => [root.querySelector(selector), next.querySelector(selector)])
+    if (replacements.some(([current, replacement]) => !current || !replacement)) return
+    // The optional recap can appear or disappear; its agenda anchor stays.
+    const recap = surface === "calendar-day" ? root.querySelector(".wa-calendar-day-recap") : null
+    const freshRecap = surface === "calendar-day" ? next.querySelector(".wa-calendar-day-recap") : null
+    const agenda = surface === "calendar-day" ? root.querySelector(".rc-agenda") : null
+    if (surface === "calendar-day" && !agenda) return
+    const scroll = root.querySelector(".calendar-scroll-region, .rc-day-scroll")
+    const offset = scroll ? { left: scroll.scrollLeft, top: scroll.scrollTop } : null
+    const pageOffset = { left: window.scrollX, top: window.scrollY }
+    for (const [current, replacement] of replacements) {
+      if (current.isEqualNode(replacement)) continue
+      if (current.matches(".rc-day-canvas")) {
+        current.style.setProperty("--rc-max-lanes", replacement.style.getPropertyValue("--rc-max-lanes"))
+      }
+      current.replaceChildren(...replacement.childNodes)
+    }
+    if (recap && freshRecap) {
+      if (!recap.isEqualNode(freshRecap)) recap.replaceChildren(...freshRecap.childNodes)
+    } else if (recap) recap.remove()
+    else if (freshRecap) agenda.before(freshRecap)
+    if (scroll && offset) scroll.scrollTo({ ...offset, behavior: "instant" })
+    window.scrollTo({ ...pageOffset, behavior: "instant" })
+    root.dataset.waSavedTaskRevision = revision
+  }
+
   // Existing polling detects a committed change. Fetch only the current
   // authorized page and replace read-only results, never the filter forms.
   // A busy/focused/open region is retried on the next existing refresh.
   async refreshSavedTasks(root, participant, controller) {
     const surface = root.dataset.waSavedTaskSurface
+    if (surface?.startsWith("calendar-")) return this.refreshCalendar(root, participant, controller)
     const library = surface === "library"
     if (!library && surface !== "journal") return
     const selector = library ? ".wa-requests__records" : "#activity-results"
@@ -183,8 +260,11 @@ export default class extends Controller {
         node.hidden = badge.count === 0
         node.classList.toggle("d-none", badge.count === 0)
       })
-      if (savedTasks && typeof data.saved_tasks_revision === "string" &&
-          data.saved_tasks_revision !== savedTasks.dataset.waSavedTaskRevision) {
+      if (savedTasks && typeof data.saved_tasks_revision !== "string") {
+        this.clearBadges()
+        return
+      }
+      if (savedTasks && data.saved_tasks_revision !== savedTasks.dataset.waSavedTaskRevision) {
         await this.refreshSavedTasks(savedTasks, url.searchParams.get("participant"), controller)
       }
     } catch (_) {

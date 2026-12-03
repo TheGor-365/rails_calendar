@@ -22,12 +22,13 @@ class PagesController < ApplicationController
     last_date = last_visible_day.next_day
     through = Time.zone.local(last_date.year, last_date.month, last_date.day)
 
+    workspace = current_user.owner_workspace if owner_signed_in?
+    set_saved_task_revision(workspace)
     @consultations = Consultation.where(
       "start_time < :through AND end_time > :from",
       from: from, through: through
     ).order(:start_time, :id).to_a
 
-    workspace = current_user.owner_workspace if owner_signed_in?
     @month_invitations = workspace ? workspace.client_request_invitations
       .where(created_at: from...through).order(created_at: :desc).limit(100) : []
     @month_activity = workspace ? Calendar::OwnerActivity.between(
@@ -59,8 +60,9 @@ class PagesController < ApplicationController
     day_start = Time.zone.local(@selected_date.year, @selected_date.month, @selected_date.day)
     day_end = day_start + 1.day
 
-    @consultations = overlapping_consultations(day_start, day_end)
     workspace = current_user.owner_workspace if owner_signed_in?
+    set_saved_task_revision(workspace)
+    @consultations = overlapping_consultations(day_start, day_end)
     @day_invitations = workspace ? workspace.client_request_invitations
       .where(created_at: day_start...day_end).order(created_at: :desc) : []
     @day_activity = workspace ? Calendar::OwnerActivity.between(
@@ -100,8 +102,9 @@ class PagesController < ApplicationController
     @hour_start = Time.zone.local(@selected_date.year, @selected_date.month,
                                   @selected_date.day, @selected_hour)
     @hour_end = @hour_start + 1.hour
-    @consultations = overlapping_consultations(@hour_start, @hour_end)
     workspace = current_user.owner_workspace if owner_signed_in?
+    set_saved_task_revision(workspace)
+    @consultations = overlapping_consultations(@hour_start, @hour_end)
     @hour_activity = workspace ? Calendar::OwnerActivity.between(
       workspace: workspace, from: @hour_start, through: @hour_end, include_invitation_drafts: ClientRequestPilot.enabled?(request: request)
     ) : []
@@ -111,6 +114,13 @@ class PagesController < ApplicationController
   end
 
   private
+
+  # Capture before the projections so an intervening commit remains detectable.
+  def set_saved_task_revision(workspace)
+    if workspace && ClientRequestPilot.enabled?(request: request)
+      @saved_task_revision = Activity::SavedTaskRevision.for(workspace: workspace)
+    end
+  end
 
   def private_owner_calendar_cache
     response.headers["Cache-Control"] = "no-store" if owner_signed_in?
