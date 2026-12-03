@@ -18,8 +18,10 @@
   </details>
   <form class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="createForm" data-action="submit->wa-invitation-workspace#create">
     <section class="surface-panel p-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="selectionEditNotice" hidden>
-      <h2 class="h6 wa-inv-workspace__section-title"><%= rc_icon_label("pencil-square", t("invitation_workspace.selection_edit_title")) %></h2>
-      <p class="rc-hint mb-0"><%= t("invitation_workspace.selection_edit_hint") %></p>
+      <h2 class="h6 wa-inv-workspace__section-title mb-0">
+        <i class="bi bi-pencil-square rc-icon" aria-hidden="true"></i>
+        <span class="rc-action-label" data-wa-invitation-workspace-target="selectionEditTitle"><%= t("invitation_workspace.selection_edit_title") %></span>
+      </h2>
     </section>
     <section class="surface-panel p-3">
       <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("grid", t("invitation_workspace.choose_category")) %></h2>
