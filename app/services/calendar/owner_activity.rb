@@ -62,18 +62,56 @@ module Calendar
       if include_invitation_drafts
         # Canonical timestamps only. Recovery checkpoints never participate.
         # This is a snapshot of creation and latest update, not a full edit log.
-        items.concat(draft_items(workspace: workspace, from: from, through: through))
+        items.concat(task_items(workspace: workspace, from: from, through: through))
       end
       items.sort_by { |item| [item[:created_at], item[:title]] }.reverse
     end
 
-    # Shared canonical read projection for calendar and journal; no persisted events.
-    # Optional bounded journal slice; filters use the app's existing timezone.
-    def self.draft_items(workspace:, from: nil, through: nil, limit: nil)
+    # Caller must already enforce the local owner pilot. Both surfaces share
+    # the same task timeline; durable saves replace only exactly matched
+    # snapshots, never an unrelated update or an older saved revision.
+    # Search remains a display-title search on the bounded journal slice.
+    def self.task_items(workspace:, from: nil, through: nil, limit: nil)
+      events = ActivityEvent.visible_for_owner(include_saved_tasks: true)
+        .where(workspace_id: workspace.id, subject_type: ActivityEvent::DRAFT_SUBJECT_TYPE,
+          kind: ActivityEvent::DRAFT_KINDS)
+      events = events.where("occurred_at >= ?", from) if from
+      events = events.where("occurred_at < ?", through) if through
+      events = events.order(occurred_at: :desc, id: :desc).limit(limit || 250).to_a
+      drafts = workspace.invitation_draft_sessions.where(id: events.map(&:subject_id)).index_by(&:id)
+      durable = events.filter_map do |event|
+        draft = drafts[event.subject_id]
+        next unless draft
+        Activity::Presenter.display(event).merge(
+          title: "##{draft.id} · #{draft.display_title}", event_id: event.id)
+      end
+      items = durable + draft_items(workspace: workspace, from: from, through: through,
+        limit: limit, exclude_recorded: true)
+      items.sort_by! { |item| [item[:created_at], item[:subject_id], item[:status], item[:event_id] || 0] }.reverse!
+      limit ? items.first(limit) : items
+    end
+
+    # Historical canonical timestamps, not an immutable edit log.
+    def self.draft_items(workspace:, from: nil, through: nil, limit: nil, exclude_recorded: false)
       items = []
       { created: :created_at, updated: :updated_at }.each do |action, column|
         scope = workspace.invitation_draft_sessions
         scope = scope.where("updated_at > created_at") if action == :updated
+        if exclude_recorded
+          kind = action == :created ? "invitation_draft_created" : "invitation_draft_selection_saved"
+          # Match against the full ledger, not merely the limited displayed
+          # event slice. Column is from the fixed two-element map above.
+          scope = scope.where(<<~SQL.squish, ActivityEvent::DRAFT_SUBJECT_TYPE, kind)
+            NOT EXISTS (
+              SELECT 1 FROM activity_events
+              WHERE activity_events.workspace_id = invitation_draft_sessions.workspace_id
+              AND activity_events.subject_type = ?
+              AND activity_events.subject_id = invitation_draft_sessions.id
+              AND activity_events.kind = ?
+              AND activity_events.occurred_at = invitation_draft_sessions.#{column}
+            )
+          SQL
+        end
         scope = scope.where(InvitationDraftSession.arel_table[column].gteq(from)) if from
         scope = scope.where(InvitationDraftSession.arel_table[column].lt(through)) if through
         scope = scope.order(column => :desc, id: :desc)

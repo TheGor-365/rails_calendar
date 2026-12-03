@@ -18,7 +18,7 @@ class OwnerActivityEventsController < ApplicationController
     @events = scope.order(occurred_at: :desc, id: :desc).limit(150).to_a
     @draft_activity = nil
     if @kinds.include?("invitation_draft") && @kind.in?(%w[all invitation_draft])
-      @draft_activity = Calendar::OwnerActivity.draft_items(workspace: current_user.owner_workspace,
+      @draft_activity = Calendar::OwnerActivity.task_items(workspace: current_user.owner_workspace,
         from: @from&.beginning_of_day, through: @to&.next_day&.beginning_of_day, limit: 150)
       if @query.present?
         @draft_activity = @draft_activity.select { |item| item[:title].downcase.include?(@query.downcase) }
@@ -28,6 +28,8 @@ class OwnerActivityEventsController < ApplicationController
   end
 
   def export
+    # Saved-task rows remain navigation-only, including durable events.
+    # Keep the existing metadata export boundary: never export private tasks.
     event = current_user.owner_workspace.activity_events.visible_for_owner.find_by(id: params[:id])
     return head :not_found unless event
     payload = {

@@ -7,4 +7,4 @@ en:
     events:
       invitation_draft: "Saved task activity"
     draft_snapshot: "Saved task snapshots"
-    draft_snapshot_hint: "Creation and latest update only, up to 150 recent records in the selected dates. Search applies to this slice; not an immutable event log."
+    draft_snapshot_hint: "Recorded creation and selection saves, plus historical creation and latest-update snapshots where no matching event exists. Up to 150 recent records; search applies to this slice, not a complete edit log."

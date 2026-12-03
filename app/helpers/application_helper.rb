@@ -22,7 +22,7 @@ module ApplicationHelper
   # Shared label for the same activity in month, day, hour and activity history.
   def rc_calendar_activity_status(item)
     status = item[:status].to_s
-    if ActivityEvent::KINDS.include?(status)
+    if (ActivityEvent::KINDS + ActivityEvent::DRAFT_KINDS).include?(status)
       t("activity_journal.events.#{status}")
     else
       t("calendar_actions.states.#{status}", default: status.tr("_", " "))

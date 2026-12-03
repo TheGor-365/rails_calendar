@@ -39,9 +39,9 @@
         <% if @draft_activity.any? %>
           <ul class="wa-record-list">
             <% @draft_activity.each do |item| %>
-              <li data-draft-projection-key="<%= item[:projection_key] %>">
+              <li <%= tag.attributes(data: { draft_projection_key: item[:projection_key], saved_task_event_id: item[:event_id] }) %>>
                 <%= render "owner_invitation_drafts/record_link", title: item[:title], path: item[:path],
-                      state_label: t("calendar_actions.states.#{item[:status]}"),
+                      state_label: rc_calendar_activity_status(item),
                       metadata: [rc_local_datetime(item[:created_at])] %>
               </li>
             <% end %>

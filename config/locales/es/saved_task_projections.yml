@@ -7,4 +7,4 @@ es:
     events:
       invitation_draft: "Actividad de tareas"
     draft_snapshot: "Creación y actualización de tareas"
-    draft_snapshot_hint: "Creación y última actualización, hasta 150 registros recientes en las fechas elegidas. La búsqueda se aplica a esta selección; no es un historial inmutable."
+    draft_snapshot_hint: "Eventos registrados de creación y guardado de la selección, más instantáneas históricas de creación y última actualización sin evento coincidente. Hasta 150 registros recientes; la búsqueda se aplica a esta selección, no al historial completo."
