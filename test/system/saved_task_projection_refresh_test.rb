@@ -190,6 +190,66 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 1400)
   end
 
+  test "day hour disclosure stays inside the fixed canvas at both ends of the day" do
+    date = Date.new(2026, 11, 30)
+    drafts = {}
+    [0, 22, 23].each do |hour|
+      travel_to(Time.zone.local(date.year, date.month, date.day, hour, 30)) do
+        drafts[hour] = create_task("Synthetic calendar disclosure #{hour}")
+        8.times { |i| create_task("Synthetic long disclosure row #{i} " + ("LongWord" * 8)) } if hour == 23
+      end
+    end
+    visit calendar_day_path(date: date.iso8601)
+    [1440, 1280, 768, 430, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 1000)
+      hours = [1440, 390].include?(width) ? [0, 22, 23] : [23]
+      hours.each do |hour|
+        selector = ".wa-calendar-hour-activity[data-calendar-hour='#{hour}']"
+        summary = find("#{selector} > summary")
+        page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", summary)
+        before = page.evaluate_script(<<~JS, selector)
+          (function(selector) {
+            const card = document.querySelector(selector);
+            return [card.offsetTop, card.offsetHeight, card.closest(".rc-day-canvas").offsetHeight];
+          })(arguments[0])
+        JS
+        summary.send_keys(:space)
+        assert_selector "#{selector}[open]"
+        assert_selector "#{selector} .wa-calendar-hour-activity__entry", count: hour == 23 ? 9 : 1
+        assert page.evaluate_script(<<~JS, selector, before, hour)
+          (function(selector, before, hour) {
+            const card = document.querySelector(selector);
+            const canvas = card.closest(".rc-day-canvas");
+            const summary = card.querySelector("summary").getBoundingClientRect();
+            const body = card.querySelector(".wa-calendar-hour-activity__body");
+            const panel = body.getBoundingClientRect();
+            const bounds = canvas.getBoundingClientRect();
+            return card.offsetTop === before[0] && card.offsetHeight === before[1] &&
+              canvas.offsetHeight === before[2] && panel.height > 0 &&
+              panel.top >= bounds.top && panel.bottom <= bounds.bottom &&
+              panel.left >= bounds.left && panel.right <= bounds.right + 1 &&
+              (hour >= 12 ? panel.bottom <= summary.top : panel.top >= summary.bottom) &&
+              document.documentElement.scrollWidth <= innerWidth + 1 &&
+              (hour !== 23 || body.scrollHeight > body.clientHeight);
+          })(arguments[0], arguments[1], arguments[2])
+        JS
+        summary.send_keys(:space)
+        assert_no_selector "#{selector}[open]"
+      end
+    end
+    selector = ".wa-calendar-hour-activity[data-calendar-hour='23']"
+    summary = find("#{selector} > summary")
+    page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", summary)
+    summary.click
+    assert_selector "#{selector}[open]"
+    link = find("#{selector} a[href='#{owner_invitation_composer_path(draft_id: drafts.fetch(23).id)}']")
+    page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", link)
+    link.click
+    assert_current_path owner_invitation_composer_path(draft_id: drafts.fetch(23).id)
+  ensure
+    page.driver.browser.manage.window.resize_to(1400, 1400)
+  end
+
   private
 
   def refresh_calendar

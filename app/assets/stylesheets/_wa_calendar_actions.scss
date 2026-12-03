@@ -195,7 +195,8 @@
 .wa-calendar-activity__links { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 
 // Activity cards are anchored to their true hour on the 42px/hour day canvas.
-// Expanded details float above neighboring rows without changing consultation coordinates.
+// Keep the summary anchored; the floating body opens toward the larger half
+// of the fixed canvas, never below its last hour or outside its scrollport.
 .wa-calendar .rc-day-canvas { position: relative; }
 .wa-calendar-hour-activity {
   position: absolute; right: 8px; width: min(46%, 480px); z-index: 8;
@@ -221,14 +222,33 @@
 .wa-calendar-hour-activity__label small { flex: 0 0 auto; font-size: .63rem; color: var(--rc-muted); }
 .wa-calendar-hour-activity__chevron { font-size: .68rem; color: var(--rc-accent); transition: transform .25s ease; }
 .wa-calendar-hour-activity[open] .wa-calendar-hour-activity__chevron { transform: rotate(180deg); }
-.wa-calendar-hour-activity__body { padding: .3rem .5rem .55rem; display: grid; gap: .35rem; max-height: 340px; overflow-y: auto; }
+.wa-calendar-hour-activity__body {
+  position: absolute; top: calc(100% + 4px); right: -1px; width: calc(100% + 2px);
+  padding: .5rem; display: grid; gap: .35rem;
+  max-height: min(340px, 50vh); max-height: min(340px, 50dvh);
+  overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--ws-border, var(--rc-line)); border-radius: 10px;
+  background: var(--ws-paper, #fff); box-shadow: var(--ws-shadow-up, var(--rc-shadow));
+}
+.wa-calendar-hour-activity--opens-up > .wa-calendar-hour-activity__body {
+  top: auto; bottom: calc(100% + 4px);
+}
+@supports not selector(details::details-content) {
+  .wa-calendar-hour-activity:not([open]) > .wa-calendar-hour-activity__body { display: none; }
+}
+@media (max-width: 575.98px) {
+  // Summary is 54% of canvas; 170% of summary uses at most 92% of canvas.
+  .wa-calendar-hour-activity__body { width: 170%; }
+}
 .wa-calendar-hour-activity__entry {
   display: flex; justify-content: space-between; gap: .5rem; align-items: center;
   background: #f7faf9; border: 1px solid #e0ece8; border-radius: 8px;
   padding: .5rem; color: var(--rc-ink); text-decoration: none;
 }
 .wa-calendar-hour-activity__entry:hover { background: #e7f6ef; color: var(--rc-accent-dark); }
-.wa-calendar-hour-activity__entry > span { display: grid; gap: .15rem; min-width: 0; }
+.wa-calendar-hour-activity__entry > span { display: grid; grid-template-columns: 1rem minmax(0, 1fr); align-items: baseline; gap: .15rem .5rem; min-width: 0; flex: 1; }
+.wa-calendar-hour-activity__entry > span > small { grid-column: 2; overflow-wrap: anywhere; }
+.wa-calendar-hour-activity__entry > i { flex: 0 0 auto; }
 .wa-calendar-hour-activity__entry strong { overflow-wrap: anywhere; font-size: .76rem; }
 .wa-calendar-hour-activity__entry small { color: var(--rc-muted); font-size: .67rem; }
 .wa-calendar-hour-activity__entry i { color: var(--rc-accent); }

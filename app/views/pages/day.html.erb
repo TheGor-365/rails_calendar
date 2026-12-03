@@ -136,10 +136,10 @@
           <%# Activity records belong to their actual creation hour, not a detached list only. %>
           <% if owner_signed_in? %>
             <% @day_activity_by_hour.each do |hour, entries| %>
-              <details class="wa-calendar-hour-activity <%= 'wa-calendar-hour-activity--past' if entries.all? { |entry| entry[:created_at] < Time.current } %>"
-                       data-controller="wa-accordion" data-calendar-hour="<%= hour %>"
+              <details class="wa-calendar-hour-activity <%= 'wa-calendar-hour-activity--past' if entries.all? { |entry| entry[:created_at] < Time.current } %> <%= 'wa-calendar-hour-activity--opens-up' if hour >= 12 %>"
+                       data-calendar-hour="<%= hour %>"
                        style="top: <%= hour * Calendar::DayEventLayout::HOUR_HEIGHT_PX + 3 %>px">
-                <summary data-action="click->wa-accordion#toggle"
+                <summary
                          aria-label="<%= format('%02d:00', hour) %> · <%= entries.size %>">
                   <span class="wa-calendar-hour-activity__icon"><i class="bi bi-<%= entries.first[:icon] %>" aria-hidden="true"></i></span>
                   <span class="wa-calendar-hour-activity__label"><strong><%= truncate(entries.first[:title], length: 45) %></strong>
@@ -147,7 +147,7 @@
                   </span>
                   <i class="bi bi-chevron-down wa-calendar-hour-activity__chevron" aria-hidden="true"></i>
                 </summary>
-                <div class="wa-calendar-hour-activity__body" data-wa-accordion-target="content">
+                <div class="wa-calendar-hour-activity__body">
                   <% entries.each do |entry| %>
                     <%= link_to entry[:path], class: "wa-calendar-hour-activity__entry" do %>
                       <span><i class="bi bi-<%= entry[:icon] %>" aria-hidden="true"></i>

@@ -1799,30 +1799,30 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
     // Floating disclosures must not interpolate height or clip their panels.
     // The details-content box retains native visibility semantics.
     details:is(.wa-requests__more, .wa-threads__more, .rc-locale-switcher,
-      .wa-calendar-create-menu__details, .wa-ai-dock)::details-content {
+      .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock)::details-content {
       opacity: 0;
       transition: opacity var(--wa-menu-exit) ease-in,
         content-visibility var(--wa-menu-exit) allow-discrete;
     }
     details:is(.wa-requests__more, .wa-threads__more, .rc-locale-switcher,
-      .wa-calendar-create-menu__details, .wa-ai-dock)[open]::details-content {
+      .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock)[open]::details-content {
       opacity: 1;
       transition-duration: var(--wa-menu-enter);
       transition-timing-function: var(--wa-menu-ease);
     }
     details:is(.wa-requests__more, .wa-threads__more, .rc-locale-switcher,
-      .wa-calendar-create-menu__details, .wa-ai-dock):not([open]) > :not(summary) {
+      .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock):not([open]) > :not(summary) {
       pointer-events: none;
     }
     // Disable old one-way keyframes on the calendar menu.
     .wa-calendar .wa-calendar-create-menu__items { animation: none; }
     @supports (interpolate-size: allow-keywords) {
       details:not([data-controller~="wa-accordion"]):not(:is(.wa-requests__more,
-        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-ai-dock)) {
+        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock)) {
         interpolate-size: allow-keywords;
       }
       details:not([data-controller~="wa-accordion"]):not(:is(.wa-requests__more,
-        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-ai-dock))::details-content {
+        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock))::details-content {
         block-size: 0;
         overflow: clip;
         opacity: 0;
@@ -1831,7 +1831,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
           content-visibility var(--wa-menu-exit) allow-discrete;
       }
       details:not([data-controller~="wa-accordion"]):not(:is(.wa-requests__more,
-        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-ai-dock))[open]::details-content {
+        .wa-threads__more, .rc-locale-switcher, .wa-calendar-create-menu__details, .wa-calendar-hour-activity, .wa-ai-dock))[open]::details-content {
         block-size: auto;
         opacity: 1;
         transition-duration: var(--wa-menu-enter);
