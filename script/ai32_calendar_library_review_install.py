@@ -22,7 +22,7 @@ DB = "rails_calendar_ai32_20261201172708_25855"
 PG = Path("/usr/lib/postgresql/16/bin")
 RUBY = HOME / ".asdf/installs/ruby/3.4.13/bin"
 NODE = HOME / ".asdf/installs/nodejs/22.23.4/bin"
-OLD = 1186718
+OLD = 1233925
 SOURCE = 20484
 ARGS = ["-h", "/var/run/postgresql", "-p", "5432", "-U", "gor", "-w"]
 PG_ENV = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
@@ -143,7 +143,19 @@ for item in Path(f"/proc/{OLD}/environ").read_bytes().split(b"\0"):
 require(env.get("RAILS_ENV") == "development" and env.get("RACK_ENV") == "development"
         and env.get("RC_LOCAL_CLIENT_REQUESTS_ENABLED") == "true"
         and env.get("RC_GROK_ENABLED") == "false", "Review environment guard failed")
+# A running Rails process may carry Bundler's bootstrapping environment.
+# Fresh Ruby/Bundler commands must not preload the previous bundle or its setup.
+for key in list(env):
+    if key.startswith("BUNDLER_ORIG_") or key in {
+        "RUBYOPT", "RUBYLIB", "BUNDLE_BIN_PATH", "BUNDLER_VERSION", "BUNDLER_SETUP"
+    }:
+        env.pop(key, None)
 env["PATH"] = f"{RUBY}:{NODE}:" + env.get("PATH", "")
+env["BUNDLE_GEMFILE"] = str(ROOT / "Gemfile")
+env["BUNDLE_FROZEN"] = "true"
+env["BUNDLE_CLEAN"] = "false"
+app_config = Path(env.get("BUNDLE_APP_CONFIG") or str(ROOT / ".bundle"))
+env["BUNDLE_APP_CONFIG"] = str((ROOT / app_config).resolve())
 for executable in (RUBY / "ruby", RUBY / "bundle", NODE / "npm",
                    PG / "psql", PG / "pg_dump", PG / "pg_restore"):
     require(executable.is_file(), "Pinned executable missing: " + executable.name)
@@ -166,10 +178,15 @@ backup = Path(tempfile.mkdtemp(prefix="ai32_recovery_review_", dir=PRIVATE))
 log = backup / "installation.log"
 print("PRIVATE_BACKUP_DIR:", backup, flush=True)
 
-def logged(args):
+def logged(args, label=None, command_env=None):
+    label = label or Path(args[0]).name
+    print("PHASE:", label, flush=True)
     with log.open("a") as stream:
-        result = sp.run(args, env=env, stdout=stream, stderr=sp.STDOUT)
-    require(result.returncode == 0, "Command failed; private log: " + str(log))
+        stream.write("\n=== " + label + " ===\n")
+        stream.flush()
+        result = sp.run(args, env=env if command_env is None else command_env,
+                        stdout=stream, stderr=sp.STDOUT)
+    require(result.returncode == 0, f"{label} failed (exit {result.returncode}); private log: {log}")
 
 runner = [str(RUBY / "ruby"), "bin/rails", "runner"]
 guard = """
@@ -206,6 +223,49 @@ require(sha(archive) == digest and snapshot() == before and versions(DB) == befo
         "Backup or baseline changed")
 print("FRESH_BACKUP_CHECKSUM_AND_FULL_READ=PASS", flush=True)
 
+# Prepare the exact target bundle while BOTH existing servers stay online.
+# These manifests contain no relative path/git gems; preserve configured gem
+# locations, forbid lockfile changes and explicitly disable gem cleanup.
+stage = backup / "target-bundle"
+stage.mkdir(mode=0o700)
+manifests = ("Gemfile", "Gemfile.lock")
+for name in manifests:
+    (stage / name).write_bytes(sp.check_output(["git", "show", f"{NEXT}:{name}"]))
+
+def verify_manifests():
+    for name in manifests:
+        require(git("hash-object", str(stage / name)) == git("rev-parse", f"{NEXT}:{name}"),
+                "Staged manifest changed: " + name)
+
+verify_manifests()
+stage_env = dict(env, BUNDLE_GEMFILE=str(stage / "Gemfile"))
+bundle = str(RUBY / "bundle")
+rack_probe = [bundle, "exec", str(RUBY / "ruby"), "-e",
+              'require "rack"; abort "Wrong Rack" unless Gem.loaded_specs.fetch("rack").version.to_s == "3.2.9"; puts "Rack 3.2.9 loaded"']
+
+def ensure_target_bundle(command_env, label):
+    print("PHASE:", label + " bundle check", flush=True)
+    with log.open("a") as stream:
+        stream.write("\n=== " + label + " bundle check ===\n")
+        stream.flush()
+        check = sp.run([bundle, "check"], env=command_env,
+                       stdout=stream, stderr=sp.STDOUT)
+    if check.returncode != 0:
+        logged([bundle, "install"], label + " frozen bundle install", command_env)
+    logged([bundle, "check"], label + " final bundle check", command_env)
+    logged(rack_probe, label + " Rack activation", command_env)
+
+ensure_target_bundle(stage_env, "STAGED_TARGET")
+verify_manifests()
+require(git("rev-parse", "HEAD") == BASE and not git("status", "--porcelain"),
+        "Staging changed review worktree")
+require(listeners(3004) == {OLD} and http(3004, "/sign_in") == "200",
+        "Review changed during dependency preparation")
+source_guard()
+require(snapshot() == before and versions(DB) == before_versions and sha(archive) == digest,
+        "Baseline changed during dependency preparation")
+print("TARGET_RACK_PREPARED_WHILE_SERVERS_ONLINE=PASS", flush=True)
+
 def build():
     logged([str(NODE / "npm"), "run", "build"])
     logged([str(NODE / "npm"), "run", "build:css"])
@@ -229,7 +289,10 @@ def start(label):
 # No schema changes are permitted. Restart old code only on a verified unchanged baseline.
 try:
     source_guard()
-    require(listeners(3004) == {OLD}, "Review PID changed")
+    require(listeners(3004) == {OLD} and Path(f"/proc/{OLD}/cwd").resolve() == ROOT.resolve(),
+            "Review PID or worktree changed")
+    require(snapshot() == before and versions(DB) == before_versions,
+            "Review baseline changed before stop")
     print("=== STOP REVIEW ONLY ===", flush=True)
     os.kill(OLD, signal.SIGTERM)
     for _ in range(60):
@@ -240,17 +303,13 @@ try:
     source_guard()
     require(snapshot() == before and versions(DB) == before_versions, "Review data changed before checkout")
     run(["git", "checkout", "--detach", NEXT])
-    env["BUNDLE_FROZEN"] = "true"
-    with log.open("a") as stream:
-        check = sp.run([str(RUBY / "bundle"), "check"], env=env,
-                       stdout=stream, stderr=sp.STDOUT)
-    if check.returncode != 0:
-        logged([str(RUBY / "bundle"), "install"])
-    logged([str(RUBY / "bundle"), "check"])
+    # Recheck using the real worktree manifest/config. Never assume that a
+    # successful staged bundle check proves activation in the application.
+    ensure_target_bundle(env, "CHECKED_OUT_TARGET")
     logged(runner + [guard + """
       abort "Pending migrations" unless pending.empty?
       abort "Wrong Rack" unless Gem.loaded_specs.fetch("rack").version.to_s == "3.2.9"
-    """])
+    """], "CHECKED_OUT_TARGET Rails DB/schema/Rack guard")
     print("RACK_3_2_9_AND_SCHEMA=PASS", flush=True)
     build()
     require(not git("status", "--porcelain"), "Build or bundle changed tracked files")
