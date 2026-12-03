@@ -1,5 +1,6 @@
 ru:
   invitation_workspace:
+    selection_leave_warning: "Несохранённые изменения задания будут потеряны при уходе со страницы. Уйти без сохранения?"
     selection_edit: "Редактировать задание"
     selection_save: "Сохранить изменения"
     selection_cancel: "Отменить и загрузить сохранённое"
