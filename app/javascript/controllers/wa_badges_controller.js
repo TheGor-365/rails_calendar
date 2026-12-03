@@ -4,7 +4,9 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static values = { url: String, role: String }
   connect() {
-    if (window.self !== window.top) return
+    this.embedded = window.self !== window.top
+    if (this.embedded && (!this.embeddedFrame() || this.roleValue !== "owner" ||
+        !this.element.querySelector("[data-wa-saved-task-surface], [data-wa-live-notifications]"))) return
     this.connected = true
     this.feedRevision = null
     this.requestsRevision = null
@@ -27,12 +29,26 @@ export default class extends Controller {
     window.addEventListener("focus", this.refresh)
     this.element.addEventListener("turbo:submit-start", this.startSubmit)
     this.element.addEventListener("turbo:submit-end", this.endSubmit)
-    this.timer = window.setInterval(this.refresh, 20000)
+    if (this.embedded) {
+      // Only the actual same-origin parent can request a read or revoke the view.
+      // No record data, URLs or credentials travel in these messages.
+      this.onEmbeddedSignal = event => {
+        if (event.origin !== location.origin || event.source !== window.parent || !this.embeddedFrame()) return
+        if (event.data?.type === "wa:embedded-projection-denied") {
+          this.saveRefreshPending = false
+          this.abort?.abort()
+          this.clearBadges()
+        } else if (event.data?.type === "wa:embedded-projection-tick") this.refresh()
+      }
+      window.addEventListener("message", this.onEmbeddedSignal)
+    } else this.timer = window.setInterval(this.refresh, 20000)
     this.refresh()
   }
 
   disconnect() {
+    if (!this.connected) return
     this.connected = false
+    if (this.onEmbeddedSignal) window.removeEventListener("message", this.onEmbeddedSignal)
     this.saveRefreshPending = false
     if (this.onSavedTask) window.removeEventListener("wa:saved-task-committed", this.onSavedTask)
     window.clearInterval(this.timer)
@@ -43,12 +59,43 @@ export default class extends Controller {
     this.element.removeEventListener("turbo:submit-end", this.endSubmit)
   }
 
+  embeddedFrame() {
+    try {
+      const frame = window.frameElement
+      return frame?.hasAttribute("data-wa-embedded-page") &&
+        frame.closest("dialog.wa-page-dialog[open]") &&
+        frame.contentDocument === document ? frame : null
+    } catch (_) { return null }
+  }
+
+  activePage() {
+    return document.visibilityState === "visible" && (!this.embedded || Boolean(this.embeddedFrame()))
+  }
+
+  embeddedBusy() {
+    if (!this.embedded) return false
+    const frame = this.embeddedFrame()
+    return !frame || frame.dataset.waDirty === "true" || frame.dataset.waSubmitting === "true" ||
+      Boolean(frame.ownerDocument.querySelector("dialog.wa-confirm-dialog[open]"))
+  }
+
+  signalEmbedded(type) {
+    if (this.embedded || this.roleValue !== "owner") return
+    const frame = this.element.querySelector("dialog.wa-page-dialog[open] iframe[data-wa-embedded-page]")
+    try {
+      if (frame?.contentDocument?.location.origin === location.origin) {
+        frame.contentWindow.postMessage({ type }, location.origin)
+      }
+    } catch (_) { /* A navigated or inaccessible frame is not an active projection. */ }
+  }
+
   visibilityChanged() {
     if (document.visibilityState === "visible") this.refresh()
     else this.abort?.abort()
   }
 
   clearBadges() {
+    this.signalEmbedded("wa:embedded-projection-denied")
     this.element.querySelectorAll("[data-wa-live-notifications], [data-wa-live-requests]").forEach(node => node.replaceChildren())
     // Fail closed for already-rendered private projections on access loss.
     this.element.querySelectorAll("[data-wa-saved-task-surface]").forEach(node => {
@@ -88,7 +135,7 @@ export default class extends Controller {
       if (surface === "calendar-hour") requestUrl.searchParams.set("hour", hour)
     }
     const safe = () => this.connected && !controller.signal.aborted && !this.submitting &&
-      document.visibilityState === "visible" && root.isConnected && location.href === href &&
+      this.activePage() && !this.embeddedBusy() && root.isConnected && location.href === href &&
       root.dataset.waSavedTaskParticipant === participant && root.dataset.waSavedTaskView === view &&
       !root.contains(document.activeElement) && !root.querySelector("details[open]") &&
       !document.querySelector("dialog[open]") && !root.querySelector("[popover]:popover-open") &&
@@ -167,7 +214,7 @@ export default class extends Controller {
     const filters = () => form ? new URLSearchParams(new FormData(form)).toString() : ""
     const filterSnapshot = filters()
     const safe = () => this.connected && !controller.signal.aborted && !this.submitting &&
-      document.visibilityState === "visible" && root.isConnected && region?.isConnected &&
+      this.activePage() && !this.embeddedBusy() && root.isConnected && region?.isConnected &&
       location.href === href && root.dataset.waSavedTaskParticipant === participant &&
       !region.contains(document.activeElement) && !region.querySelector("details[open]") &&
       !document.querySelector("dialog[open]") &&
@@ -210,7 +257,8 @@ export default class extends Controller {
   }
 
   async refresh() {
-    if (!this.connected || this.submitting || !this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
+    if (!this.connected || this.submitting || !this.hasUrlValue || !this.activePage() || this.abort) return
+    this.signalEmbedded("wa:embedded-projection-tick")
     this.saveRefreshPending = false
     const controller = new AbortController()
     this.abort = controller
@@ -239,14 +287,15 @@ export default class extends Controller {
       }
       if (!response.ok) return
       const data = await response.json()
-      if (controller.signal.aborted || !this.connected) return
+      if (controller.signal.aborted || !this.connected || !this.activePage()) return
       if (data.role !== this.roleValue) { this.clearBadges(); return }
-      if (feed && feed.isConnected && !this.submitting && !feed.contains(document.activeElement) &&
+      if (feed && feed.isConnected && !this.submitting && !this.embeddedBusy() &&
+          !feed.contains(document.activeElement) && !document.querySelector("dialog[open]") &&
           typeof data.notifications?.html === "string") {
         feed.innerHTML = data.notifications.html
         this.feedRevision = data.notifications.revision
       }
-      if (requests && requests.isConnected && !this.submitting && !requests.contains(document.activeElement) &&
+      if (requests && requests.isConnected && !this.submitting && !this.embeddedBusy() && !requests.contains(document.activeElement) &&
           !requests.querySelector("details[open]") && typeof data.requests?.html === "string") {
         requests.innerHTML = data.requests.html
         this.requestsRevision = data.requests.revision

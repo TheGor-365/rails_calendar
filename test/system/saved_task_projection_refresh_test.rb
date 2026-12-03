@@ -84,6 +84,60 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     end
   end
 
+  test "open hour dialog refreshes through parent polling across browser windows" do
+    freeze_time do
+      first = create_task("Synthetic embedded first")
+      date = first.created_at.in_time_zone.to_date
+      hour = first.created_at.in_time_zone.hour
+      visit calendar_day_path(date: date.iso8601)
+      find(".rc-time-axis a[href='#{calendar_hour_path(date: date.iso8601, hour: hour)}']").click
+      assert_selector "dialog.wa-page-dialog[open]"
+      within_frame(find("iframe[data-wa-embedded-page]")) do
+        assert_selector ".wa-calendar-hour-details a[href='#{owner_invitation_composer_path(draft_id: first.id)}']"
+        page.execute_script("window.__embeddedIdentity = document.querySelector('.surface-panel'); document.activeElement.blur()")
+      end
+
+      second = nil
+      other = open_new_window
+      begin
+        within_window(other) do
+          visit owner_artifacts_path(kind: "invitation_draft")
+          second = create_task("Synthetic embedded second")
+          page.execute_script("window.dispatchEvent(new Event('wa:saved-task-committed'))")
+          assert_selector "[data-invitation-draft-id='#{second.id}']", wait: 10
+        end
+        # No synthetic event in the receiving window: focus/visibility or the
+        # existing parent interval must drive the real iframe read.
+        assert_selector "dialog.wa-page-dialog[open]"
+        within_frame(find("iframe[data-wa-embedded-page]")) do
+          assert_selector ".wa-calendar-hour-details a[href='#{owner_invitation_composer_path(draft_id: second.id)}']", wait: 30
+          assert page.evaluate_script("document.querySelector('.surface-panel') === window.__embeddedIdentity")
+        end
+        assert_current_path calendar_day_path(date: date.iso8601)
+        assert_selector "dialog.wa-page-dialog[open]", count: 1
+      ensure
+        other.close
+      end
+    end
+  end
+
+  test "parent access denial clears an open private projection in its iframe" do
+    first = create_task("Synthetic embedded private")
+    date = first.created_at.in_time_zone.to_date
+    hour = first.created_at.in_time_zone.hour
+    visit calendar_day_path(date: date.iso8601)
+    find(".rc-time-axis a[href='#{calendar_hour_path(date: date.iso8601, hour: hour)}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector ".wa-calendar-hour-details a[href='#{owner_invitation_composer_path(draft_id: first.id)}']"
+    end
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+    page.execute_script("window.dispatchEvent(new Event('wa:saved-task-committed'))")
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_no_selector ".wa-calendar-hour-details", wait: 10
+      assert_no_selector "[data-wa-saved-task-surface]"
+    end
+  end
+
   private
 
   def refresh_calendar
