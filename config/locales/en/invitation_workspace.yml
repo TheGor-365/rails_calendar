@@ -1,5 +1,6 @@
 en:
   invitation_workspace:
+    selection_leave_warning: "Unsaved task changes will be lost if you leave this page. Leave without saving?"
     selection_edit: "Edit task"
     selection_save: "Save changes"
     selection_cancel: "Cancel and reload saved task"
