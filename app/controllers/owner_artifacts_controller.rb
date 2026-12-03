@@ -4,12 +4,22 @@ class OwnerArtifactsController < ApplicationController
   before_action :require_owner!
 
   def index
-    @kind = %w[all invitation ai requirements conversation service].include?(params[:kind]) ? params[:kind] : "all"
+    @library_kinds = %w[all invitation ai requirements conversation service]
+    @library_kinds.insert(1, "invitation_draft") if ClientRequestPilot.enabled?(request: request)
+    @kind = @library_kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @artifacts = collection
     @artifacts = @artifacts.sort_by { |item| [item[:created_at], item[:id]] }.reverse.first(100)
+    if @library_kinds.include?("invitation_draft")
+      # Independent bounded slice: older drafts must not be crowded out by AI artifacts.
+      workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(100).each do |draft|
+        @artifacts << { kind: "invitation_draft", id: draft.id, draft: draft,
+          title: draft.display_title, created_at: draft.created_at, sort_at: draft.updated_at }
+      end
+      @artifacts = @artifacts.sort_by { |item| [item[:sort_at] || item[:created_at], item[:id], item[:kind]] }.reverse
+    end
     @kind_counts = @artifacts.group_by { |item| item[:kind] }.transform_values(&:size)
-    @latest_at = @artifacts.first&.dig(:created_at)
+    @latest_at = @artifacts.map { |item| item[:sort_at] || item[:created_at] }.max
     response.headers["Cache-Control"] = "private, no-store"
   end
 

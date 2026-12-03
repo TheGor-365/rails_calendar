@@ -1,0 +1,10 @@
+es:
+  artifact_library:
+    kinds:
+      invitation_draft: "Tareas guardadas"
+    draft_slice: "Hasta 100 tareas recientes, además de los documentos existentes. Abra el historial de borradores para ver todas."
+  activity_journal:
+    events:
+      invitation_draft: "Actividad de tareas"
+    draft_snapshot: "Creación y actualización de tareas"
+    draft_snapshot_hint: "Creación y última actualización, hasta 150 registros recientes en las fechas elegidas. La búsqueda se aplica a esta selección; no es un historial inmutable."

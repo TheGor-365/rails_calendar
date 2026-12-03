@@ -17,16 +17,11 @@
     <ul class="wa-record-list">
       <% drafts.each do |draft| %>
         <li data-invitation-draft-id="<%= draft.id %>">
-          <%= link_to owner_invitation_composer_path(draft_id: draft.id), class: "wa-record-row" do %>
-            <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
-            <strong class="wa-record-row__title">#<%= draft.id %> · <%= draft.display_title %></strong>
-            <span class="wa-record-row__meta">
-              <span class="wa-record-row__state"><%= t("invitation_workspace.state_#{draft.state}") %></span>
-              <span><%= t("invitation_workspace.history_created") %>: <%= rc_local_datetime(draft.created_at) %></span>
-              <span><%= t("invitation_workspace.history_updated") %>: <%= rc_local_datetime(draft.updated_at) %></span>
-            </span>
-            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
-          <% end %>
+          <%= render "owner_invitation_drafts/record_link", title: "##{draft.id} · #{draft.display_title}",
+                path: owner_invitation_composer_path(draft_id: draft.id),
+                state_label: t("invitation_workspace.state_#{draft.state}"),
+                metadata: ["#{t("invitation_workspace.history_created")}: #{rc_local_datetime(draft.created_at)}",
+                  "#{t("invitation_workspace.history_updated")}: #{rc_local_datetime(draft.updated_at)}"] %>
         </li>
       <% end %>
     </ul>

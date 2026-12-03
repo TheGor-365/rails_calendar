@@ -62,15 +62,26 @@ module Calendar
       if include_invitation_drafts
         # Canonical timestamps only. Recovery checkpoints never participate.
         # This is a snapshot of creation and latest update, not a full edit log.
-        drafts = workspace.invitation_draft_sessions
-        drafts.where(created_at: from...through).each do |draft|
-          items << draft_item(draft, :created, draft.created_at)
-        end
-        drafts.where(updated_at: from...through).where("updated_at > created_at").each do |draft|
-          items << draft_item(draft, :updated, draft.updated_at)
-        end
+        items.concat(draft_items(workspace: workspace, from: from, through: through))
       end
       items.sort_by { |item| [item[:created_at], item[:title]] }.reverse
+    end
+
+    # Shared canonical read projection for calendar and journal; no persisted events.
+    # Optional bounded journal slice; filters use the app's existing timezone.
+    def self.draft_items(workspace:, from: nil, through: nil, limit: nil)
+      items = []
+      { created: :created_at, updated: :updated_at }.each do |action, column|
+        scope = workspace.invitation_draft_sessions
+        scope = scope.where("updated_at > created_at") if action == :updated
+        scope = scope.where(InvitationDraftSession.arel_table[column].gteq(from)) if from
+        scope = scope.where(InvitationDraftSession.arel_table[column].lt(through)) if through
+        scope = scope.order(column => :desc, id: :desc)
+        scope = scope.limit(limit) if limit
+        scope.each { |draft| items << draft_item(draft, action, draft.public_send(column)) }
+      end
+      items.sort_by! { |item| [item[:created_at], item[:subject_id], item[:status]] }.reverse!
+      limit ? items.first(limit) : items
     end
 
     def self.draft_item(draft, action, at)

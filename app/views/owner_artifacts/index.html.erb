@@ -12,7 +12,9 @@
         <h2><i class="bi bi-funnel" aria-hidden="true"></i> <%= t("artifact_library.filters") %></h2>
         <p class="wa-library__side-caption"><%= t("artifact_library.category") %></p>
         <div class="wa-library__category-list">
-          <% { "all" => ["collection", @artifacts.size], "invitation" => ["send-check", @kind_counts["invitation"].to_i], "ai" => ["stars", @kind_counts["ai"].to_i], "requirements" => ["list-check", @kind_counts["requirements"].to_i], "conversation" => ["chat-dots", @kind_counts["conversation"].to_i], "service" => ["boxes", @kind_counts["service"].to_i] }.each do |kind, (icon, count)| %>
+          <% icons = { "all" => "collection", "invitation_draft" => "file-earmark-text", "invitation" => "send-check", "ai" => "stars", "requirements" => "list-check", "conversation" => "chat-dots", "service" => "boxes" } %>
+          <% @library_kinds.each do |kind| %>
+            <% icon = icons.fetch(kind); count = kind == "all" ? @artifacts.size : @kind_counts[kind].to_i %>
             <button class="wa-library__category" type="button" data-wa-library-target="chip" data-action="click->wa-library#setKind"
                     data-kind="<%= kind %>" aria-pressed="<%= @kind == kind %>">
               <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
@@ -51,7 +53,7 @@
           <div class="wa-library__select-wrap">
             <label for="wa-library-kind" class="rc-field-label"><i class="bi bi-tags" aria-hidden="true"></i> <%= t("artifact_library.category") %></label>
             <select id="wa-library-kind" name="kind" class="form-select" data-wa-library-target="kind" data-action="change->wa-library#apply">
-              <% %w[all invitation ai requirements conversation service].each do |kind| %>
+              <% @library_kinds.each do |kind| %>
                 <option value="<%= kind %>" <%= 'selected' if @kind == kind %>><%= t("artifact_library.kinds.#{kind}") %></option>
               <% end %>
             </select>
@@ -75,8 +77,28 @@
       <div class="wa-requests__section-heading mt-3">
         <h2 id="wa-library-results-title"><%= t("artifact_library.results", count: "") %> <span data-wa-library-target="count"><%= @artifacts.length %></span></h2>
       </div>
+      <% if @library_kinds.include?("invitation_draft") %>
+        <p class="rc-hint d-flex align-items-center flex-wrap gap-2 mb-3">
+          <span><%= t("artifact_library.draft_slice") %></span>
+          <%= link_to t("invitation_workspace.history_all_drafts"), owner_invitation_history_path, class: "rc-action rc-action--quiet rc-action--small" %>
+        </p>
+      <% end %>
       <div class="wa-requests__records">
         <% @artifacts.each do |item| %>
+          <% if item[:kind] == "invitation_draft" %>
+            <% draft = item.fetch(:draft) %>
+            <div class="wa-library__record" data-wa-library-target="item" data-kind="invitation_draft"
+                 data-date="<%= draft.created_at.to_date.iso8601 %>"
+                 data-search="<%= [draft.id, draft.display_title, t("artifact_library.kinds.invitation_draft"), t("invitation_workspace.state_#{draft.state}")].join(" ") %>"
+                 data-invitation-draft-id="<%= draft.id %>">
+              <%= render "owner_invitation_drafts/record_link", title: "##{draft.id} · #{draft.display_title}",
+                    path: owner_invitation_composer_path(draft_id: draft.id),
+                    state_label: t("invitation_workspace.state_#{draft.state}"),
+                    metadata: ["#{t("invitation_workspace.history_created")}: #{rc_local_datetime(draft.created_at)}",
+                      "#{t("invitation_workspace.history_updated")}: #{rc_local_datetime(draft.updated_at)}"] %>
+            </div>
+            <% next %>
+          <% end %>
           <details class="wa-requests__record wa-library__record"
                    data-wa-library-target="item" data-kind="<%= item[:kind] %>"
                    data-date="<%= item[:created_at].to_date.iso8601 %>"

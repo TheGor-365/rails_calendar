@@ -3,7 +3,9 @@ class OwnerActivityEventsController < ApplicationController
   before_action :require_owner!
 
   def index
-    @kind = ActivityEvent::KINDS.include?(params[:kind]) ? params[:kind] : "all"
+    @kinds = ActivityEvent::KINDS.dup
+    @kinds << "invitation_draft" if ClientRequestPilot.enabled?(request: request)
+    @kind = @kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @from = parse_date(params[:from])
     @to = parse_date(params[:to])
@@ -14,6 +16,14 @@ class OwnerActivityEventsController < ApplicationController
     scope = scope.where("title ILIKE ?", "%#{ActiveRecord::Base.sanitize_sql_like(@query)}%") if @query.present?
     @total_count = scope.count
     @events = scope.order(occurred_at: :desc, id: :desc).limit(150).to_a
+    @draft_activity = nil
+    if @kinds.include?("invitation_draft") && @kind.in?(%w[all invitation_draft])
+      @draft_activity = Calendar::OwnerActivity.draft_items(workspace: current_user.owner_workspace,
+        from: @from&.beginning_of_day, through: @to&.next_day&.beginning_of_day, limit: 150)
+      if @query.present?
+        @draft_activity = @draft_activity.select { |item| item[:title].downcase.include?(@query.downcase) }
+      end
+    end
     response.headers["Cache-Control"] = "private, no-store"
   end
 

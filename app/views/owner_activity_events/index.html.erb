@@ -12,7 +12,7 @@
       <div><%= form.label :q, t("activity_journal.search"), class: "rc-field-label" %>
         <%= form.search_field :q, value: @query, maxlength: 120, placeholder: t("activity_journal.search_placeholder"), class: "rc-input" %></div>
       <div><%= form.label :kind, t("activity_journal.type"), class: "rc-field-label" %>
-        <%= form.select :kind, [["#{t("activity_journal.all")}", "all"]] + ActivityEvent::KINDS.map { |kind| [t("activity_journal.events.#{kind}"), kind] }, { selected: @kind }, class: "rc-input" %></div>
+        <%= form.select :kind, [["#{t("activity_journal.all")}", "all"]] + @kinds.map { |kind| [t("activity_journal.events.#{kind}"), kind] }, { selected: @kind }, class: "rc-input" %></div>
       <div><%= form.label :from, t("activity_journal.from"), class: "rc-field-label" %>
         <%= form.date_field :from, value: @from, class: "rc-input" %></div>
       <div><%= form.label :to, t("activity_journal.to"), class: "rc-field-label" %>
@@ -24,6 +24,34 @@
   </section>
 
   <%= turbo_frame_tag "activity-results" do %>
+    <% if @draft_activity %>
+      <section class="surface-panel wa-record-section mb-4" aria-labelledby="draft-activity-heading">
+        <div class="wa-record-section__head">
+          <div class="wa-record-section__heading">
+            <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+            <h2 id="draft-activity-heading"><%= t("activity_journal.draft_snapshot") %></h2>
+            <span class="rc-status-pill"><%= @draft_activity.size %></span>
+          </div>
+          <%= link_to rc_icon_label("folder2-open", t("invitation_workspace.history_all_drafts")), owner_invitation_history_path,
+                class: "rc-action rc-action--quiet", data: { turbo_frame: "_top" } %>
+        </div>
+        <p class="rc-hint mb-3"><%= t("activity_journal.draft_snapshot_hint") %></p>
+        <% if @draft_activity.any? %>
+          <ul class="wa-record-list">
+            <% @draft_activity.each do |item| %>
+              <li data-draft-projection-key="<%= item[:projection_key] %>">
+                <%= render "owner_invitation_drafts/record_link", title: item[:title], path: item[:path],
+                      state_label: t("calendar_actions.states.#{item[:status]}"),
+                      metadata: [rc_local_datetime(item[:created_at])] %>
+              </li>
+            <% end %>
+          </ul>
+        <% else %>
+          <p class="rc-hint mb-0"><%= t("activity_journal.none") %></p>
+        <% end %>
+      </section>
+    <% end %>
+    <% unless @kind == "invitation_draft" %>
     <div class="wa-activity-journal__head">
       <h2><%= t("activity_journal.results") %> <span><%= @total_count %></span></h2>
       <p><%= t("activity_journal.most_recent") %></p>
@@ -49,6 +77,7 @@
       </div>
     <% else %>
       <p class="rc-notice rc-notice--neutral"><%= t("activity_journal.none") %></p>
+    <% end %>
     <% end %>
   <% end %>
 </div>

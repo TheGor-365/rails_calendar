@@ -108,6 +108,75 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "library and journal show private canonical drafts without fake artifacts or event exports" do
+    login(@owner)
+    created = Time.zone.local(2026, 12, 2, 19, 56)
+    updated = Time.zone.local(2026, 12, 3, 11, 39)
+    draft = @workspace.invitation_draft_sessions.create!(creation_key: "a" * 32,
+      title: "Synthetic library task", goal: "Private canonical detail", locale: "en",
+      created_at: created, updated_at: updated)
+    other = @other.owner_workspace.invitation_draft_sessions.create!(creation_key: "b" * 32,
+      title: "Foreign library task", goal: "Private foreign detail", locale: "en",
+      created_at: created, updated_at: updated)
+    InvitationSelectionCheckpoint.create!(invitation_draft_session: draft,
+      base_revision: draft.lock_version, version: "c" * 32, catalog_digest: "d" * 64,
+      locale: "en", selection_payload: { "notes" => "Private recovery detail" })
+    link = owner_invitation_composer_path(draft_id: draft.id)
+    foreign = owner_invitation_composer_path(draft_id: other.id)
+    assert_no_difference ["ActivityEvent.count", "AiSpendEntry.count", "ClientRequestInvitation.count",
+      "ProjectIntake.count", "Consultation.count", "InvitationSelectionCheckpoint.count"] do
+      get owner_artifacts_path(kind: "invitation_draft")
+      assert_response :success
+      assert_includes response.headers["Cache-Control"], "no-store"
+      assert_select "[data-kind='invitation_draft'][data-invitation-draft-id='#{draft.id}'] a[href=?]", link, count: 1
+      assert_select "a[href=?]", foreign, count: 0
+      assert_select "a[href=?]", export_owner_artifact_path(kind: "invitation_draft", id: draft.id), count: 0
+      refute_includes response.body, "Private canonical detail"
+      refute_includes response.body, "Private recovery detail"
+      get export_owner_artifact_path(kind: "invitation_draft", id: draft.id)
+      assert_response :not_found
+      get owner_activity_events_path(kind: "invitation_draft")
+      assert_response :success
+      assert_includes response.headers["Cache-Control"], "no-store"
+      assert_select "[data-draft-projection-key] a[href=?]", link, count: 2
+      assert_select "a[href=?]", foreign, count: 0
+      refute_includes response.body, "Private recovery detail"
+      refute_includes response.body, "Private canonical detail"
+      get owner_activity_events_path(kind: "invitation_draft", from: "2026-12-03", to: "2026-12-03")
+      assert_response :success
+      assert_select "[data-draft-projection-key='invitation-draft:#{draft.id}:updated']", count: 1
+      assert_select "[data-draft-projection-key='invitation-draft:#{draft.id}:created']", count: 0
+      get owner_activity_events_path(kind: "invitation_draft", q: "nonmatching")
+      assert_response :success
+      assert_select "[data-draft-projection-key]", count: 0
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      [owner_artifacts_path, owner_activity_events_path].each do |path|
+        get path
+        assert_response :success
+        assert_select "a[href=?]", link, count: 0
+      end
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
+      delete sign_out_path
+      login(@other)
+      [owner_artifacts_path, owner_activity_events_path].each do |path|
+        get path
+        assert_response :success
+        assert_select "a[href=?]", link, count: 0
+      end
+      delete sign_out_path
+      login(@client)
+      [owner_artifacts_path, owner_activity_events_path].each do |path|
+        get path
+        assert_response :not_found
+      end
+      delete sign_out_path
+      [owner_artifacts_path, owner_activity_events_path].each do |path|
+        get path
+        assert_response :not_found
+      end
+    end
+  end
+
   test "selection checkpoint is private, incomplete, versioned and separate from canonical save" do
     login(@owner)
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
