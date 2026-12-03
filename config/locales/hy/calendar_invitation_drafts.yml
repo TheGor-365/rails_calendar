@@ -1,0 +1,7 @@
+hy:
+  calendar_actions:
+    kinds:
+      invitation_draft: "Պահված առաջադրանք"
+    states:
+      invitation_draft_created: "Առաջադրանքը ստեղծվել է"
+      invitation_draft_updated: "Վերջին թարմացում"

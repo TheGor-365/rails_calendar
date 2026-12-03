@@ -442,3 +442,19 @@ details:has(> summary .bi-chevron-down) > summary::marker { content: ""; }
   .wa-calendar-activity__summary { padding: .8rem; }
   .wa-calendar-activity__title > strong { font-size: .88rem; }
 }
+
+// Private draft history is distinct from sent invitations and timed consultations.
+.wa-calendar .wa-calendar-event--invitation_draft,
+.wa-calendar .wa-calendar-hour-preview--invitation_draft {
+  border-left-style: dotted;
+  border-left-width: 3px;
+}
+.wa-calendar-event--invitation_draft .calendar-event-name,
+.wa-calendar-event--invitation_draft .calendar-mobile-event-title {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wa-calendar-event--invitation_draft .bi { flex-shrink: 0; }

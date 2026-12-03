@@ -1,5 +1,6 @@
 class PagesController < ApplicationController
   before_action :require_calendar_read_access!, only: %i[day hour]
+  before_action :private_owner_calendar_cache, only: %i[home day hour]
   def home
     # Keep legacy calendar links and owner workflow unchanged. Only in
     # production do anonymous visitors get the PII-free service showcase.
@@ -30,7 +31,7 @@ class PagesController < ApplicationController
     @month_invitations = workspace ? workspace.client_request_invitations
       .where(created_at: from...through).order(created_at: :desc).limit(100) : []
     @month_activity = workspace ? Calendar::OwnerActivity.between(
-      workspace: workspace, from: from, through: through
+      workspace: workspace, from: from, through: through, include_invitation_drafts: ClientRequestPilot.enabled?(request: request)
     ) : []
     @month_activity_by_day = @month_activity.group_by { |item| item[:created_at].in_time_zone.to_date }
 
@@ -63,7 +64,7 @@ class PagesController < ApplicationController
     @day_invitations = workspace ? workspace.client_request_invitations
       .where(created_at: day_start...day_end).order(created_at: :desc) : []
     @day_activity = workspace ? Calendar::OwnerActivity.between(
-      workspace: workspace, from: day_start, through: day_end
+      workspace: workspace, from: day_start, through: day_end, include_invitation_drafts: ClientRequestPilot.enabled?(request: request)
     ) : []
     @day_activity_by_hour = @day_activity.group_by { |item| item[:created_at].in_time_zone.hour }
     @day_total = @consultations.size + @day_activity.size
@@ -102,7 +103,7 @@ class PagesController < ApplicationController
     @consultations = overlapping_consultations(@hour_start, @hour_end)
     workspace = current_user.owner_workspace if owner_signed_in?
     @hour_activity = workspace ? Calendar::OwnerActivity.between(
-      workspace: workspace, from: @hour_start, through: @hour_end
+      workspace: workspace, from: @hour_start, through: @hour_end, include_invitation_drafts: ClientRequestPilot.enabled?(request: request)
     ) : []
     @hour_total = @consultations.size + @hour_activity.size
   rescue Date::Error, TypeError, ArgumentError
@@ -110,6 +111,10 @@ class PagesController < ApplicationController
   end
 
   private
+
+  def private_owner_calendar_cache
+    response.headers["Cache-Control"] = "no-store" if owner_signed_in?
+  end
 
   def schedule_date_from(value)
     date = value.present? ? Date.iso8601(value) : Time.zone.today

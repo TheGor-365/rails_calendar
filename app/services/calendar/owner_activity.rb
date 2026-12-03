@@ -5,7 +5,7 @@ require "set"
 # outbox, notifications and cross-surface subscriptions are a separate phase.
 module Calendar
   class OwnerActivity
-    def self.between(workspace:, from:, through:)
+    def self.between(workspace:, from:, through:, include_invitation_drafts: false)
       events = ActivityEvent.visible_for_owner.where(workspace_id: workspace.id, occurred_at: from...through)
         .order(occurred_at: :desc, id: :desc).limit(250).to_a
       items = events.map { |entry| Activity::Presenter.display(entry) }
@@ -59,7 +59,29 @@ module Calendar
           status: "revision"
         }
       end
+      if include_invitation_drafts
+        # Canonical timestamps only. Recovery checkpoints never participate.
+        # This is a snapshot of creation and latest update, not a full edit log.
+        drafts = workspace.invitation_draft_sessions
+        drafts.where(created_at: from...through).each do |draft|
+          items << draft_item(draft, :created, draft.created_at)
+        end
+        drafts.where(updated_at: from...through).where("updated_at > created_at").each do |draft|
+          items << draft_item(draft, :updated, draft.updated_at)
+        end
+      end
       items.sort_by { |item| [item[:created_at], item[:title]] }.reverse
+    end
+
+    def self.draft_item(draft, action, at)
+      {
+        kind: :invitation_draft, icon: "file-earmark-text",
+        title: "##{draft.id} · #{draft.display_title}",
+        created_at: at, path: Rails.application.routes.url_helpers.owner_invitation_composer_path(draft_id: draft.id),
+        status: "invitation_draft_#{action}",
+        subject_type: "InvitationDraftSession", subject_id: draft.id,
+        projection_key: "invitation-draft:#{draft.id}:#{action}"
+      }
     end
   end
 end
