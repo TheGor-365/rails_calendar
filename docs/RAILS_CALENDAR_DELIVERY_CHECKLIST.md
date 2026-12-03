@@ -1,5 +1,5 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-12-03. NEXT = AI3.2h-a targeted manual White Atlas keep/discard QA on installed 69b6284 (pilot access restored; no reinstall or restart) → AI3.2h-b durable server recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-12-03. NEXT = AI3.2h-a finish manual keep/discard outcomes on installed 69b6284 (branded dialog visual PASS; no reinstall or restart) → AI3.2h-b durable server recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## AI-first invitation priority (owner directive 2026-11-30)
 [AI-first master and prompt contract](RAILS_CALENDAR_AI_FIRST_INVITATION_MASTER_2026-11-30.md). This overrides the old execution order; CF0 privacy and REL.0 remain mandatory.
@@ -16,7 +16,8 @@ Updated 2026-12-03. NEXT = AI3.2h-a targeted manual White Atlas keep/discard QA 
 - [x] White Atlas confirmation — isolated local installation/runtime PASS, no repeat checkout/build/restart needed.
 - [x] White Atlas access diagnosis — :3004 direct / and /sign_in HTTP 200, composer 404, development/Grok disabled, RC_LOCAL_CLIENT_REQUESTS_ENABLED absent in PID 1016689; exact ClientRequestPilot gate verified.
 - [x] White Atlas local runtime correction — LOCAL_PILOT_RESTART=PASS, :3004 PID 1062177, :3003 preserved, public HTTP 200, unauthenticated composer HTTP 401, authenticated owner composer #2 and both saved draft entries visible; unchanged clean HEAD 69b6284. No repeat restart.
-- [ ] White Atlas confirmation — targeted manual keep/discard navigation QA, reopen #2 unchanged (browser CI already PASS).
+- [x] White Atlas confirmation — manual branded dirty-navigation dialog render PASS, active saved draft #2 edit heading, localized warning and keep/discard controls visible; navigation paused on composer.
+- [ ] White Atlas confirmation — remaining manual keep/discard outcomes: retain unsaved input on keep, approve exit and reopen #2 with canonical selection unchanged (browser CI already PASS).
 - [ ] AI3.2h-b — private durable server checkpoint, optimistic revision/ACL, autosave, explicit restore/discard, atomic matching cleanup, migration and recovery QA.
 - [ ] Subsequent AI3 gates — controlled provider, adaptive interview, dual documents and revision acceptance; AI4 addressed delivery, CF0 combined acceptance and scoped REL remain open.
 
@@ -259,3 +260,7 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 ## 2026-12-03 — White Atlas local pilot access restored PASS
 - Operator terminal PREFLIGHT=PASS, SOURCE_SERVER_PRESERVED=PASS and LOCAL_PILOT_RESTART=PASS: environment-preserving restart of review :3004 only, PID 1062177, / and /sign_in HTTP 200, unauthenticated composer HTTP 401, clean exact 69b6284. Browser screenshot confirms authenticated composer #2 opens and saved drafts #1/#2 are listed; #2 Ruby on Rails selection visible. No independent post-restart fingerprint comparison in this step; prior fingerprint evidence retained. No checkout, rebuild, migration, provider request or deployment performed by restart script.
 - NEXT targeted manual White Atlas dirty navigation QA: edit #2, change one selection without save, click History, inspect branded dialog, keep editing and verify input, repeat and confirm exit, reopen saved #2 and verify canonical selection unchanged. Do not repeat runtime correction. AI3.2h-b durable recovery remains OPEN.
+
+## 2026-12-03 — White Atlas branded dialog manual visual PASS
+- Operator screenshot shows active edit of #2 on composer, branded White Atlas unsaved-changes modal, localized warning and both keep/discard actions; underlying composer remains visible and History navigation is paused. Visual gate closed. Earlier ambiguous legacy-page screenshots do not establish a defect.
+- NEXT click keep editing and verify unsaved input remains, repeat History and approve discard, reopen #2 and verify original saved selection and no temporary edits. Button outcomes not yet evidenced; AI3.2h-b follows. No runtime restart, source change, migration, paid request or deployment.
