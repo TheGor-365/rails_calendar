@@ -22,6 +22,9 @@
         <i class="bi bi-pencil-square rc-icon" aria-hidden="true"></i>
         <span class="rc-action-label" data-wa-invitation-workspace-target="selectionEditTitle"><%= t("invitation_workspace.selection_edit_title") %></span>
       </h2>
+      <div class="d-flex align-items-center flex-wrap gap-2 mt-2 rc-hint" role="status" aria-live="polite">
+        <i class="bi bi-cloud-check" aria-hidden="true"></i><span data-wa-invitation-workspace-target="recoveryStatus"></span>
+      </div>
     </section>
     <section class="surface-panel p-3">
       <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("grid", t("invitation_workspace.choose_category")) %></h2>
@@ -78,6 +81,20 @@
     <h2 class="h5 wa-inv-workspace__section-title mb-3"><i class="bi bi-clipboard-check rc-icon" aria-hidden="true"></i><span data-wa-invitation-workspace-target="savedTitle"></span></h2>
     <div class="wa-inv-workspace__saved-goal" data-wa-invitation-workspace-target="savedGoal"></div>
     <p class="rc-hint mt-3 mb-0" data-wa-invitation-workspace-target="selectionCatalogNotice" hidden><%= t("invitation_workspace.selection_catalog_changed") %></p>
+    <section class="surface-panel p-3 mt-3" data-wa-invitation-workspace-target="recoveryPanel" hidden>
+      <div class="d-flex align-items-center gap-3">
+        <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+        <div class="min-w-0">
+          <h3 class="h6 mb-1"><%= t("invitation_workspace.recovery_title") %></h3>
+          <div class="rc-hint" role="status" data-wa-invitation-workspace-target="recoveryMessage"></div>
+        </div>
+      </div>
+      <div class="wa-inv-workspace__actions mt-3">
+        <button type="button" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="restoreRecovery" data-action="wa-invitation-workspace#restoreSavedRecovery" hidden><%= rc_icon_label("arrow-counterclockwise", t("invitation_workspace.recovery_restore")) %></button>
+        <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="discardRecovery" data-action="wa-invitation-workspace#discardSavedRecovery" hidden><%= rc_icon_label("trash", t("invitation_workspace.recovery_discard")) %></button>
+        <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="retryRecovery" data-action="wa-invitation-workspace#retrySelectionRecovery" hidden><%= rc_icon_label("arrow-clockwise", t("invitation_workspace.recovery_retry")) %></button>
+      </div>
+    </section>
     <div class="wa-inv-workspace__actions mt-3" data-wa-invitation-workspace-target="selectionEditActions" hidden>
       <button type="button" class="rc-action rc-action--quiet" data-action="wa-invitation-workspace#startSelectionEdit"><%= rc_icon_label("pencil-square", t("invitation_workspace.selection_edit")) %></button>
     </div>

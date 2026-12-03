@@ -174,7 +174,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         original_revision = saved.lock_version
         click_button "Edit task"
         assert_selector "[data-wa-invitation-workspace-target='selectionEditTitle']", text: "Editing saved task — ##{saved.id} · Web application improvements", exact_text: true
-        assert_no_selector "[data-wa-invitation-workspace-target='selectionEditNotice'] p"
+        assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Recovery ready"
         assert_no_button "Authorize and continue"
         assert_no_button "New draft"
         assert_selector "[data-wa-invitation-workspace-target='categories'] input:checked", count: 2
@@ -215,6 +215,23 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal original_seed, saved.reload.selection_seed
         assert_equal original_revision, saved.lock_version
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+
+        click_button "Edit task"
+        fill_in "Clarifications (optional)", with: "Synthetic recovery after reload"
+        assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Working changes saved for recovery", wait: 10
+        assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+        assert_equal original_seed, saved.reload.selection_seed
+        assert_equal original_revision, saved.lock_version
+        assert_equal "Synthetic recovery after reload", saved.selection_checkpoint.reload.selection_payload.fetch("notes")
+        # Full browser reload, not Turbo navigation (explicit discard still uses the branded modal).
+        page.driver.browser.navigate.refresh
+        assert_button "Restore editing"
+        click_button "Restore editing"
+        assert_field "Clarifications (optional)", with: "Synthetic recovery after reload"
+        assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Working changes saved for recovery"
+        click_button "Cancel and reload saved task"
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_nil InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: saved.id)
 
         click_button "Edit task"
         within("[data-operation-id='tests'] [data-action-facet='focus']") { choose "Unit tests" }

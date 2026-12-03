@@ -7,7 +7,7 @@ import { requestConfirmation } from "../lib/wa_confirmation"
 export default class extends Controller {
   static values = { url: String, copy: Object, locale: String, catalog: Object }
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
-    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditTitle", "selectionEditActions", "selectionCatalogNotice",
+    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditTitle", "selectionEditActions", "selectionCatalogNotice", "recoveryPanel", "recoveryMessage", "restoreRecovery", "discardRecovery", "retryRecovery", "recoveryStatus",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -20,13 +20,22 @@ export default class extends Controller {
     this.selectionEditing = false
     this.selectionSaveBlocked = false
     this.selectionDirty = false
+    this.recoveryKnown = false
+    this.recoveryCheckpoint = null
+    this.recoveryAcknowledged = false
+    this.recoveryFailed = false
     this.markSelectionDirty = () => {
       if (!this.selectionEditing) return
       this.selectionDirty = true
+      this.recoveryAcknowledged = false
       window.addEventListener("beforeunload", this.guardSelectionUnload)
+      if (!this.recoveryFailed) {
+        this.recoveryStatusTarget.textContent = this.t("recovery_pending")
+        this.scheduleRecovery()
+      }
     }
     this.guardSelectionUnload = event => {
-      if (!this.selectionEditing || !this.selectionDirty) return
+      if (!this.selectionEditing || !this.selectionDirty || this.recoveryAcknowledged) return
       event.preventDefault()
       event.returnValue = ""
     }
@@ -55,6 +64,7 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
+    clearTimeout(this.recoveryTimer)
     this.selectionForm?.removeEventListener("input", this.markSelectionDirty)
     this.selectionForm?.removeEventListener("change", this.markSelectionDirty)
     document.removeEventListener("turbo:before-visit", this.guardSelectionVisit)
@@ -84,8 +94,13 @@ export default class extends Controller {
         isCurrent: current
       })
       if (!approved || !current()) return
-      this.selectionVisitApproval = url.href
-      window.Turbo.visit(url.href)
+      await this.run(async () => {
+        await this.stopRecoveryWrites()
+        if (this.recoveryFailed) throw new Error("conflict")
+        await this.removeWorkingCheckpoint()
+        this.selectionVisitApproval = url.href
+        window.Turbo.visit(url.href)
+      })
     } finally {
       this.selectionVisitApproval = null
       this.selectionVisitPending = false
@@ -103,6 +118,7 @@ export default class extends Controller {
     })
     const payload = await response.json().catch(() => null)
     if (!this.connected) throw new Error("disconnected")
+    if (response.status === 204) return {}
     if (!response.ok || payload === null) {
       // Only accept the current draft returned by an authenticated action.
       if (!this.selectionEditing && payload?.draft && payload.draft.id === this.draft?.id) this.setDraft(payload.draft)
@@ -192,6 +208,7 @@ export default class extends Controller {
     this.setDraft(draft)
     this.draftHistoryTarget.open = false
     this.rememberId(draft.id)
+    await this.loadSelectionRecovery()
     await this.loadDocuments()
     if (draft.refinement_status === "candidate") await this.recoverCandidate()
   }
@@ -222,7 +239,7 @@ export default class extends Controller {
       draft.selection_seed.catalog_digest === this.catalogValue.digest)
   }
 
-  restoreSelection(draft) {
+  restoreSelection(draft, partial = false) {
     const seed = draft.selection_seed
     this.renderSelection()
     const checkValues = (group, values) => {
@@ -241,7 +258,7 @@ export default class extends Controller {
       const facets = this.facetGroups.get(id)
       checkValues(facets.actions, item.operations)
       checkValues(facets.scopes, item.scopes)
-      checkValues(facets.situation, [item.situation])
+      checkValues(facets.situation, item.situation ? [item.situation] : [])
       this.syncActionDetails(category)
       for (const [operation, detail] of Object.entries(item.action_details || {})) {
         const controls = this.actionGroups.get(id)?.actions.get(operation)?.controls
@@ -254,7 +271,7 @@ export default class extends Controller {
     }
     this.goalTarget.value = seed.notes
     this.languageTarget.value = draft.locale
-    if (this.languageTarget.value !== draft.locale || !this.selectionPayload()) throw new Error("conflict")
+    if (this.languageTarget.value !== draft.locale || !this.selectionPayload(partial)) throw new Error("conflict")
     this.actionDetailsPanelTarget.querySelector("details").open = !this.actionDetailsPanelTarget.hidden
     this.goalTarget.closest("details").open = Boolean(seed.notes)
     this.syncSelects()
@@ -262,8 +279,12 @@ export default class extends Controller {
 
   setSelectionEditing(active) {
     this.selectionEditing = active
+    clearTimeout(this.recoveryTimer)
     this.selectionEditIdentity = active ? {} : null
     this.selectionDirty = false
+    this.recoveryAcknowledged = false
+    this.recoveryFailed = false
+    this.recoveryStatusTarget.textContent = active ? this.t("recovery_idle") : ""
     window.removeEventListener("beforeunload", this.guardSelectionUnload)
     this.selectionSaveBlocked = false
     this.selectionEditTitleTarget.textContent = active && this.draft
@@ -277,12 +298,17 @@ export default class extends Controller {
   }
 
   startSelectionEdit() {
-    if (this.busy || this.selectionEditing || !this.canEditSelection(this.draft)) return
+    if (this.busy || this.selectionEditing || !this.canEditSelection(this.draft) ||
+        !this.recoveryKnown || this.recoveryCheckpoint) return
+    this.beginSelectionEdit(this.draft)
+  }
+
+  beginSelectionEdit(source, partial = false) {
     try {
-      this.restoreSelection(this.draft)
+      this.restoreSelection(source, partial)
     } catch {
       this.statusTarget.textContent = this.t("selection_catalog_changed")
-      return
+      return false
     }
     this.setSelectionEditing(true)
     this.createFormTarget.hidden = false
@@ -293,13 +319,128 @@ export default class extends Controller {
     this.draftHistoryTarget.hidden = true
     this.statusTarget.textContent = ""
     this.selectionEditNoticeTarget.scrollIntoView({ block: "start" })
+    return true
+  }
+
+  async loadSelectionRecovery() {
+    this.recoveryKnown = false
+    this.recoveryCheckpoint = null
+    this.renderRecovery()
+    if (this.draft?.selection_seed?.version !== "selection_v2") return
+    try {
+      const result = await this.request(this.path("/selection_checkpoint"))
+      this.recoveryCheckpoint = result.checkpoint
+      this.recoveryKnown = true
+    } catch (_) {
+      if (!this.connected) return
+      this.recoveryKnown = false
+    }
+    this.renderRecovery()
+  }
+
+  renderRecovery() {
+    const structured = this.draft?.selection_seed?.version === "selection_v2"
+    const row = this.recoveryCheckpoint
+    this.recoveryPanelTarget.hidden = !structured || (this.recoveryKnown && !row)
+    this.recoveryMessageTarget.textContent = !this.recoveryKnown ? this.t("recovery_read_error") :
+      this.t(row?.restorable && this.canEditSelection(this.draft) ? "recovery_available" : "recovery_stale")
+    this.restoreRecoveryTarget.hidden = !this.recoveryKnown || !row?.restorable || !this.canEditSelection(this.draft)
+    this.discardRecoveryTarget.hidden = !this.recoveryKnown || !row
+    this.retryRecoveryTarget.hidden = this.recoveryKnown
+    this.selectionEditActionsTarget.hidden = !this.canEditSelection(this.draft) || !this.recoveryKnown || Boolean(row)
+  }
+
+  retrySelectionRecovery() {
+    this.run(() => this.loadSelectionRecovery())
+  }
+
+  restoreSavedRecovery() {
+    if (this.busy || this.selectionEditing || !this.recoveryKnown || !this.recoveryCheckpoint?.restorable ||
+        !this.canEditSelection(this.draft)) return
+    const row = this.recoveryCheckpoint
+    if (row.base_revision !== this.draft.revision || row.catalog_digest !== this.catalogValue.digest) return
+    const seed = { ...row.selection, items: row.selection.items.map(item => ({ ...item, source: { id: item.category_id } })) }
+    if (!this.beginSelectionEdit({ ...this.draft, locale: row.locale, selection_seed: seed }, true)) return
+    this.selectionDirty = true
+    this.recoveryAcknowledged = true
+    this.recoveryStatusTarget.textContent = this.t("recovery_saved")
+  }
+
+  async discardSavedRecovery() {
+    if (this.busy || this.selectionEditing || !this.recoveryKnown || !this.recoveryCheckpoint) return
+    const row = this.recoveryCheckpoint
+    const draft = this.draft
+    const current = () => this.connected && !this.busy && !this.selectionEditing && this.draft === draft && this.recoveryCheckpoint === row
+    if (!await requestConfirmation(document, {
+      kind: "discard", title: this.t("recovery_discard"), message: this.t("recovery_discard_warning"),
+      cancel: this.t("recovery_keep"), approve: this.t("recovery_discard"), isCurrent: current
+    }) || !current()) return
+    this.run(async () => {
+      await this.request(this.path("/discard_selection_checkpoint"), "DELETE", { checkpoint_version: row.version })
+      await this.loadDraft(String(draft.id))
+    })
+  }
+
+  scheduleRecovery() {
+    clearTimeout(this.recoveryTimer)
+    this.recoveryTimer = setTimeout(() => this.saveRecoveryCheckpoint(), 800)
+  }
+
+  saveRecoveryCheckpoint() {
+    if (!this.connected || !this.selectionEditing || this.busy || this.recoveryFailed) return
+    if (this.recoveryWrite) return
+    const selection = this.selectionPayload(true)
+    const locale = this.languageTarget.value
+    const snapshot = JSON.stringify({ selection, locale })
+    const identity = this.selectionEditIdentity
+    if (!selection) return
+    this.recoveryWrite = (async () => {
+      try {
+        const result = await this.request(this.path("/save_selection_checkpoint"), "PATCH", {
+          selection, locale, base_revision: this.draft.revision,
+          checkpoint_version: this.recoveryCheckpoint?.version ?? null
+        })
+        if (!this.connected || this.selectionEditIdentity !== identity) return
+        this.recoveryCheckpoint = result.checkpoint
+        this.recoveryAcknowledged = JSON.stringify({ selection: this.selectionPayload(true), locale: this.languageTarget.value }) === snapshot
+        this.recoveryStatusTarget.textContent = this.t(this.recoveryAcknowledged ? "recovery_saved" : "recovery_pending")
+        if (this.recoveryAcknowledged) window.removeEventListener("beforeunload", this.guardSelectionUnload)
+      } catch (error) {
+        if (!this.connected || this.selectionEditIdentity !== identity) return
+        this.recoveryFailed = true
+        this.recoveryAcknowledged = false
+        this.selectionSaveBlocked = true
+        this.recoveryStatusTarget.textContent = this.t(error.message === "conflict" ? "recovery_conflict" : "recovery_write_error")
+        this.syncSelection()
+      } finally {
+        this.recoveryWrite = null
+        if (this.connected && this.selectionEditIdentity === identity && !this.busy && !this.recoveryFailed && !this.recoveryAcknowledged) this.scheduleRecovery()
+      }
+    })()
+  }
+
+  async stopRecoveryWrites() {
+    clearTimeout(this.recoveryTimer)
+    if (this.recoveryWrite) await this.recoveryWrite
+    clearTimeout(this.recoveryTimer)
+  }
+
+  async removeWorkingCheckpoint() {
+    if (!this.recoveryCheckpoint) return
+    await this.request(this.path("/discard_selection_checkpoint"), "DELETE", { checkpoint_version: this.recoveryCheckpoint.version })
+    this.recoveryCheckpoint = null
   }
 
   cancelSelectionEdit() {
     if (this.busy || !this.selectionEditing) return
     // Explicit cancel is the only in-page discard/reload path; a failed
     // reload leaves the working controls intact.
-    this.run(() => this.loadDraft(String(this.draft.id)))
+    this.run(async () => {
+      await this.stopRecoveryWrites()
+      // On conflict/ambiguous network failure never erase another writer's checkpoint.
+      if (!this.recoveryFailed && !this.selectionSaveBlocked) await this.removeWorkingCheckpoint()
+      await this.loadDraft(String(this.draft.id))
+    })
   }
 
   create(event) {
@@ -310,9 +451,14 @@ export default class extends Controller {
     if (this.selectionEditing) {
       if (this.selectionSaveBlocked) return
       this.run(async () => {
-        const draft = await this.request(this.path("/update_selection"), "PATCH", { ...fields, revision: this.draft.revision })
+        await this.stopRecoveryWrites()
+        if (this.recoveryFailed) throw new Error("conflict")
+        const draft = await this.request(this.path("/update_selection"), "PATCH", {
+          ...fields, revision: this.draft.revision, checkpoint_version: this.recoveryCheckpoint?.version ?? null
+        })
         this.setDraft(draft)
         this.rememberId(draft.id)
+        await this.loadSelectionRecovery()
         await this.loadList()
       })
       return
@@ -325,6 +471,7 @@ export default class extends Controller {
       this.setDraft(draft)
       this.rememberId(draft.id)
       this.draftHistoryTarget.open = false
+      await this.loadSelectionRecovery()
       await this.loadList()
     })
   }
@@ -489,17 +636,17 @@ export default class extends Controller {
     return Array.from(this.categoryControls || []).filter(([, input]) => input.checked).map(([id]) => id)
   }
 
-  selectionPayload() {
+  selectionPayload(partial = false) {
     const ids = this.selectedCategories()
-    if (!ids.length || ids.length > (this.catalogValue.max_categories || 6)) return null
+    if ((!partial && !ids.length) || ids.length > (this.catalogValue.max_categories || 6)) return null
     const items = []
     for (const id of ids) {
       const facets = this.facetGroups.get(id)
       if (!facets) return null
       const operations = Array.from(facets.actions.querySelectorAll("input:checked"), input => input.value)
       const scopes = Array.from(facets.scopes.querySelectorAll("input:checked"), input => input.value)
-      const situation = facets.situation.querySelector("input:checked")?.value
-      if (!operations.length || !scopes.length || !situation) return null
+      const situation = facets.situation.querySelector("input:checked")?.value ?? null
+      if (!partial && (!operations.length || !scopes.length || !situation)) return null
       const item = { category_id: id, operations, scopes, situation }
       const details = {}
       for (const operation of operations) {
@@ -515,7 +662,7 @@ export default class extends Controller {
       if (Object.keys(details).length) item.action_details = details
       items.push(item)
     }
-    return { catalog_digest: this.catalogValue.digest, items, notes: this.goalTarget.value.trim() }
+    return { catalog_digest: this.catalogValue.digest, items, notes: partial ? this.goalTarget.value : this.goalTarget.value.trim() }
   }
 
   syncSelection() {
@@ -534,8 +681,10 @@ export default class extends Controller {
   setDraft(draft) {
     this.draft = draft
     this.setSelectionEditing(false)
+    this.recoveryKnown = false
+    this.recoveryCheckpoint = null
     this.draftHistoryTarget.hidden = this.resumeTarget.children.length === 0
-    this.selectionEditActionsTarget.hidden = !this.canEditSelection(draft)
+    this.renderRecovery()
     this.selectionCatalogNoticeTarget.hidden = !(draft.selection_editable && !this.canEditSelection(draft))
     this.createFormTarget.hidden = true
     this.newDraftTarget.hidden = false
@@ -1003,6 +1152,7 @@ export default class extends Controller {
   refresh() {
     this.run(async () => {
       this.setDraft(await this.request(this.path()))
+      await this.loadSelectionRecovery()
       if (["generating", "failed"].includes(this.draft.state)) this.setDraft(await this.post("recover"))
       if (this.draft.composition_status === "pending") {
         const result = await this.post("recover_composition")
