@@ -188,7 +188,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
         fill_in "Clarifications (optional)", with: "Discard this synthetic edit"
         refute page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
-        click_link "Existing invitations"
+        click_link "Draft history"
         within("dialog.wa-confirm-dialog[open]") do
           assert_text "Unsaved changes"
           assert_text "Unsaved task changes will be lost"
@@ -197,7 +197,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_no_selector "dialog.wa-confirm-dialog[open]"
         assert_current_path owner_invitation_composer_path, ignore_query: true
         assert_field "Clarifications (optional)", with: "Discard this synthetic edit"
-        click_link "Existing invitations"
+        click_link "Draft history"
         within("dialog.wa-confirm-dialog[open]") { click_button "Discard changes" }
         assert_current_path owner_invitation_history_path, ignore_query: true
         assert_selector "[data-invitation-draft-id='#{saved.id}'] a[href='#{owner_invitation_composer_path(draft_id: saved.id)}']"
@@ -370,8 +370,36 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_equal ["Repair form", "Repair form"], [first.reload.title, second.reload.title]
     assert_equal 0, first.ai_spend_entries.count + second.ai_spend_entries.count
     visit owner_invitation_history_path
+    assert_selector "h1", text: "Draft history"
+    assert_link "Sent invitations"
     assert_selector "[data-invitation-draft-id='#{first.id}'] .wa-record-row__meta", text: "Updated:"
     assert_record_geometry("[data-invitation-draft-id='#{first.id}'] .wa-record-row")
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
+  test "AI ledger keeps metadata in its row and footer separate" do
+    @profile.ai_spend_entries.create!(
+      operation: "synthetic_ledger_layout", model: "synthetic-model",
+      request_digest: "f" * 64, status: "settled", reserved_ticks: 100,
+      charged_ticks: 50, resolved_at: Time.current
+    )
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    visit owner_ai_activity_path
+    assert_selector ".wa-ai-ledger-record .wa-record-row__meta", text: "synthetic-model"
+    assert_no_selector ".wa-ai-ledger-record .wa-record-section__actions"
+    assert_selector ".wa-record-section__footer a", count: 3
+    assert_no_selector "#owner-ai-activity .wa-banner__description"
+    assert_record_geometry(".wa-ai-ledger-record .wa-record-row")
+    footer_gap = page.evaluate_script(<<~JS)
+      document.querySelector(".wa-record-section__footer").getBoundingClientRect().top -
+        document.querySelector(".wa-ai-ledger-record").getBoundingClientRect().bottom
+    JS
+    assert_operator footer_gap, :>=, 16
   ensure
     page.driver.browser.manage.window.resize_to(1440, 900)
   end

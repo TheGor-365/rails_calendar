@@ -6,3 +6,5 @@ es:
     history_updated: "Actualizado"
     history_previous: "Página anterior"
     history_next: "Página siguiente"
+    history_drafts: "Historial de borradores"
+    history_sent: "Invitaciones enviadas"

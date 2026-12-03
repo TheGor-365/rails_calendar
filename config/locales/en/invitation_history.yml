@@ -6,3 +6,5 @@ en:
     history_updated: "Updated"
     history_previous: "Previous page"
     history_next: "Next page"
+    history_drafts: "Draft history"
+    history_sent: "Sent invitations"

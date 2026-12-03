@@ -7,7 +7,7 @@
      data-wa-invitation-workspace-catalog-value="<%= @selection_catalog.to_json %>">
   <% actions = capture do %>
     <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="newDraft" data-action="wa-invitation-workspace#startNew" hidden><%= rc_icon_label("plus-circle", t("invitation_workspace.new_draft")) %></button>
-    <%= link_to rc_icon_label("clock-history", t("invitation_workspace.history")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
+    <%= link_to rc_icon_label("clock-history", t("invitation_workspace.history_drafts")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
   <% end %>
   <%= render "shared/wa_banner", icon: "stars", path: t("invitation_workspace.path"), title: t("invitation_workspace.title"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
   <noscript><p class="rc-notice"><%= t("invitation_workspace.javascript") %></p></noscript>
