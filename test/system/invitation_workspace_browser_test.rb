@@ -135,8 +135,12 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
           bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
           assert_operator bounds["page"], :<=, bounds["viewport"] + 1
         end
+        initial_unread = Activity::Inbox.unread_for(owner: @owner).count
+        page.execute_script("window.__taskCommitSignals = 0; window.addEventListener('wa:saved-task-committed', () => window.__taskCommitSignals++)")
         click_button "Continue"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_selector "[data-wa-badge='owner_activity']", text: (initial_unread + 1).to_s, exact_text: true
+        assert_equal 1, page.evaluate_script("window.__taskCommitSignals")
         assert_text "Authorization required"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
         assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{@workspace.invitation_draft_sessions.last.id} · Web application improvements", exact_text: true
@@ -216,9 +220,12 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal original_revision, saved.lock_version
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
 
+        page.execute_script("window.__taskCommitSignals = 0; window.addEventListener('wa:saved-task-committed', () => window.__taskCommitSignals++)")
         click_button "Edit task"
         fill_in "Clarifications (optional)", with: "Synthetic recovery after reload"
         assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Working changes saved for recovery", wait: 10
+        assert_equal 0, page.evaluate_script("window.__taskCommitSignals")
+        assert_selector "[data-wa-badge='owner_activity']", text: (initial_unread + 1).to_s, exact_text: true
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
         assert_equal original_seed, saved.reload.selection_seed
         assert_equal original_revision, saved.lock_version
@@ -236,9 +243,12 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         click_button "Edit task"
         within("[data-operation-id='tests'] [data-action-facet='focus']") { choose "Unit tests" }
         fill_in "Clarifications (optional)", with: "Synthetic edited note"
+        page.execute_script("window.__taskCommitSignals = 0; window.addEventListener('wa:saved-task-committed', () => window.__taskCommitSignals++)")
         click_button "Save changes"
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic edited note"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_selector "[data-wa-badge='owner_activity']", text: (initial_unread + 2).to_s, exact_text: true
+        assert_equal 1, page.evaluate_script("window.__taskCommitSignals")
         assert_equal 1, @workspace.invitation_draft_sessions.count
         assert_equal saved.id.to_s, URI.parse(page.current_url).query.then { |query| CGI.parse(query).fetch("draft_id").first }
         assert_operator saved.reload.lock_version, :>, original_revision

@@ -9,6 +9,16 @@ export default class extends Controller {
     this.feedRevision = null
     this.requestsRevision = null
     this.submitting = false
+    this.saveRefreshPending = false
+    this.onSavedTask = () => {
+      if (!this.connected || this.roleValue !== "owner") return
+      this.saveRefreshPending = true
+      // Never apply a response captured before the canonical commit.
+      // The aborted request's finally block starts one fresh read.
+      if (this.abort) this.abort.abort()
+      else this.refresh()
+    }
+    window.addEventListener("wa:saved-task-committed", this.onSavedTask)
     this.startSubmit = () => { this.submitting = true; this.abort?.abort() }
     this.endSubmit = () => { this.submitting = false; this.refresh() }
     this.refresh = this.refresh.bind(this)
@@ -23,6 +33,8 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
+    this.saveRefreshPending = false
+    if (this.onSavedTask) window.removeEventListener("wa:saved-task-committed", this.onSavedTask)
     window.clearInterval(this.timer)
     this.abort?.abort()
     document.removeEventListener("visibilitychange", this.visibilityChanged)
@@ -50,6 +62,7 @@ export default class extends Controller {
 
   async refresh() {
     if (!this.connected || this.submitting || !this.hasUrlValue || document.visibilityState !== "visible" || this.abort) return
+    this.saveRefreshPending = false
     const controller = new AbortController()
     this.abort = controller
     try {
@@ -99,7 +112,10 @@ export default class extends Controller {
     } catch (_) {
       // Retain last confirmed snapshot on failure. Never retry a write.
     } finally {
-      if (this.abort === controller) this.abort = null
+      if (this.abort === controller) {
+        this.abort = null
+        if (this.saveRefreshPending) this.refresh()
+      }
     }
   }
 }

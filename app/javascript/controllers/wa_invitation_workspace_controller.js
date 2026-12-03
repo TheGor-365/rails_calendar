@@ -460,9 +460,11 @@ export default class extends Controller {
       this.run(async () => {
         await this.stopRecoveryWrites()
         if (this.recoveryFailed) throw new Error("conflict")
+        const previousRevision = this.draft.revision
         const draft = await this.request(this.path("/update_selection"), "PATCH", {
-          ...fields, revision: this.draft.revision, checkpoint_version: this.recoveryCheckpoint?.version ?? null
+          ...fields, revision: previousRevision, checkpoint_version: this.recoveryCheckpoint?.version ?? null
         })
+        if (draft.revision !== previousRevision) this.notifyCanonicalSave()
         this.setDraft(draft)
         this.rememberId(draft.id)
         await this.loadSelectionRecovery()
@@ -473,6 +475,7 @@ export default class extends Controller {
     this.run(async () => {
       if (!this.creationKey) this.creationKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
       const draft = await this.request("", "POST", { ...fields, creation_key: this.creationKey })
+      this.notifyCanonicalSave()
       this.creationKey = null
       this.resetDocuments()
       this.setDraft(draft)
@@ -481,6 +484,13 @@ export default class extends Controller {
       await this.loadSelectionRecovery()
       await this.loadList()
     })
+  }
+
+  // A successful canonical response is only a read-refresh hint. The server
+  // remains authoritative; creation replay cannot increment the badge locally.
+  // Composer is a direct top-level route, not an embedded dialog destination.
+  notifyCanonicalSave() {
+    window.dispatchEvent(new Event("wa:saved-task-committed"))
   }
 
   syncSelects() {
