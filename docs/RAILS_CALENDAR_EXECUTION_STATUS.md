@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-**Current continuation (2026-12-03):** White Atlas 69b6284 installed; local pilot access restored PASS on :3004 PID 1062177. NEXT targeted manual keep/discard navigation QA on #2 (verify edit mode and actual unsaved input before History), then AI3.2h-b durable recovery. No repeat restart or installation. See latest checkpoint at end and living delivery checklist. Do not reinstall or repeat completed gates.
+**Current continuation (2026-12-03):** White Atlas 69b6284 installed; local pilot access restored PASS on :3004 PID 1062177. Manual branded dirty-navigation dialog visual PASS on #2. NEXT remaining keep/discard button outcomes and reopen unchanged canonical #2, then AI3.2h-b durable recovery. No repeat restart or installation. See latest checkpoint at end and living delivery checklist. Do not reinstall or repeat completed gates.
 
 ## 2026-11-29 — CF0 draft privacy: journal, notification, calendar and outbox read projections
 
@@ -2113,3 +2113,7 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 ## 2026-12-03 — White Atlas manual QA evidence incomplete
 - Owner screenshots show destination /workspace/invitations (legacy invitation form), not the active composer or confirmation dialog. Exact 69b6284 composer template links History to owner_invitations_path; wa_invitation_workspace_controller.js guards Turbo visit only when selectionEditing and selectionDirty are true. No evidence of preceding unsaved input or whether dialog was approved; neither manual PASS nor regression confirmed. No checklist checkbox newly closed.
 - NEXT directly open composer draft_id=2, enter saved-task edit mode, append a temporary marker to optional notes without saving (native input event), then click History. Capture branded dialog and both keep/discard outcomes; if direct navigation occurs with verified dirty edit, treat as reproducible defect and investigate. Legacy form is not the target of this QA; do not issue invitation or trigger provider. Runtime correction already PASS; no reinstall/restart. AI3.2h-b remains next after targeted QA.
+
+## 2026-12-03 — White Atlas branded confirmation manual visual PASS
+- Owner screenshot confirms exact review composer /workspace/invitation-composer?draft_id=2, active edit heading for saved task #2, branded unsaved-changes modal with localized title, warning and both keep/discard buttons. Composer remains behind modal; attempted navigation paused. Visual acceptance now PASS, not full manual functional acceptance. Previous legacy form screenshots were ambiguous, not evidence of a regression.
+- Checklist 2102b3e closes visual gate and retains only remaining manual outcomes: choose keep editing, verify temporary changes remain, click History again and approve discard, reopen canonical #2 unchanged. No repeat install, restart or dialog-appearance check. AI3.2h-b remains next after outcomes; native unload protection retained pending durable recovery. No code, DB, provider or deployment changes this turn. Documentation CI not yet verified.
