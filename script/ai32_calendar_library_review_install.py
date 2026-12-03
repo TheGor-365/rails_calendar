@@ -52,7 +52,7 @@ ALLOWED = {
     "docs/RAILS_CALENDAR_DELIVERY_CHECKLIST.md",
     "docs/RAILS_CALENDAR_EXECUTION_STATUS.md",
     "script/ai32_recovery_pg16_rehearsal.py",
-    "script/ai32_calendar_library_review_install.py",
+    "script/ai32_recovery_review_install.py",
     "test/controllers/owner_invitation_drafts_test.rb",
 }
 
@@ -120,8 +120,12 @@ require(git("rev-parse", "HEAD") == BASE and not git("status", "--porcelain"),
 run(["git", "merge-base", "--is-ancestor", BASE, NEXT])
 run(["git", "merge-base", "--is-ancestor", NEXT, "FETCH_HEAD"])
 run(["git", "diff", "--check", BASE, NEXT])
-require(set(git("diff", "--name-only", BASE, NEXT).splitlines()) == ALLOWED,
-        "Unexpected changed files")
+actual_files = set(git("diff", "--name-only", BASE, NEXT).splitlines())
+if actual_files != ALLOWED:
+    print("MISSING_FROM_DIFF:", sorted(ALLOWED - actual_files), flush=True)
+    print("UNEXPECTED_IN_DIFF:", sorted(actual_files - ALLOWED), flush=True)
+    require(False, "Unexpected changed files")
+print("EXACT_CHANGED_FILE_ALLOWLIST=PASS", flush=True)
 require(git("rev-parse", f"{NEXT}:{MIGRATION}") ==
         "38648f25c6a36267792dcdda72465dea3f968428", "Migration differs from rehearsal")
 require(listeners(3004) == {OLD} and Path(f"/proc/{OLD}/cwd").resolve() == ROOT.resolve(),
