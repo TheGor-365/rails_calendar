@@ -173,7 +173,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         original_seed = saved.selection_seed.deep_dup
         original_revision = saved.lock_version
         click_button "Edit task"
-        assert_text "Editing saved task"
+        assert_selector "[data-wa-invitation-workspace-target='selectionEditTitle']", text: "Editing saved task — ##{saved.id} · Web application improvements", exact_text: true
+        assert_no_selector "[data-wa-invitation-workspace-target='selectionEditNotice'] p"
         assert_no_button "Authorize and continue"
         assert_no_button "New draft"
         assert_selector "[data-wa-invitation-workspace-target='categories'] input:checked", count: 2
@@ -205,6 +206,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         click_button "Cancel and reload saved task"
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
         assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_no_selector "[data-wa-invitation-workspace-target='selectionEditNotice']", visible: true
         assert_equal original_seed, saved.reload.selection_seed
         assert_equal original_revision, saved.lock_version
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
