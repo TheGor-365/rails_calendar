@@ -1,5 +1,5 @@
 # Rails Calendar — living delivery checklist
-Updated 2026-12-02. NEXT = AI3.2h-a stable draft IDs and dirty exit guard cumulative CI → isolated local QA → durable interruption recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
+Updated 2026-12-03. NEXT = AI3.2h-a targeted manual White Atlas keep/discard QA on installed 69b6284 (no reinstall) → AI3.2h-b durable server recovery (commercial AI-first invitation; then AI3–AI4 and CF0.2a/2b/3 combined acceptance); RELEASE_NEXT = REL.0 (read-only production baseline and scoped catch-up inventory, parallel). This tracker is the mutable checklist; detailed scope remains in Commercial Funnel Master Plan. [Continuous delivery protocol](RAILS_CALENDAR_CONTINUOUS_DELIVERY_MASTER_2026-11-29.md). Checkboxes are local acceptance only; separate production checkboxes below. Do not repeat checked scope. Evidence before checkmark.
  
 ## AI-first invitation priority (owner directive 2026-11-30)
 [AI-first master and prompt contract](RAILS_CALENDAR_AI_FIRST_INVITATION_MASTER_2026-11-30.md). This overrides the old execution order; CF0 privacy and REL.0 remain mandatory.
@@ -8,6 +8,15 @@ Updated 2026-12-02. NEXT = AI3.2h-a stable draft IDs and dirty exit guard cumula
 - [ ] AI2 — canonical immutable package, dual persisted/exportable artifacts, localization, revision/ACL. AI2.1 CODE da54015 / 988e4a7 / 58a6f0d: atomic stored Markdown pair, revision history and owner-only downloads, localized headings, exact content validation; CI PASS at 671b14e. AI2.1 readonly test corrected at 671b14e; AI2.2a initial compose/recovery/private preview CODE 9ac79db / 051bae7 / b74197e. AI2.2a CI PASS at 83d52dd. AI2.2b targeted refine 9e4d1cf / 1493a84 / 70e3564 CI PASS at f4f707a. AI3.0 budget/late-response 58ec3ec / bb58732 / 0bbc905 CI PASS at 94f4c27; unresolved failure recovery, structural edit mode, Library linkage and local acceptance OPEN.
 - [ ] AI3 — single-screen live AI composer, autosave, preview and edit. AI3.1 CODE 37318a4 / 051a4bd / e78e8ba / af7e5b3: new composer HTML/Stimulus, primary route, localized controls, saved answers/preview/refine, no paid GET/reload, mocked Chrome flow. CI PASS exact candidate 77e4216; local visual/functional acceptance OPEN; send deliberately disabled until AI4. AI3.2 parallel runtime and owner access PASS at 77e4216; initial UX rejected. AI3.2c selection-first correction CODE 4708838 / 48e2a17 / 5d7327b / e5a3079; exact cumulative CI PASS at f6ec2c8; isolated migration/build/runtime PASS; flat single-category UX rejected. AI3.2d grouped multi-direction CODE b84dbdb / d98b544 / 982563b; exact CI PASS at 9b390dd; isolated :3004 checkout/build/runtime PASS, initial auto-title and saved draft creation evidenced; UI correction c0ef641 local runtime PASS, owner requests second polish. Polish II 018d85a local PASS; Polish III corrected 0d7e1fd CI PASS per owner screenshots, isolated local update and desktop matrix/title/white card/statistics evidence PASS, existing draft #1 fingerprint unchanged. Final new-draft notes/reload/mobile matrix manual QA OPEN; then per-action detail.
 - [ ] AI4 — explicit addressed send, role-safe downstream projections, end-to-end CF0 acceptance.
+
+### AI3.2 — current continuation gate (2026-12-03)
+- [x] AI3.2g — saved draft #2 edit/save, same ID; owner confirmation recorded; separate cancel/mobile/conflict acceptance remains open.
+- [x] AI3.2h-a — stable draft identity and dynamic edit heading, owner screenshots confirmed for #2; scope limited to evidenced UI.
+- [x] White Atlas confirmation — exact 69b6284 CI and local preflight PASS (previous checkpoints).
+- [x] White Atlas confirmation — isolated local installation/runtime PASS, no repeat checkout/build/restart needed.
+- [ ] White Atlas confirmation — targeted manual keep/discard navigation QA, reopen #2 unchanged (browser CI already PASS).
+- [ ] AI3.2h-b — private durable server checkpoint, optimistic revision/ACL, autosave, explicit restore/discard, atomic matching cleanup, migration and recovery QA.
+- [ ] Subsequent AI3 gates — controlled provider, adaptive interview, dual documents and revision acceptance; AI4 addressed delivery, CF0 combined acceptance and scoped REL remain open.
 
 ## Functional acceptance
 - [x] **BASE.1** — Local exact bc2dc85 launch; build and isolated DB guard. Local: PASS; production: N/A local baseline.
@@ -237,3 +246,7 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-03 — White Atlas confirmation preflight PASS
 - Exact docs 6ad8941 CI/Security 4/4 SUCCESS; operator WHITE_ATLAS_CONFIRMATION_FETCH=PASS on local 09de3c2, candidate 69b6284 scope/ancestry and both HTTP checks PASS. NEXT guarded isolated installation and manual keep/discard QA, preserve both drafts and :3003, Grok disabled. Recovery still OPEN; no local installation PASS, migrations, paid calls, delivery or release claimed.
+
+## 2026-12-03 — White Atlas confirmation isolated installation PASS
+- Operator terminal WHITE_ATLAS_CONFIRMATION_LOCAL=PASS: exact 69b6284772c5123629980109db9fd1b97d048ab6, :3004 PID 1016689, source :3003 PID 20484 preserved; JS/CSS build and three HTTP 200 routes PASS, clean worktree, migration/storage/disabled Grok guards PASS, drafts #1/#2 unchanged across startup. Private PG16 archive checksum/TOC/full read PASS; actual restore not tested in this step. No migration, provider call, delivery, merge or production deployment evidenced.
+- NEXT targeted manual keep/discard navigation QA only, then AI3.2h-b durable server checkpoint. Do not repeat installation. Overall AI3 remains OPEN. New docs CI not verified yet.
