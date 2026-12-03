@@ -1,5 +1,6 @@
 es:
   invitation_workspace:
+    selection_leave_warning: "Los cambios no guardados de la tarea se perderán al salir de la página. ¿Salir sin guardar?"
     selection_edit: "Editar tarea"
     selection_save: "Guardar cambios"
     selection_cancel: "Cancelar y cargar la tarea guardada"
