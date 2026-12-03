@@ -32,8 +32,9 @@ export default class extends Controller {
     this.guardSelectionVisit = event => {
       if (this.selectionEditing && this.selectionDirty && !window.confirm(this.t("selection_leave_warning"))) event.preventDefault()
     }
-    this.createFormTarget.addEventListener("input", this.markSelectionDirty)
-    this.createFormTarget.addEventListener("change", this.markSelectionDirty)
+    this.selectionForm = this.createFormTarget
+    this.selectionForm.addEventListener("input", this.markSelectionDirty)
+    this.selectionForm.addEventListener("change", this.markSelectionDirty)
     document.addEventListener("turbo:before-visit", this.guardSelectionVisit)
     this.renderSelection()
     this.run(async () => {
@@ -45,8 +46,8 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
-    this.createFormTarget.removeEventListener("input", this.markSelectionDirty)
-    this.createFormTarget.removeEventListener("change", this.markSelectionDirty)
+    this.selectionForm?.removeEventListener("input", this.markSelectionDirty)
+    this.selectionForm?.removeEventListener("change", this.markSelectionDirty)
     document.removeEventListener("turbo:before-visit", this.guardSelectionVisit)
     window.removeEventListener("beforeunload", this.guardSelectionUnload)
   }
