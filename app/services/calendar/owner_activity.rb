@@ -101,16 +101,13 @@ module Calendar
           kind = action == :created ? "invitation_draft_created" : "invitation_draft_selection_saved"
           # Match against the full ledger, not merely the limited displayed
           # event slice. Column is from the fixed two-element map above.
-          scope = scope.where(<<~SQL.squish, ActivityEvent::DRAFT_SUBJECT_TYPE, kind)
-            NOT EXISTS (
-              SELECT 1 FROM activity_events
-              WHERE activity_events.workspace_id = invitation_draft_sessions.workspace_id
-              AND activity_events.subject_type = ?
-              AND activity_events.subject_id = invitation_draft_sessions.id
-              AND activity_events.kind = ?
-              AND activity_events.occurred_at = invitation_draft_sessions.#{column}
-            )
-          SQL
+          event_table = ActivityEvent.arel_table
+          draft_table = InvitationDraftSession.arel_table
+          matching = ActivityEvent.where(subject_type: ActivityEvent::DRAFT_SUBJECT_TYPE, kind: kind)
+            .where(event_table[:workspace_id].eq(draft_table[:workspace_id]))
+            .where(event_table[:subject_id].eq(draft_table[:id]))
+            .where(event_table[:occurred_at].eq(draft_table[column]))
+          scope = scope.where(matching.arel.exists.not)
         end
         scope = scope.where(InvitationDraftSession.arel_table[column].gteq(from)) if from
         scope = scope.where(InvitationDraftSession.arel_table[column].lt(through)) if through
