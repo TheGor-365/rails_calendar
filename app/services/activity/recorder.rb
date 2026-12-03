@@ -18,6 +18,57 @@ module Activity
       key += ":v#{revision}" if revision
       return if key.length > 180
 
+      insert_event!(workspace: workspace, subject: subject, kind: kind, key: key,
+        title: title, occurred_at: occurred_at, metadata: metadata)
+    end
+
+    # Internal foundation only. No controller/model calls this method until
+    # the complete request-level visibility and projection gates are ready.
+    # Must execute inside the transaction that performed the canonical write.
+    # The caller cannot supply arbitrary title, metadata, timestamp or revision.
+    def self.record_saved_task!(workspace:, draft:, action:)
+      unless workspace.is_a?(Workspace) && workspace.persisted? &&
+          draft.is_a?(InvitationDraftSession) && draft.persisted? &&
+          draft.workspace_id == workspace.id &&
+          ActivityEvent.connection.transaction_open?
+        raise ArgumentError, "saved-task event requires its workspace and canonical transaction"
+      end
+
+      revision = nil
+      case action
+      when :created
+        raise ArgumentError, "canonical creation required" unless draft.saved_change_to_id?
+        kind = "invitation_draft_created"
+        at = draft.created_at
+      when :selection_saved
+        unless draft.selection_seed["version"] == "selection_v2" &&
+            %w[selection_seed goal locale].any? { |name| draft.saved_changes.key?(name) } &&
+            draft.saved_change_to_lock_version? && draft.lock_version.between?(1, 1_000_000)
+          raise ArgumentError, "meaningful canonical selection change required"
+        end
+        kind = "invitation_draft_selection_saved"
+        revision = draft.lock_version
+        at = draft.updated_at
+      else
+        raise ArgumentError, "unsupported saved-task action"
+      end
+
+      key = "#{ActivityEvent::DRAFT_SUBJECT_TYPE}:#{draft.id}:#{kind}"
+      key += ":v#{revision}" if revision
+      metadata = revision ? { "version" => revision } : {}
+      title = "##{draft.id}"
+      insert_event!(workspace: workspace, subject: draft, kind: kind, key: key,
+        title: title, occurred_at: at, metadata: metadata)
+      event = workspace.activity_events.find_by!(event_key: key)
+      unless event.kind == kind && event.subject_type == ActivityEvent::DRAFT_SUBJECT_TYPE &&
+          event.subject_id == draft.id && event.title == title && event.metadata == metadata &&
+          event.occurred_at == at
+        raise ActiveRecord::RecordInvalid.new(event)
+      end
+      event
+    end
+
+    def self.insert_event!(workspace:, subject:, kind:, key:, title:, occurred_at:, metadata:)
       # ON CONFLICT guarantees retries do not create duplicate notifications
       # and does not overwrite the original event/time on replay.
       ActivityEvent.insert_all(
@@ -31,6 +82,8 @@ module Activity
         unique_by: :idx_activity_events_workspace_key
       )
     end
+
+    private_class_method :insert_event!
 
     def self.authorized_source?(workspace:, subject:)
       source_workspace_id = case subject
