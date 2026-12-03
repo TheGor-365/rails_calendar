@@ -323,7 +323,7 @@ try:
         ("/workspace/invitation-composer?draft_id=2", "401"),
         ("/workspace/invitation-history", "401"),
         ("/workspace/invitation-drafts/2/selection_checkpoint", "401"),
-        ("/workspace/library", "401"), ("/workspace/activity", "401"),
+        ("/workspace/library", "404"), ("/workspace/activity", "404"),
     ]:
         status = http(3004, path)
         print(f"{path}: HTTP {status}")
