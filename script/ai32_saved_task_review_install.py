@@ -119,7 +119,7 @@ def snapshot():
         query(DB, "SELECT (SELECT count(*) FROM ai_spend_entries), (SELECT count(*) FROM client_request_invitations), (SELECT count(*) FROM project_intakes);"),
         query(DB, "SELECT id, md5(row_to_json(c)::text) FROM invitation_selection_checkpoints c ORDER BY id;"),
         query(DB, "SELECT id, md5(row_to_json(e)::text) FROM activity_events e ORDER BY id;"),
-        query(DB, "SELECT id, md5(row_to_json(r)::text) FROM activity_event_reads r ORDER BY id;")
+        query(DB, "SELECT md5(row_to_json(r)::text) FROM activity_event_reads r ORDER BY owner_user_id, activity_event_id;")
     )
 
 def sha(path):
@@ -250,7 +250,7 @@ require(sha(archive) == digest and snapshot() == before and versions(DB) == befo
 print("FRESH_BACKUP_CHECKSUM_AND_FULL_READ=PASS", flush=True)
 
 # Exact dependency manifests are unchanged; no installation or gem cleanup.
-for manifest in ("Gemfile", "Gemfile.lock", "package.json", "package-lock.json"):
+for manifest in ("Gemfile", "Gemfile.lock", "package.json", "yarn.lock"):
     require(git("rev-parse", f"{BASE}:{manifest}") == git("rev-parse", f"{NEXT}:{manifest}"),
             "Unexpected dependency manifest change: " + manifest)
 bundle = str(RUBY / "bundle")
