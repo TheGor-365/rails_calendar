@@ -122,6 +122,46 @@ module InvitationDraft
       { title: title.strip.presence || generated, goal: goal, locale: locale, selection_seed: seed }
     end
 
+    # Recovery accepts incomplete controls, never invents selected facts and
+    # never generates a canonical title/goal. Revalidate against the live catalog.
+    def checkpoint_payload!(input, locale:)
+      invalid = InvitationDraftSession::Invalid
+      unless input.is_a?(Hash) && input.keys.sort == %w[catalog_digest items notes] &&
+             input["catalog_digest"] == @digest && Protocol::LABELS.key?(locale) &&
+             input["notes"].is_a?(String) && input["notes"].length <= 800 &&
+             input["items"].is_a?(Array) && input["items"].size <= MAX_CATEGORIES
+        raise invalid
+      end
+      items = input.fetch("items").map do |item|
+        unless item.is_a?(Hash) && [%w[category_id operations scopes situation],
+          %w[action_details category_id operations scopes situation]].include?(item.keys.sort)
+          raise invalid
+        end
+        source = @sources.find { |row| row["id"] == item["category_id"] }
+        operations, scopes, situation = item.values_at("operations", "scopes", "situation")
+        unless source && operations.is_a?(Array) && operations.size <= 6 &&
+               operations.uniq == operations && (operations - OPERATIONS.fetch(source.fetch("group"))).empty? &&
+               scopes.is_a?(Array) && scopes.size <= SCOPES.size && scopes.uniq == scopes &&
+               (scopes - SCOPES).empty? && (!scopes.include?("unknown") || scopes.size == 1) &&
+               (situation.nil? || SITUATIONS.include?(situation))
+          raise invalid
+        end
+        normalized = { "category_id" => source.fetch("id"), "operations" => operations.sort,
+          "scopes" => scopes.sort, "situation" => situation }
+        if item.key?("action_details")
+          details = normalize_action_details!(item.fetch("action_details"), operations)
+          normalized["action_details"] = details if details.any?
+        end
+        normalized
+      end
+      ids = items.map { |item| item.fetch("category_id") }
+      raise invalid unless ids.uniq == ids
+      payload = { "catalog_digest" => @digest, "items" => items.sort_by { |item| item.fetch("category_id") },
+        "notes" => input.fetch("notes") }
+      raise invalid if JSON.generate(payload).bytesize > 12000
+      payload
+    end
+
     # V2 binds all facets to a specific category. V1 remains readable and
     # supported for already saved drafts and existing private API consumers.
     def multi_attributes!(input, locale:)

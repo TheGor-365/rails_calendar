@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show update_selection discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -73,10 +73,28 @@ class OwnerInvitationDraftsController < ApplicationController
     return invalid unless input.key?("items")
     attributes = InvitationDraft::Selection.new(owner: current_user, workspace: @workspace)
       .attributes!(input, locale: params[:locale])
-    @draft.update_selection!(revision: params[:revision], attributes: attributes)
+    @draft.update_selection!(revision: params[:revision], attributes: attributes, checkpoint_version: params[:checkpoint_version])
     render json: @draft.reload.private_projection
   rescue InvitationDraft::Context::Unavailable
     invalid
+  end
+
+  def selection_checkpoint
+    render json: { checkpoint: selection_recovery.read }
+  end
+
+  def save_selection_checkpoint
+    return invalid unless params.key?(:checkpoint_version) && params[:selection].is_a?(ActionController::Parameters) &&
+      params[:locale].is_a?(String) && (params[:checkpoint_version].nil? || valid_checkpoint_version?)
+    row = selection_recovery.save!(base_revision: params[:base_revision], expected_version: params[:checkpoint_version],
+      input: params[:selection].to_unsafe_h.to_h, locale: params[:locale])
+    render json: { checkpoint: row }
+  end
+
+  def discard_selection_checkpoint
+    return invalid unless valid_checkpoint_version?
+    selection_recovery.discard!(expected_version: params[:checkpoint_version])
+    head :no_content
   end
 
   def authorize_ai
@@ -193,6 +211,14 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   private
+
+  def valid_checkpoint_version?
+    params[:checkpoint_version].is_a?(String) && params[:checkpoint_version].match?(/\A[0-9a-f]{32}\z/)
+  end
+
+  def selection_recovery
+    InvitationDraft::SelectionRecovery.new(owner: current_user, draft: @draft)
+  end
 
   def refinement
     InvitationDraft::Refinement.new(owner: current_user, draft: @draft)

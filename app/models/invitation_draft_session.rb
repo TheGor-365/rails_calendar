@@ -5,6 +5,7 @@ class InvitationDraftSession < ApplicationRecord
 
   belongs_to :workspace
   belongs_to :discovery_entry, class_name: "AiSpendEntry", optional: true
+  has_one :selection_checkpoint, class_name: "InvitationSelectionCheckpoint", dependent: :delete
   has_many :invitation_draft_revisions, dependent: :restrict_with_exception
   has_many :ai_spend_entries, dependent: :restrict_with_exception
   STATES = %w[draft generating questions ready failed].freeze
@@ -103,7 +104,7 @@ class InvitationDraftSession < ApplicationRecord
       !ai_spend_entries.exists? && !invitation_draft_revisions.exists?
   end
 
-  def update_selection!(revision:, attributes:)
+  def update_selection!(revision:, attributes:, checkpoint_version: nil)
     with_lock do
       check_revision!(revision)
       raise Conflict unless selection_editable?
@@ -111,10 +112,19 @@ class InvitationDraftSession < ApplicationRecord
       raise Invalid unless seed["version"] == "selection_v2"
       # A changed approved catalog requires a separate explicit reconciliation.
       raise Conflict unless seed["catalog_digest"] == selection_seed["catalog_digest"]
+      checkpoint = InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: id)
+      raise Conflict unless checkpoint&.version == checkpoint_version
+      if checkpoint
+        raise Conflict unless checkpoint.base_revision == lock_version &&
+          checkpoint.catalog_digest == seed["catalog_digest"]
+      end
       # Exact semantic no-op preserves even a historical generated title.
-      return if attributes.except(:title).all? { |name, value| public_send(name) == value }
-      # Require new consent for any modified source; keep lifetime allocation.
-      update!(attributes.merge(ai_authorized_until: nil))
+      unless attributes.except(:title).all? { |name, value| public_send(name) == value }
+        # Require new consent for any modified source; keep lifetime allocation.
+        update!(attributes.merge(ai_authorized_until: nil))
+      end
+      # Canonical save and matching checkpoint removal commit together.
+      checkpoint&.destroy!
     end
   end
 

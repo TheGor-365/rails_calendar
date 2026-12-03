@@ -21,6 +21,106 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     ENV["XAI_API_KEY"] = @previous_key
   end
 
+  test "selection checkpoint is private, incomplete, versioned and separate from canonical save" do
+    login(@owner)
+    catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
+    category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
+    complete = { catalog_digest: catalog.fetch(:digest), notes: "Original synthetic note",
+      items: [{ category_id: category.fetch(:id), operations: ["repair"], scopes: ["single"], situation: "existing" }] }
+    post owner_invitation_drafts_path, params: { creation_key: "e" * 32, locale: "en", selection: complete }, as: :json
+    assert_response :created
+    id, revision = data.values_at("id", "revision")
+    draft = @workspace.invitation_draft_sessions.find(id)
+    baseline = draft.attributes.deep_dup
+    partial = complete.merge(notes: "  Unsaved synthetic note  ", items: [
+      { category_id: category.fetch(:id), operations: [], scopes: [], situation: nil }
+    ])
+    payload = { checkpoint_version: nil, base_revision: revision, locale: "en", selection: partial }
+    path = save_selection_checkpoint_owner_invitation_draft_path(id)
+    assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :success
+      assert_nil data.fetch("checkpoint")
+      patch path, params: payload.merge(selection: partial.merge(notes: "a" * 801)), as: :json
+      assert_response :unprocessable_entity
+      patch path, params: payload.merge(selection: partial.merge(items: [partial[:items].first.merge(category_id: "CAP-999999")])), as: :json
+      assert_response :unprocessable_entity
+      assert_difference "InvitationSelectionCheckpoint.count", 1 do
+        patch path, params: payload, as: :json
+        assert_response :success
+      end
+      first = data.fetch("checkpoint")
+      version = first.fetch("version")
+      assert first.fetch("restorable")
+      assert_equal partial[:notes], first.fetch("selection").fetch("notes")
+      assert_equal baseline, draft.reload.attributes
+      patch path, params: payload, as: :json
+      assert_response :conflict
+      patch path, params: payload.merge(checkpoint_version: version, base_revision: revision + 1), as: :json
+      assert_response :conflict
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :success
+      assert_equal "no-store", response.headers["Cache-Control"]
+      assert_equal first, data.fetch("checkpoint")
+      get owner_invitation_draft_path(id)
+      assert_response :success
+      assert_not_includes response.body, "Unsaved synthetic note"
+      patch path, params: payload.merge(checkpoint_version: version, selection: partial.merge(notes: "Second tab update")), as: :json
+      assert_response :success
+      second = data.fetch("checkpoint").fetch("version")
+      refute_equal version, second
+      delete discard_selection_checkpoint_owner_invitation_draft_path(id), params: { checkpoint_version: version }, as: :json
+      assert_response :conflict
+      patch update_selection_owner_invitation_draft_path(id), params: { revision: revision, locale: "en", selection: complete }, as: :json
+      assert_response :conflict
+      patch update_selection_owner_invitation_draft_path(id), params: {
+        revision: revision, locale: "en", selection: partial, checkpoint_version: second
+      }, as: :json
+      assert_response :unprocessable_entity
+      assert_equal second, InvitationSelectionCheckpoint.find_by!(invitation_draft_session_id: id).version
+      assert_equal baseline, draft.reload.attributes
+      patch update_selection_owner_invitation_draft_path(id), params: {
+        revision: revision, locale: "en", selection: complete.merge(notes: "Explicit saved revision"), checkpoint_version: second
+      }, as: :json
+      assert_response :success
+      assert_equal id, data.fetch("id")
+      assert_equal revision + 1, data.fetch("revision")
+      assert_nil InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: id)
+      revision = data.fetch("revision")
+      patch path, params: payload.merge(base_revision: revision), as: :json
+      assert_response :success
+      third = data.fetch("checkpoint").fetch("version")
+      refute_equal first.fetch("version"), third
+      delete sign_out_path
+      login(@other)
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :not_found
+      patch path, params: payload.merge(checkpoint_version: third), as: :json
+      assert_response :not_found
+      delete discard_selection_checkpoint_owner_invitation_draft_path(id), params: { checkpoint_version: third }, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :unauthorized
+      delete sign_out_path
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :unauthorized
+      login(@owner)
+      # Simulate an independent canonical revision; stale data is not restorable.
+      draft.reload.update!(goal: "Independent synthetic canonical change")
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :success
+      refute data.fetch("checkpoint").fetch("restorable")
+      delete discard_selection_checkpoint_owner_invitation_draft_path(id), params: { checkpoint_version: third }, as: :json
+      assert_response :no_content
+      assert_nil InvitationSelectionCheckpoint.find_by(invitation_draft_session_id: id)
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      get selection_checkpoint_owner_invitation_draft_path(id)
+      assert_response :not_found
+    end
+  end
+
   test "draft creation is idempotent and private, GET never spends" do
     login(@owner)
     assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
