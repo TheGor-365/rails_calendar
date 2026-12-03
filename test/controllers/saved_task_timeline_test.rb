@@ -42,7 +42,7 @@ class SavedTaskTimelineTest < ActionDispatch::IntegrationTest
     historical = rows.find { |row| row[:subject_id] == @historical.id }
     assert_equal "invitation-draft:#{@historical.id}:created", historical[:projection_key]
     refute rows.any? { |row| row[:subject_id] == @foreign_draft.id }
-    travel_to @latest { @draft.update!(state: "generating") }
+    travel_to(@latest) { @draft.update!(state: "generating") }
     own = Calendar::OwnerActivity.task_items(workspace: @workspace)
       .select { |row| row[:subject_id] == @draft.id }
     assert_equal [nil, @edit.id, @creation.id], own.map { |row| row[:event_id] }
