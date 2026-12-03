@@ -219,3 +219,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-03 — AI3.2h-a CI rerun and preflight PASS
 - Exact candidate 90afc06, a8f41ea after rerun, and 891bcf9: 12/12 current workflow conclusions SUCCESS. Prior E2 failure did not recur; cause unproven. Operator fetch/scope/HTTP preflight PASS. NEXT guarded isolated update and manual QA; preserve both drafts and :3003. Durable server recovery remains OPEN. No migrations, paid calls or release. See Execution Status.
+
+## 2026-12-03 — AI3.2h-a local PASS / edit heading / recovery gate
+- Exact 90afc06 local update PASS; #1/#2 unchanged at startup, numbering and detail identity visually confirmed. Owner requested dynamic edit heading instead of persistent warning; exact candidate 09de3c2 contains ERB/Stimulus and regression test, CI pending. Native dirty-exit warning remains; manual dialog/cancel evidence not supplied. ef0a73d previous docs push CI browser failure in WhiteAtlasSpecWorkbenchTest line 46, rerun requested, no weakened assertions. NEXT exact CI and rerun → guarded local header QA → AI3.2h-b server checkpoint contract in Execution Status: bounded partial input, owner scoping, separate revision, explicit restore/discard and atomic matching cleanup. Recovery is design only; no migration, paid provider, delivery or release.
