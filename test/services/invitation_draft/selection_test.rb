@@ -187,13 +187,38 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
         reordered = first.merge("items" => first.fetch("items").map { |row| row.merge("operations" => row.fetch("operations").reverse) })
         assert_equal label, klass.display_title(reordered, locale: locale)
       end
-      seed = attrs.fetch(:selection_seed)
-      first = seed.fetch("items").first
-      conflict = seed.merge("items" => [first, first.merge("action_details" => { "repair" => { "focus" => "unknown" } })])
-      # The tests focus remains unambiguous; only the conflicting repair focus disappears.
-      assert_equal "Bug fixes · Application testing (Unit tests)", klass.display_title(conflict, locale: "en")
-      both_conflict = seed.merge("items" => [first, first.merge("action_details" => {})])
-      assert_equal "Bug fixes · Application testing", klass.display_title(both_conflict, locale: "en")
+      # Use two distinct, catalog-valid capabilities and the production
+      # normalizer, not duplicated synthetic source hashes or implicit merges.
+      second_item = { "category_id" => "CAP-#{rows.last.id}", "operations" => %w[repair tests],
+        "scopes" => ["single"], "situation" => "existing" }
+      cases = [
+        [{ "repair" => { "focus" => "errors" }, "tests" => { "focus" => "unit" } },
+          "Bug fixes (Runtime errors) · Application testing (Unit tests)"],
+        [{ "repair" => { "focus" => "unknown" }, "tests" => { "focus" => "unit" } },
+          "Bug fixes · Application testing (Unit tests)"],
+        [{ "repair" => { "focus" => "performance" }, "tests" => { "focus" => "system" } },
+          "Bug fixes · Application testing"],
+        [{ "repair" => { "scope" => "single" } }, "Bug fixes · Application testing"],
+        [{}, "Bug fixes · Application testing"],
+        [nil, "Bug fixes · Application testing"]
+      ]
+      cases.each do |details, expected|
+        other_item = second_item.dup
+        other_item["action_details"] = details unless details.nil?
+        seed = selection.attributes!(input.merge("items" => [item, other_item]), locale: "en").fetch(:selection_seed)
+        assert_equal 2, seed.fetch("items").map { |row| row.fetch("source").fetch("id") }.uniq.size
+        second_source = seed.fetch("items").find { |row| row.fetch("source").fetch("id") == second_item.fetch("category_id") }
+        if details.nil? || details.empty?
+          refute second_source.key?("action_details")
+        else
+          assert_equal details, second_source.fetch("action_details")
+        end
+        assert_equal expected, klass.display_title(seed, locale: "en")
+        assert_equal expected, klass.display_title(seed.merge("items" => seed.fetch("items").reverse), locale: "en")
+      end
+      unrelated = second_item.merge("operations" => ["responsive"])
+      seed = selection.attributes!(input.merge("items" => [item, unrelated]), locale: "en").fetch(:selection_seed)
+      assert_equal "Bug fixes (Runtime errors) · Responsive interface · Application testing (Unit tests)", klass.display_title(seed, locale: "en")
       assert_nil klass.display_title({}, locale: "en")
     end
   end

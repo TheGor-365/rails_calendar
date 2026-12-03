@@ -247,20 +247,29 @@ module InvitationDraft
       operations = items.flat_map { |item| item.fetch("operations") }.uniq.sort
       labels = operations.first(3).map do |operation|
         label = I18n.t("invitation_workspace.short_titles.#{operation}", locale: locale, raise: true)
-        focuses = items.select { |item| item["operations"].include?(operation) }.map do |item|
-          details = item["action_details"]
-          detail = details[operation] if details.is_a?(Hash)
-          detail["focus"] if detail.is_a?(Hash)
-        end.uniq
-        # Missing, unknown or conflicting focus must not imply a shared choice.
-        if focuses.one? && ACTION_FOCUS.fetch(operation).include?(focuses.first)
-          label = "#{label} (#{focus_label(operation, focuses.first, locale: locale)})"
-        end
+        focus = shared_display_focus(items, operation)
+        label = "#{label} (#{focus_label(operation, focus, locale: locale)})" if focus
         label
       end
       labels << "+#{operations.size - 3}" if operations.size > 3
       labels.join(" · ")
     end
+
+    # Only a unanimous, explicit known focus across every selected category
+    # for this operation is a fact we can put in its shared display label.
+    def self.shared_display_focus(items, operation)
+      matching = items.select { |item| item.fetch("operations").include?(operation) }
+      focuses = matching.map do |item|
+        details = item["action_details"]
+        next nil unless details.is_a?(Hash)
+        detail = details[operation]
+        next nil unless detail.is_a?(Hash)
+        detail["focus"]
+      end
+      focus = focuses.first
+      focus if ACTION_FOCUS.fetch(operation).include?(focus) && focuses.all? { |value| value == focus }
+    end
+    private_class_method :shared_display_focus
 
     # Private display projection uses only saved facts, including if the
     # current approved catalog has changed. No source re-resolution or writes.
