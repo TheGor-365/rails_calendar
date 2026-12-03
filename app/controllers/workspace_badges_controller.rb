@@ -10,15 +10,15 @@ class WorkspaceBadgesController < ApplicationController
 
     if owner_signed_in?
       requests = OwnerIntakeInbox.unread_for(owner: current_user).count
-      activity = current_user.owner_workspace ? Activity::Inbox.unread_for(owner: current_user).count : 0
+      activity = current_user.owner_workspace ? Activity::Inbox.unread_for(owner: current_user, request: request).count : 0
       payload = { role: "owner", badges: {
         owner_requests: badge(requests, I18n.t("intake.unread_count", count: requests)),
         owner_activity: badge(activity, I18n.t("notifications.unread"))
       } }
       if current_user.owner_workspace && %w[all unread].include?(params[:notifications])
         filter = params[:notifications]
-        scope = filter == "unread" ? Activity::Inbox.unread_for(owner: current_user) :
-          current_user.owner_workspace.activity_events.visible_for_owner
+        scope = filter == "unread" ? Activity::Inbox.unread_for(owner: current_user, request: request) :
+          Activity::Inbox.visible_for(owner: current_user, request: request)
         events = scope.order(occurred_at: :desc, id: :desc).limit(100).to_a
         read_ids = ActivityEventRead.where(owner_user_id: current_user.id,
           activity_event_id: events.map(&:id)).pluck(:activity_event_id).to_set

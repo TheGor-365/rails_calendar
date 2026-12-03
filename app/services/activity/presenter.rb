@@ -5,6 +5,7 @@ module Activity
     ICONS = {
       "invitation_issued" => "send-check", "invitation_claimed" => "envelope-check",
       "invitation_submitted" => "envelope-check", "invitation_revoked" => "envelope-x",
+      "invitation_draft_created" => "file-earmark-text", "invitation_draft_selection_saved" => "file-earmark-text",
       "intake_created" => "clipboard2-check", "requirements_saved" => "list-check",
       "scope_revision_saved" => "journal-text",
       "ai_attempted" => "stars", "ai_settled" => "stars",
@@ -18,6 +19,10 @@ module Activity
     def self.display(event)
       paths = Rails.application.routes.url_helpers
       path = case event.subject_type
+      when "InvitationDraftSession"
+        draft = InvitationDraftSession.where(workspace_id: event.workspace_id).find_by(id: event.subject_id)
+        draft && ActivityEvent::DRAFT_KINDS.include?(event.kind) ?
+          paths.owner_invitation_composer_path(draft_id: draft.id) : paths.owner_artifacts_path
       when "ClientRequestInvitation" then paths.owner_invitation_path(event.subject_id)
       when "ProjectIntake" then paths.project_intake_path(event.subject_id)
       when "IntakeScopeRevision"
@@ -59,7 +64,8 @@ module Activity
         end
       else paths.owner_artifacts_path
       end
-      { kind: event.kind.start_with?("ai_") ? :ai : event.kind.start_with?("invitation_") ? :invitation :
+      { kind: ActivityEvent::DRAFT_KINDS.include?(event.kind) ? :invitation_draft :
+          event.kind.start_with?("ai_") ? :ai : event.kind.start_with?("invitation_") ? :invitation :
           event.kind.in?(%w[requirements_saved scope_revision_saved]) ? :requirements :
           event.kind == "conversation_created" ? :conversation :
           event.kind.start_with?("service_") ? :service : :request,

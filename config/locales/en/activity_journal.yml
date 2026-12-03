@@ -16,6 +16,8 @@ en:
     open: "Open"
     none: "No events match these filters."
     events:
+      invitation_draft_created: "Task created"
+      invitation_draft_selection_saved: "Task selection saved"
       service_published: "Service published"
       service_unpublished: "Service unpublished"
       invitation_issued: "Invitation issued"

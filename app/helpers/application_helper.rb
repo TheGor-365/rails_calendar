@@ -38,7 +38,7 @@ module ApplicationHelper
   def owner_unread_activity_count
     return 0 unless owner_signed_in? && current_user.owner_workspace
 
-    @owner_unread_activity_count ||= Activity::Inbox.unread_for(owner: current_user).count
+    @owner_unread_activity_count ||= Activity::Inbox.unread_for(owner: current_user, request: request).count
   end
 
   def owner_unread_badge_label

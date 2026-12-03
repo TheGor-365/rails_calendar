@@ -16,6 +16,8 @@ hy:
     open: "Բացել"
     none: "Համապատասխան իրադարձություններ չկան։"
     events:
+      invitation_draft_created: "Առաջադրանքը ստեղծվել է"
+      invitation_draft_selection_saved: "Առաջադրանքի պարամետրերը պահպանվել են"
       service_published: "Ծառայությունը հրապարակվել է"
       service_unpublished: "Ծառայությունը հանվել է հրապարակումից"
       invitation_issued: "Հրավեր է ստեղծվել"

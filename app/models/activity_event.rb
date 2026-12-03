@@ -19,11 +19,24 @@ class ActivityEvent < ApplicationRecord
   # Hide immutable events derived from an invitation-linked, unsubmitted draft.
   # Keep the original event history intact: it becomes visible on submission.
   # Owner-authored invitation events are intentionally left visible.
-  scope :visible_for_owner, -> {
+  scope :visible_for_owner, ->(include_saved_tasks: false) {
     private_intakes = ClientRequestInvitation.where(submitted_at: nil)
       .where.not(project_intake_id: nil).select(:project_intake_id)
-    where.not(subject_type: DRAFT_SUBJECT_TYPE).where.not(kind: DRAFT_KINDS)
-      .where.not(subject_type: "ProjectIntake", subject_id: private_intakes)
+    # All legacy consumers remain default-deny. Opt-in still excludes
+    # invalid kind/subject pairs and foreign or missing sources.
+    visible = if include_saved_tasks == true
+      where(<<~SQL.squish, DRAFT_SUBJECT_TYPE, DRAFT_KINDS, DRAFT_SUBJECT_TYPE, DRAFT_KINDS)
+        (activity_events.subject_type <> ? AND activity_events.kind NOT IN (?))
+        OR (activity_events.subject_type = ? AND activity_events.kind IN (?) AND EXISTS (
+          SELECT 1 FROM invitation_draft_sessions
+          WHERE invitation_draft_sessions.id = activity_events.subject_id
+          AND invitation_draft_sessions.workspace_id = activity_events.workspace_id
+        ))
+      SQL
+    else
+      where.not(subject_type: DRAFT_SUBJECT_TYPE).where.not(kind: DRAFT_KINDS)
+    end
+    visible.where.not(subject_type: "ProjectIntake", subject_id: private_intakes)
       .where.not(subject_type: "IntakeScopeRevision",
         subject_id: IntakeScopeRevision.where(project_intake_id: private_intakes).select(:id))
       .where.not(subject_type: "IntakeRequirementSet",
