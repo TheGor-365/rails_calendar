@@ -6,7 +6,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static values = { url: String, copy: Object, locale: String, catalog: Object }
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
-    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditActions", "selectionCatalogNotice",
+    "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditTitle", "selectionEditActions", "selectionCatalogNotice",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
@@ -214,6 +214,9 @@ export default class extends Controller {
     this.selectionDirty = false
     window.removeEventListener("beforeunload", this.guardSelectionUnload)
     this.selectionSaveBlocked = false
+    this.selectionEditTitleTarget.textContent = active && this.draft
+      ? this.t("selection_edit_title") + " — " + this.draftLabel(this.draft)
+      : this.t("selection_edit_title")
     this.selectionEditNoticeTarget.hidden = !active
     this.cancelSelectionTarget.hidden = !active
     this.saveSelectionTarget.hidden = !active
