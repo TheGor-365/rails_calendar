@@ -18,6 +18,23 @@ export default class extends Controller {
     this.unsavedAnswers = new Map()
     this.selectionEditing = false
     this.selectionSaveBlocked = false
+    this.selectionDirty = false
+    this.markSelectionDirty = () => {
+      if (!this.selectionEditing) return
+      this.selectionDirty = true
+      window.addEventListener("beforeunload", this.guardSelectionUnload)
+    }
+    this.guardSelectionUnload = event => {
+      if (!this.selectionEditing || !this.selectionDirty) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    this.guardSelectionVisit = event => {
+      if (this.selectionEditing && this.selectionDirty && !window.confirm(this.t("selection_leave_warning"))) event.preventDefault()
+    }
+    this.createFormTarget.addEventListener("input", this.markSelectionDirty)
+    this.createFormTarget.addEventListener("change", this.markSelectionDirty)
+    document.addEventListener("turbo:before-visit", this.guardSelectionVisit)
     this.renderSelection()
     this.run(async () => {
       await this.loadList()
@@ -28,6 +45,10 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
+    this.createFormTarget.removeEventListener("input", this.markSelectionDirty)
+    this.createFormTarget.removeEventListener("change", this.markSelectionDirty)
+    document.removeEventListener("turbo:before-visit", this.guardSelectionVisit)
+    window.removeEventListener("beforeunload", this.guardSelectionUnload)
   }
 
   t(key) { return this.copyValue[key] || key }
@@ -189,6 +210,8 @@ export default class extends Controller {
 
   setSelectionEditing(active) {
     this.selectionEditing = active
+    this.selectionDirty = false
+    window.removeEventListener("beforeunload", this.guardSelectionUnload)
     this.selectionSaveBlocked = false
     this.selectionEditNoticeTarget.hidden = !active
     this.cancelSelectionTarget.hidden = !active
