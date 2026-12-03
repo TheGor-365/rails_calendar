@@ -64,7 +64,7 @@
     <section id="wa-requests-outgoing" class="wa-requests__panel" role="tabpanel" aria-labelledby="wa-requests-tab-outgoing"
              data-wa-requests-target="panel" data-view="outgoing" hidden>
       <div class="wa-requests__section-heading">
-        <div><h2><%= t("requests_hub.outgoing") %></h2><p class="rc-hint"><%= t("requests_hub.outgoing_hint") %></p></div>
+        <div><h2><%= t("requests_hub.outgoing") %></h2></div>
         <%= link_to rc_icon_label("arrow-up-right", t("owner_activity.all_outgoing")), owner_invitations_path(anchor: "invitation-history"), class: "rc-action rc-action--quiet rc-action--small" %>
       </div>
       <div class="wa-requests__records">

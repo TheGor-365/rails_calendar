@@ -18,5 +18,8 @@
   <% end %>
   <%= render "shared/wa_banner", icon: "inboxes", path: t("requests_hub.eyebrow"), title: t("requests_hub.title"), extra_class: "rc-page-hero mb-4", actions: banner_actions %>
 
+  <% if @invitation_drafts %>
+    <%= render "owner_invitation_drafts/records", drafts: @invitation_drafts, count: @invitation_draft_count, show_all: true %>
+  <% end %>
   <div <%= 'data-wa-live-requests=owner' if owner_signed_in? %> data-action="wa:requests-refreshed->wa-requests#restoreSelection"><%= render "lists", incoming_total_count: @incoming_total_count, outgoing_total_count: @outgoing_total_count, unread_incoming_count: @unread_incoming_count, outgoing_attention_count: @outgoing_attention_count, intakes: @intakes, unread_intake_ids: @unread_intake_ids, outgoing_invitations: @outgoing_invitations %></div>
 </div>

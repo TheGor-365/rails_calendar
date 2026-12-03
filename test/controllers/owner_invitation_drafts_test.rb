@@ -68,13 +68,15 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
       title: "Foreign saved task", goal: "Foreign synthetic goal", locale: "en")
     login(@owner)
     assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
-      get owner_invitation_history_path
-      assert_response :success
-      assert_select "[data-invitation-draft-id='#{mine.id}'] a[href='#{owner_invitation_composer_path(draft_id: mine.id)}']", count: 1
-      assert_select "[data-invitation-draft-id='#{foreign.id}']", count: 0
-      assert_not_includes response.body, mine.goal
-      assert_not_includes response.body, foreign.title
-      assert_equal "no-store", response.headers["Cache-Control"]
+      [owner_invitation_history_path, workspace_path, admin_project_intakes_path].each do |path|
+        get path
+        assert_response :success
+        assert_select "[data-invitation-draft-id='#{mine.id}'] a[href='#{owner_invitation_composer_path(draft_id: mine.id)}']", count: 1
+        assert_select "[data-invitation-draft-id='#{foreign.id}']", count: 0
+        assert_not_includes response.body, mine.goal
+        assert_not_includes response.body, foreign.title
+        assert_equal "no-store", response.headers["Cache-Control"]
+      end
       get owner_invitation_drafts_path
       assert_equal [mine.id], data.map { |row| row.fetch("id") }
       assert data.first.fetch("created_at_label").present?
@@ -96,6 +98,8 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
       ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
       get owner_invitation_history_path
       assert_response :not_found
+      get workspace_path
+      assert_select "[data-invitation-draft-id]", count: 0
     end
   end
 

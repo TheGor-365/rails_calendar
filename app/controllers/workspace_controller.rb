@@ -12,6 +12,11 @@ class WorkspaceController < ApplicationController
     @recent_intakes = owned.order(created_at: :desc, id: :desc).limit(5)
     workspace = current_user.owner_workspace
     @practice_profile = workspace&.professional_profile
+    if workspace && ClientRequestPilot.enabled?(request: request)
+      response.headers["Cache-Control"] = "no-store"
+      @invitation_draft_count = workspace.invitation_draft_sessions.count
+      @invitation_drafts = workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(5)
+    end
     invitations = workspace ? workspace.client_request_invitations : ClientRequestInvitation.none
     @outgoing_invitations = invitations
       .includes(:project_intake).order(created_at: :desc, id: :desc).limit(8)

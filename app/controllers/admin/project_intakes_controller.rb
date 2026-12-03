@@ -5,6 +5,12 @@ module Admin
 
     def index
       @incoming_total_count = intake_scope.count
+      workspace = current_user.owner_workspace if owner_signed_in?
+      if workspace && ClientRequestPilot.enabled?(request: request)
+        response.headers["Cache-Control"] = "no-store"
+        @invitation_draft_count = workspace.invitation_draft_sessions.count
+        @invitation_drafts = workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(5)
+      end
       @intakes = intake_scope.order(created_at: :desc, id: :desc).limit(50)
       invitations = owner_signed_in? ? current_user.owner_workspace&.client_request_invitations : nil
       invitations ||= ClientRequestInvitation.none

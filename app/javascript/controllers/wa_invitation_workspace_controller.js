@@ -163,7 +163,17 @@ export default class extends Controller {
       button.classList.add("wa-inv-workspace__draft-link")
       button.dataset.draftId = String(item.id)
       button.prepend(this.glyph("file-earmark-text"))
-      this.resumeTarget.append(button)
+      const row = document.createElement("div")
+      row.classList.add("d-grid", "gap-1")
+      const metadata = document.createElement("small")
+      metadata.classList.add("rc-hint")
+      metadata.textContent = [
+        this.t("state_" + item.state),
+        this.t("history_created") + ": " + item.created_at_label,
+        this.t("history_updated") + ": " + item.updated_at_label
+      ].join(" · ")
+      row.append(button, metadata)
+      this.resumeTarget.append(row)
     })
     this.draftHistoryTarget.hidden = this.selectionEditing || list.length === 0
   }

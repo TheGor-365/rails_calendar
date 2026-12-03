@@ -19,6 +19,9 @@
     <div class="ws-hub-metric"><i class="bi bi-inboxes" aria-hidden="true"></i><span><%= t("workspace.intakes_metric") %></span><strong><%= @intake_count %></strong><small><%= t("workspace.intakes_metric_note") %></small></div>
     <div class="ws-hub-metric"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span><%= t("workspace.review_metric") %></span><strong><%= @review_count %></strong><small><%= t("workspace.review_metric_note") %></small></div>
   </section>
+  <% if @invitation_drafts %>
+    <%= render "owner_invitation_drafts/records", drafts: @invitation_drafts, count: @invitation_draft_count, show_all: true %>
+  <% end %>
   <section class="ws-hub-section" aria-labelledby="ws-outgoing">
     <div class="ws-hub-section-head">
       <h2 id="ws-outgoing" class="ws-hub-section-title">
