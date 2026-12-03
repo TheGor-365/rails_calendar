@@ -1,0 +1,8 @@
+es:
+  invitation_workspace:
+    history_all_drafts: "Todos los borradores"
+    history_empty: "Aún no hay borradores guardados."
+    history_created: "Creado"
+    history_updated: "Actualizado"
+    history_previous: "Página anterior"
+    history_next: "Página siguiente"

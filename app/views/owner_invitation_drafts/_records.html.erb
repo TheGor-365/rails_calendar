@@ -1,0 +1,23 @@
+<section class="surface-panel p-3 p-sm-4 mb-4" aria-labelledby="owner-invitation-drafts-heading">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 id="owner-invitation-drafts-heading" class="h5 mb-0"><%= rc_icon_label("folder2-open", t("invitation_workspace.resume")) %> · <%= count %></h2>
+    <% if show_all %>
+      <%= link_to rc_icon_label("arrow-up-right", t("invitation_workspace.history_all_drafts")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
+    <% end %>
+  </div>
+  <% if drafts.empty? %>
+    <p class="rc-hint mb-0"><%= t("invitation_workspace.history_empty") %></p>
+  <% else %>
+    <ul class="ws-hub-list">
+      <% drafts.each do |draft| %>
+        <li data-invitation-draft-id="<%= draft.id %>">
+          <%= link_to owner_invitation_composer_path(draft_id: draft.id) do %>
+            <strong>#<%= draft.id %> · <%= draft.display_title %></strong>
+            <small><%= t("invitation_workspace.state_#{draft.state}") %> · <%= t("invitation_workspace.history_created") %>: <%= rc_local_datetime(draft.created_at) %> · <%= t("invitation_workspace.history_updated") %>: <%= rc_local_datetime(draft.updated_at) %></small>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>

@@ -1,0 +1,8 @@
+ru:
+  invitation_workspace:
+    history_all_drafts: "Все черновики"
+    history_empty: "Сохранённых черновиков пока нет."
+    history_created: "Создан"
+    history_updated: "Обновлён"
+    history_previous: "Предыдущая страница"
+    history_next: "Следующая страница"

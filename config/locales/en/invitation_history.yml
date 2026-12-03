@@ -1,0 +1,8 @@
+en:
+  invitation_workspace:
+    history_all_drafts: "All drafts"
+    history_empty: "No saved drafts yet."
+    history_created: "Created"
+    history_updated: "Updated"
+    history_previous: "Previous page"
+    history_next: "Next page"

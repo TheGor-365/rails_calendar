@@ -199,7 +199,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_field "Clarifications (optional)", with: "Discard this synthetic edit"
         click_link "Existing invitations"
         within("dialog.wa-confirm-dialog[open]") { click_button "Discard changes" }
-        assert_current_path owner_invitations_path, ignore_query: true
+        assert_current_path owner_invitation_history_path, ignore_query: true
+        assert_selector "[data-invitation-draft-id='#{saved.id}'] a[href='#{owner_invitation_composer_path(draft_id: saved.id)}']"
         assert_equal original_seed, saved.reload.selection_seed
         assert_equal original_revision, saved.lock_version
         visit owner_invitation_composer_path(draft_id: saved.id)

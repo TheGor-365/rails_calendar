@@ -13,9 +13,22 @@ class OwnerInvitationDraftsController < ApplicationController
     render :composer, formats: [:html]
   end
 
+  def history
+    @draft_page = params[:page].to_s.match?(/\A[1-9][0-9]{0,5}\z/) ? params[:page].to_i : 1
+    scope = @workspace.invitation_draft_sessions
+    @draft_count = scope.count
+    @drafts = scope.order(updated_at: :desc, id: :desc).offset((@draft_page - 1) * 50).limit(50)
+    render :history, formats: [:html]
+  end
+
   def index
     rows = @workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(50)
-    render json: rows.map { |draft| draft.private_projection.slice(:id, :title, :display_title, :state, :revision, :updated_at) }
+    render json: rows.map { |draft| {
+      id: draft.id, title: draft.title, display_title: draft.display_title, state: draft.state,
+      revision: draft.lock_version, updated_at: draft.updated_at, created_at: draft.created_at,
+      updated_at_label: helpers.rc_local_datetime(draft.updated_at),
+      created_at_label: helpers.rc_local_datetime(draft.created_at)
+    } }
   end
 
   def create

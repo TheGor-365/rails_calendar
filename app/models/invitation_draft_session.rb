@@ -118,8 +118,12 @@ class InvitationDraftSession < ApplicationRecord
     end
   end
 
+  def display_title
+    InvitationDraft::Selection.short_title(selection_seed, locale: locale) || title
+  end
+
   def private_projection
-    { id: id, title: title, display_title: InvitationDraft::Selection.short_title(selection_seed, locale: locale) || title,
+    { id: id, title: title, display_title: display_title,
       goal: goal, locale: locale, state: state,
       selection_editable: selection_editable?, revision: lock_version, questions: questions, answers: answers, selection_seed: selection_seed,
       action_detail_projection: InvitationDraft::Selection.action_detail_projection(selection_seed, locale: locale),

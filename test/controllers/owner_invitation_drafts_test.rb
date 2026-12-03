@@ -61,6 +61,44 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "private history links only owner drafts without spend" do
+    mine = @workspace.invitation_draft_sessions.create!(creation_key: "c" * 32,
+      title: "Own saved task", goal: "Private synthetic goal not for list", locale: "en")
+    foreign = @other.owner_workspace.invitation_draft_sessions.create!(creation_key: "d" * 32,
+      title: "Foreign saved task", goal: "Foreign synthetic goal", locale: "en")
+    login(@owner)
+    assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
+      get owner_invitation_history_path
+      assert_response :success
+      assert_select "[data-invitation-draft-id='#{mine.id}'] a[href='#{owner_invitation_composer_path(draft_id: mine.id)}']", count: 1
+      assert_select "[data-invitation-draft-id='#{foreign.id}']", count: 0
+      assert_not_includes response.body, mine.goal
+      assert_not_includes response.body, foreign.title
+      assert_equal "no-store", response.headers["Cache-Control"]
+      get owner_invitation_drafts_path
+      assert_equal [mine.id], data.map { |row| row.fetch("id") }
+      assert data.first.fetch("created_at_label").present?
+      assert data.first.fetch("updated_at_label").present?
+      delete sign_out_path
+      login(@other)
+      get owner_invitation_history_path
+      assert_response :success
+      assert_select "[data-invitation-draft-id='#{mine.id}']", count: 0
+      assert_select "[data-invitation-draft-id='#{foreign.id}']", count: 1
+      delete sign_out_path
+      login(@client)
+      get owner_invitation_history_path
+      assert_response :unauthorized
+      delete sign_out_path
+      get owner_invitation_history_path
+      assert_response :unauthorized
+      login(@owner)
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      get owner_invitation_history_path
+      assert_response :not_found
+    end
+  end
+
   test "explicit discovery persists question cards, duplicate start is free, autosave rejects stale and invalid answers" do
     login(@owner)
     post owner_invitation_drafts_path, params: attributes, as: :json

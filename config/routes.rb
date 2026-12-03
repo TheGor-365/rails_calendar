@@ -73,6 +73,7 @@ Rails.application.routes.draw do
   # Private owner entry, never a public client cabinet.
   get "/workspace", to: "workspace#home", as: :workspace
   get "/workspace/invitation-composer", to: "owner_invitation_drafts#composer", as: :owner_invitation_composer
+  get "/workspace/invitation-history", to: "owner_invitation_drafts#history", as: :owner_invitation_history
   resources :owner_invitation_drafts, path: "workspace/invitation-drafts", only: [:index, :create, :show], defaults: { format: :json } do
     post :authorize_ai, on: :member
     post :revoke_ai, on: :member
