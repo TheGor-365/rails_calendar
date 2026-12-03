@@ -88,12 +88,18 @@ export default class extends Controller {
     return this.request(this.path("/" + action), "POST", { revision: this.draft.revision, ...extra })
   }
 
+  // The title describes the work; the persisted ID identifies the draft.
+  draftLabel(draft) {
+    return "#" + draft.id + " · " + (draft.display_title || draft.title)
+  }
+
   async loadList() {
     const list = await this.request()
     this.resumeTarget.replaceChildren()
     list.forEach(item => {
-      const button = this.button(item.display_title || item.title, () => this.run(() => this.loadDraft(String(item.id))))
+      const button = this.button(this.draftLabel(item), () => this.run(() => this.loadDraft(String(item.id))))
       button.classList.add("wa-inv-workspace__draft-link")
+      button.dataset.draftId = String(item.id)
       button.prepend(this.glyph("file-earmark-text"))
       this.resumeTarget.append(button)
     })
@@ -455,7 +461,7 @@ export default class extends Controller {
     this.createFormTarget.hidden = true
     this.newDraftTarget.hidden = false
     this.savedTaskTarget.hidden = false
-    this.savedTitleTarget.textContent = draft.display_title || draft.title
+    this.savedTitleTarget.textContent = this.draftLabel(draft)
     this.renderSavedGoal(draft)
     this.budgetPanelTarget.hidden = false
     this.workPanelTarget.hidden = false
