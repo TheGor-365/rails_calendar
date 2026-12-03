@@ -228,3 +228,6 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 ## 2026-12-03 — AI3.2h-a edit header preflight PASS
 - 4f61575 CI/Security 4/4 SUCCESS via connector. Operator AI32H_EDIT_HEADER_FETCH=PASS on local 90afc06, exact candidate 09de3c2, scope/ancestry and both HTTP checks PASS. NEXT guarded isolated :3004 installation and targeted manual QA; preserve drafts #1/#2 and :3003. Recovery implementation remains OPEN; no migration, paid provider, delivery or release.
+
+## 2026-12-03 — AI3.2h-a local header PASS / branded confirmation gate
+- Exact 09de3c2 local update PASS; #2 dynamic edit heading and removed paragraph evidenced; native dirty reload prompt confirmed. be1968b CI 4/4 SUCCESS. User requires shared White Atlas confirmations for all new application-controlled actions. Exact candidate 69b6284 implements branded dirty Turbo visit confirmation and tests keep/discard with unchanged canonical draft. CI/local QA pending. Browser-controlled beforeunload remains until verified server Recovery; existing unmigrated native dialogs outside this scope require separate audit. NEXT exact CI → guarded :3004 update and QA → AI3.2h-b recovery implementation. No migration, live provider, delivery or release.
