@@ -139,7 +139,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_text "Authorization required"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
-        assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "Web application improvements", exact_text: true
+        assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{@workspace.invitation_draft_sessions.last.id} · Web application improvements", exact_text: true
         within(".wa-inv-workspace__work-summary") do
           assert_selector "table tbody tr", count: 2
           within(find("table tbody tr", text: "Ruby on Rails")) do
@@ -313,6 +313,34 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     end
   ensure
     page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
+  test "duplicate draft titles use persistent IDs in list and selected task" do
+    first = @workspace.invitation_draft_sessions.create!(creation_key: "a" * 32,
+      title: "Repair form", goal: "Synthetic first task", locale: "en")
+    second = @workspace.invitation_draft_sessions.create!(creation_key: "b" * 32,
+      title: "Repair form", goal: "Synthetic second task", locale: "en")
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    visit owner_invitation_composer_path
+    assert_selector ".wa-inv-workspace[aria-busy='false']"
+    find("summary", text: "Saved drafts").click
+    [first, second].each do |draft|
+      assert_selector "button[data-draft-id='#{draft.id}']", text: "##{draft.id} · Repair form", exact_text: true
+    end
+    find("button[data-draft-id='#{first.id}']").click
+    assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{first.id} · Repair form", exact_text: true
+    assert_selector ".wa-inv-workspace[aria-busy='false']"
+    find("summary", text: "Saved drafts").click
+    find("button[data-draft-id='#{second.id}']").click
+    assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{second.id} · Repair form", exact_text: true
+    assert_selector ".wa-inv-workspace[aria-busy='false']"
+    assert_equal 2, @workspace.invitation_draft_sessions.count
+    assert_equal ["Repair form", "Repair form"], [first.reload.title, second.reload.title]
+    assert_equal 0, first.ai_spend_entries.count + second.ai_spend_entries.count
   end
 
   private
