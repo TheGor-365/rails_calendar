@@ -19,12 +19,12 @@
   <% if events.any? %>
     <div class="wa-activity-journal__list">
       <% events.each do |event| %>
-        <% view = Activity::Presenter.display(event) %>
+        <% view = Activity::Presenter.display(event, saved_task_title: true) %>
         <% unread = !read_ids.include?(event.id) %>
         <article data-owner-notification-id="<%= event.id %>" class="wa-activity-journal__record <%= 'wa-notifications__unread' if unread %>">
           <div class="wa-activity-journal__icon"><i class="bi bi-<%= view[:icon] %>" aria-hidden="true"></i></div>
           <div class="wa-activity-journal__content">
-            <strong><%= event.title %></strong>
+            <strong><%= view[:title] %></strong>
             <p><%= t("activity_journal.events.#{event.kind}") %> ·
               <time datetime="<%= event.occurred_at.iso8601 %>"><%= l(event.occurred_at, format: :short) %></time></p>
           </div>

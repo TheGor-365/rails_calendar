@@ -157,6 +157,44 @@ class InvitationDraftSelectionTest < ActiveSupport::TestCase
     end
   end
 
+  test "display titles distinguish saved work without changing canonical titles or identity" do
+    owner = make_test_owner("selection-display-title@example.test")
+    workspace, _profile, _snapshot, rows = approved_profile_for(owner)
+    selection = InvitationDraft::Selection.new(owner: owner, workspace: workspace)
+    catalog = selection.catalog(locale: "en")
+    item = { "category_id" => "CAP-#{rows.first.id}", "operations" => %w[repair tests],
+      "scopes" => ["single"], "situation" => "existing",
+      "action_details" => { "repair" => { "focus" => "errors" }, "tests" => { "focus" => "unit" } } }
+    input = { "catalog_digest" => catalog.fetch(:digest), "items" => [item], "notes" => "Private synthetic note" }
+    klass = InvitationDraft::Selection
+    assert_no_difference "AiSpendEntry.count" do
+      attrs = selection.attributes!(input, locale: "en")
+      draft = workspace.invitation_draft_sessions.create!(attrs.merge(creation_key: SecureRandom.hex(16)))
+      before = draft.attributes.deep_dup
+      assert_equal "Web application improvements", draft.title
+      assert_equal "Bug fixes (Runtime errors) · Application testing (Unit tests)", draft.display_title
+      assert_equal draft.display_title, draft.private_projection.fetch(:display_title)
+      assert_equal before, draft.reload.attributes
+      other = item.merge("action_details" => { "repair" => { "focus" => "performance" }, "tests" => { "focus" => "system" } })
+      %w[en ru hy es].each do |locale|
+        first = selection.attributes!(input, locale: locale).fetch(:selection_seed)
+        second = selection.attributes!(input.merge("items" => [other]), locale: locale).fetch(:selection_seed)
+        label = klass.display_title(first, locale: locale)
+        assert_includes label, klass.focus_label("repair", "errors", locale: locale)
+        refute_equal label, klass.display_title(second, locale: locale)
+        refute_includes label, "Private synthetic note"
+        refute_includes label, "Ruby on Rails"
+        reordered = first.merge("items" => first.fetch("items").map { |row| row.merge("operations" => row.fetch("operations").reverse) })
+        assert_equal label, klass.display_title(reordered, locale: locale)
+      end
+      seed = attrs.fetch(:selection_seed)
+      first = seed.fetch("items").first
+      conflict = seed.merge("items" => [first, first.merge("action_details" => { "repair" => { "focus" => "unknown" } })])
+      assert_equal "Bug fixes · Application testing", klass.display_title(conflict, locale: "en")
+      assert_nil klass.display_title({}, locale: "en")
+    end
+  end
+
   test "operation focus is optional localized and validated against its own action" do
     owner = make_test_owner("selection-action-focus@example.test")
     workspace, _profile, _snapshot, rows = approved_profile_for(owner)

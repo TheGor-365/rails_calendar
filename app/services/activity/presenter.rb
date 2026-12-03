@@ -16,13 +16,18 @@ module Activity
       "service_unpublished" => "briefcase-fill"
     }.freeze
 
-    def self.display(event)
+    def self.display(event, saved_task_title: false)
       paths = Rails.application.routes.url_helpers
+      title = event.title
       path = case event.subject_type
       when "InvitationDraftSession"
         draft = InvitationDraftSession.where(workspace_id: event.workspace_id).find_by(id: event.subject_id)
-        draft && ActivityEvent::DRAFT_KINDS.include?(event.kind) ?
-          paths.owner_invitation_composer_path(draft_id: draft.id) : paths.owner_artifacts_path
+        if draft && ActivityEvent::DRAFT_KINDS.include?(event.kind)
+          title = "##{draft.id} · #{draft.display_title}" if saved_task_title
+          paths.owner_invitation_composer_path(draft_id: draft.id)
+        else
+          paths.owner_artifacts_path
+        end
       when "ClientRequestInvitation" then paths.owner_invitation_path(event.subject_id)
       when "ProjectIntake" then paths.project_intake_path(event.subject_id)
       when "IntakeScopeRevision"
@@ -69,7 +74,7 @@ module Activity
           event.kind.in?(%w[requirements_saved scope_revision_saved]) ? :requirements :
           event.kind == "conversation_created" ? :conversation :
           event.kind.start_with?("service_") ? :service : :request,
-        icon: ICONS.fetch(event.kind, "activity"), title: event.title,
+        icon: ICONS.fetch(event.kind, "activity"), title: title,
         created_at: event.occurred_at, path: path, status: event.kind,
         subject_type: event.subject_type, subject_id: event.subject_id }
     end

@@ -31,7 +31,10 @@ class SavedTaskNotificationVisibilityTest < ActionDispatch::IntegrationTest
     assert_no_difference("ActivityEventRead.count") do
       get owner_notifications_path(filter: "all")
       assert_response :success
-      assert_select "[data-owner-notification-id=?]", @event.id.to_s, count: 1
+      assert_select "[data-owner-notification-id=?]", @event.id.to_s, count: 1 do
+        assert_select "strong", text: "##{@draft.id} · #{@draft.display_title}"
+      end
+      assert_equal "##{@draft.id}", @event.reload.title
       assert_select "[data-owner-notification-id=?]", @foreign_event.id.to_s, count: 0
       assert_select "[data-owner-notification-id=?]", @bad.id.to_s, count: 0
       get workspace_badges_path(participant: @owner.id, notifications: "all"), as: :json
@@ -39,6 +42,7 @@ class SavedTaskNotificationVisibilityTest < ActionDispatch::IntegrationTest
       payload = JSON.parse(response.body)
       assert_equal 1, payload.dig("badges", "owner_activity", "count")
       assert_includes payload.dig("notifications", "html"), %(data-owner-notification-id="#{@event.id}")
+      assert_includes payload.dig("notifications", "html"), @draft.display_title
       refute_includes payload.dig("notifications", "html"), "Synthetic invalid foreign source"
     end
     assert_no_difference("ActivityEventRead.count") do

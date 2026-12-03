@@ -877,7 +877,7 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         assert_equal "selection_v2", data.fetch("selection_seed").fetch("version")
         assert_equal 2, data.fetch("selection_seed").fetch("items").length
         assert_equal "Доработка веб-приложения", data.fetch("title")
-        assert_equal data.fetch("title"), data.fetch("display_title")
+        assert_equal "Исправление ошибок · Адаптивный интерфейс · Тестирование приложения", data.fetch("display_title")
         projection = data.fetch("action_detail_projection")
         assert_equal 1, projection.size
         assert_equal 2, projection.first.fetch("actions").size
@@ -890,7 +890,7 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         assert_response :created
         assert_equal id, data.fetch("id")
         assert_equal legacy_title, data.fetch("title")
-        assert_equal "Доработка веб-приложения", data.fetch("display_title")
+        assert_equal "Исправление ошибок · Адаптивный интерфейс · Тестирование приложения", data.fetch("display_title")
         assert_equal legacy_title, draft.reload.title
         post owner_invitation_drafts_path, params: input.merge(selection: selection.merge(items: items.take(1))), as: :json
         assert_response :conflict

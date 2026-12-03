@@ -238,6 +238,30 @@ module InvitationDraft
       I18n.t("invitation_workspace.short_titles.#{key}", locale: locale, raise: true)
     end
 
+    # Human-readable owner label only; the canonical short_title, stored
+    # title, seed, identity and event ledger remain unchanged. Use the saved
+    # operation types and unambiguous explicit focus, never private notes.
+    def self.display_title(seed, locale:)
+      return unless short_title(seed, locale: locale)
+      items = seed.fetch("items")
+      operations = items.flat_map { |item| item.fetch("operations") }.uniq.sort
+      labels = operations.first(3).map do |operation|
+        label = I18n.t("invitation_workspace.short_titles.#{operation}", locale: locale, raise: true)
+        focuses = items.select { |item| item["operations"].include?(operation) }.map do |item|
+          details = item["action_details"]
+          detail = details[operation] if details.is_a?(Hash)
+          detail["focus"] if detail.is_a?(Hash)
+        end.uniq
+        # Missing, unknown or conflicting focus must not imply a shared choice.
+        if focuses.one? && ACTION_FOCUS.fetch(operation).include?(focuses.first)
+          label = "#{label} (#{focus_label(operation, focuses.first, locale: locale)})"
+        end
+        label
+      end
+      labels << "+#{operations.size - 3}" if operations.size > 3
+      labels.join(" · ")
+    end
+
     # Private display projection uses only saved facts, including if the
     # current approved catalog has changed. No source re-resolution or writes.
     def self.action_detail_projection(seed, locale:)

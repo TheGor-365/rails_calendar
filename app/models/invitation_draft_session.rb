@@ -133,7 +133,7 @@ class InvitationDraftSession < ApplicationRecord
   end
 
   def display_title
-    InvitationDraft::Selection.short_title(selection_seed, locale: locale) || title
+    InvitationDraft::Selection.display_title(selection_seed, locale: locale) || title
   end
 
   def private_projection

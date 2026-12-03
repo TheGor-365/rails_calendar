@@ -143,7 +143,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal 1, page.evaluate_script("window.__taskCommitSignals")
         assert_text "Authorization required"
         assert_selector ".wa-inv-workspace__summary-grid > article", count: 2
-        assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{@workspace.invitation_draft_sessions.last.id} · Web application improvements", exact_text: true
+        assert_selector "[data-wa-invitation-workspace-target='savedTitle']", text: "##{@workspace.invitation_draft_sessions.last.id} · Bug fixes (Runtime errors) · Responsive interface · Application testing (System tests)", exact_text: true
         within(".wa-inv-workspace__work-summary") do
           assert_selector "table tbody tr", count: 2
           within(find("table tbody tr", text: "Ruby on Rails")) do
@@ -177,7 +177,7 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         original_seed = saved.selection_seed.deep_dup
         original_revision = saved.lock_version
         click_button "Edit task"
-        assert_selector "[data-wa-invitation-workspace-target='selectionEditTitle']", text: "Editing saved task — ##{saved.id} · Web application improvements", exact_text: true
+        assert_selector "[data-wa-invitation-workspace-target='selectionEditTitle']", text: "Editing saved task — ##{saved.id} · Bug fixes (Runtime errors) · Responsive interface · Application testing (System tests)", exact_text: true
         assert_selector "[data-wa-invitation-workspace-target='recoveryStatus']", text: "Recovery ready"
         assert_no_button "Authorize and continue"
         assert_no_button "New draft"
