@@ -46,7 +46,7 @@ class OwnerInvitationDraftsController < ApplicationController
       return invalid unless title.is_a?(String) && goal.is_a?(String)
       attributes = { title: title.strip, goal: goal.strip, locale: locale, selection_seed: {} }
     end
-    draft = @workspace.with_lock do
+    draft = @workspace.with_lock(requires_new: true) do
       existing = @workspace.invitation_draft_sessions.find_by(creation_key: key)
       if existing
         # V2 title is server-generated; an identical request saved before the
@@ -59,7 +59,9 @@ class OwnerInvitationDraftsController < ApplicationController
         raise InvitationDraftSession::Conflict unless comparable.all? { |name, value| existing.public_send(name) == value }
         existing
       else
-        @workspace.invitation_draft_sessions.create!(attributes.merge(creation_key: key))
+        created = @workspace.invitation_draft_sessions.create!(attributes.merge(creation_key: key))
+        Activity::Recorder.record_saved_task!(workspace: @workspace, draft: created, action: :created)
+        created
       end
     end
     render json: draft.private_projection, status: :created
@@ -73,7 +75,10 @@ class OwnerInvitationDraftsController < ApplicationController
     return invalid unless input.key?("items")
     attributes = InvitationDraft::Selection.new(owner: current_user, workspace: @workspace)
       .attributes!(input, locale: params[:locale])
-    @draft.update_selection!(revision: params[:revision], attributes: attributes, checkpoint_version: params[:checkpoint_version])
+    @draft.update_selection!(revision: params[:revision], attributes: attributes,
+      checkpoint_version: params[:checkpoint_version]) do |saved|
+      Activity::Recorder.record_saved_task!(workspace: @workspace, draft: saved, action: :selection_saved)
+    end
     render json: @draft.reload.private_projection
   rescue InvitationDraft::Context::Unavailable
     invalid

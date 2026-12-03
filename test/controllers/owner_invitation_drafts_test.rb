@@ -82,9 +82,10 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", link, count: 0
       rows = Calendar::OwnerActivity.between(workspace: @workspace, from: created_at.beginning_of_day,
         through: updated_at.end_of_day, include_invitation_drafts: true).select { |item| item[:kind] == :invitation_draft }
-      assert_equal ["invitation_draft_updated", "invitation_draft_created"], rows.map { |item| item[:status] }
+      assert_equal ["invitation_draft_selection_saved", "invitation_draft_created"], rows.map { |item| item[:status] }
       assert_equal [updated_at, created_at], rows.map { |item| item[:created_at] }
-      assert_equal 2, rows.map { |item| item[:projection_key] }.uniq.size
+      assert_equal 2, rows.map { |item| item.fetch(:event_id) }.uniq.size
+      assert rows.all? { |item| item[:projection_key].nil? }
       assert_equal updated_at, draft.reload.updated_at
       ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
       reads.each do |path|
@@ -280,7 +281,7 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
   test "draft creation is idempotent and private, GET never spends" do
     login(@owner)
     assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
-      assert_difference("InvitationDraftSession.count", 1) do
+      assert_difference(["InvitationDraftSession.count", "ActivityEvent.count"], 1) do
         post owner_invitation_drafts_path, params: attributes, as: :json
         assert_response :created
         @id = data.fetch("id")
@@ -314,6 +315,91 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
       delete sign_out_path
       get owner_invitation_draft_path(@id)
       assert_response :unauthorized
+    end
+  end
+
+  test "canonical save events are atomic and recovery or replay never creates duplicates" do
+    login(@owner)
+    catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
+    category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
+    selection = { catalog_digest: catalog.fetch(:digest), notes: "Synthetic initial private note",
+      items: [{ category_id: category.fetch(:id), operations: ["repair"], scopes: ["single"], situation: "existing" }] }
+    payload = { creation_key: "9" * 32, locale: "en", selection: selection }
+    original = Activity::Recorder.method(:record_saved_task!)
+    fail_after_record = ->(**args) do
+      original.call(**args)
+      raise ActiveRecord::RecordInvalid.new(args.fetch(:draft))
+    end
+    assert_no_difference ["AiSpendEntry.count", "ClientRequestInvitation.count", "ProjectIntake.count", "DomainOutboxEvent.count"] do
+      assert_no_difference ["InvitationDraftSession.count", "ActivityEvent.count"] do
+        Activity::Recorder.stub(:record_saved_task!, fail_after_record) do
+          post owner_invitation_drafts_path, params: payload, as: :json
+          assert_response :unprocessable_entity
+        end
+      end
+      assert_difference ["InvitationDraftSession.count", "ActivityEvent.count"], 1 do
+        post owner_invitation_drafts_path, params: payload, as: :json
+        assert_response :created
+      end
+      draft = @workspace.invitation_draft_sessions.find(data.fetch("id"))
+      revision = draft.lock_version
+      events = @workspace.activity_events.where(subject_type: "InvitationDraftSession", subject_id: draft.id)
+      creation = events.sole
+      assert_equal "invitation_draft_created", creation.kind
+      assert_equal draft.created_at, creation.occurred_at
+      assert_equal "##{draft.id}", creation.title
+      assert_equal({}, creation.metadata)
+      assert_no_difference "ActivityEvent.count" do
+        post owner_invitation_drafts_path, params: payload, as: :json
+        assert_response :created
+        assert_equal draft.id, data.fetch("id")
+        post owner_invitation_drafts_path, params: payload.merge(selection: selection.merge(notes: "Different synthetic note")), as: :json
+        assert_response :conflict
+        patch update_selection_owner_invitation_draft_path(draft), params: {
+          revision: revision, locale: "en", selection: selection
+        }, as: :json
+        assert_response :success
+        assert_equal revision, data.fetch("revision")
+        patch save_selection_checkpoint_owner_invitation_draft_path(draft), params: {
+          checkpoint_version: nil, base_revision: revision, locale: "en", selection: selection
+        }, as: :json
+        assert_response :success
+      end
+      checkpoint = InvitationSelectionCheckpoint.find_by!(invitation_draft_session_id: draft.id)
+      baseline = draft.reload.attributes.deep_dup
+      changed = { revision: revision, locale: "en",
+        selection: selection.merge(notes: "Synthetic changed private note"), checkpoint_version: checkpoint.version }
+      assert_no_difference ["ActivityEvent.count", "InvitationSelectionCheckpoint.count"] do
+        Activity::Recorder.stub(:record_saved_task!, fail_after_record) do
+          patch update_selection_owner_invitation_draft_path(draft), params: changed, as: :json
+          assert_response :unprocessable_entity
+        end
+        assert_equal baseline, draft.reload.attributes
+        assert_equal checkpoint.version, checkpoint.reload.version
+      end
+      assert_difference "ActivityEvent.count", 1 do
+        assert_difference "InvitationSelectionCheckpoint.count", -1 do
+          patch update_selection_owner_invitation_draft_path(draft), params: changed, as: :json
+          assert_response :success
+        end
+      end
+      draft.reload
+      edit = events.find_by!(kind: "invitation_draft_selection_saved")
+      assert_equal revision + 1, draft.lock_version
+      assert_equal draft.updated_at, edit.occurred_at
+      assert_equal({ "version" => draft.lock_version }, edit.metadata)
+      assert_equal "InvitationDraftSession:#{draft.id}:invitation_draft_selection_saved:v#{draft.lock_version}", edit.event_key
+      assert_equal creation.attributes, events.find(creation.id).attributes
+      refute_includes edit.attributes.to_json, "Synthetic"
+      assert_no_difference "ActivityEvent.count" do
+        patch update_selection_owner_invitation_draft_path(draft), params: changed, as: :json
+        assert_response :conflict
+        ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+        post owner_invitation_drafts_path, params: payload.merge(creation_key: "8" * 32), as: :json
+        assert_response :not_found
+        patch update_selection_owner_invitation_draft_path(draft), params: changed, as: :json
+        assert_response :not_found
+      end
     end
   end
 

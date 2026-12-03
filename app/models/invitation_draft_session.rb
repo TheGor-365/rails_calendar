@@ -104,8 +104,11 @@ class InvitationDraftSession < ApplicationRecord
       !ai_spend_entries.exists? && !invitation_draft_revisions.exists?
   end
 
+  # The optional block runs only for a changed canonical selection, while
+  # the row lock and transaction are still held. Request authorization stays
+  # in the controller; recovery and other model mutations do not emit events.
   def update_selection!(revision:, attributes:, checkpoint_version: nil)
-    with_lock do
+    with_lock(requires_new: true) do
       check_revision!(revision)
       raise Conflict unless selection_editable?
       seed = attributes.fetch(:selection_seed)
@@ -122,6 +125,7 @@ class InvitationDraftSession < ApplicationRecord
       unless attributes.except(:title).all? { |name, value| public_send(name) == value }
         # Require new consent for any modified source; keep lifetime allocation.
         update!(attributes.merge(ai_authorized_until: nil))
+        yield self if block_given?
       end
       # Canonical save and matching checkpoint removal commit together.
       checkpoint&.destroy!

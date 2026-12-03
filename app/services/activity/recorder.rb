@@ -22,8 +22,8 @@ module Activity
         title: title, occurred_at: occurred_at, metadata: metadata)
     end
 
-    # Internal foundation only. No controller/model calls this method until
-    # the complete request-level visibility and projection gates are ready.
+    # Called by the private pilot controller inside the canonical transaction.
+    # No callback, recovery path, provider operation or outbox calls this method.
     # Must execute inside the transaction that performed the canonical write.
     # The caller cannot supply arbitrary title, metadata, timestamp or revision.
     def self.record_saved_task!(workspace:, draft:, action:)
@@ -39,7 +39,7 @@ module Activity
       when :created
         raise ArgumentError, "canonical creation required" unless draft.saved_change_to_id?
         kind = "invitation_draft_created"
-        at = draft.created_at
+        timestamp_column = :created_at
       when :selection_saved
         unless draft.selection_seed["version"] == "selection_v2" &&
             %w[selection_seed goal locale].any? { |name| draft.saved_changes.key?(name) } &&
@@ -48,11 +48,15 @@ module Activity
         end
         kind = "invitation_draft_selection_saved"
         revision = draft.lock_version
-        at = draft.updated_at
+        timestamp_column = :updated_at
       else
         raise ArgumentError, "unsupported saved-task action"
       end
 
+      # Use the database-stored timestamp, not an in-memory clock value
+      # that could have greater precision than the PostgreSQL column.
+      at = workspace.invitation_draft_sessions.where(id: draft.id).pick(timestamp_column)
+      raise ActiveRecord::RecordNotFound unless at
       key = "#{ActivityEvent::DRAFT_SUBJECT_TYPE}:#{draft.id}:#{kind}"
       key += ":v#{revision}" if revision
       metadata = revision ? { "version" => revision } : {}
