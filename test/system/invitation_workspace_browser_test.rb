@@ -188,21 +188,25 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
         fill_in "Clarifications (optional)", with: "Discard this synthetic edit"
         refute page.evaluate_script("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
-        navigation = page.evaluate_script(<<~JS)
-          (() => {
-            const original = window.confirm
-            let prompts = 0
-            window.confirm = () => { prompts++; return false }
-            try {
-              const allowed = document.dispatchEvent(new CustomEvent("turbo:before-visit", {
-                cancelable: true, detail: {url: location.href}
-              }))
-              return {allowed, prompts}
-            } finally { window.confirm = original }
-          })()
-        JS
-        assert_equal({"allowed" => false, "prompts" => 1}, navigation)
+        click_link "Existing invitations"
+        within("dialog.wa-confirm-dialog[open]") do
+          assert_text "Unsaved changes"
+          assert_text "Unsaved task changes will be lost"
+          click_button "Keep editing"
+        end
+        assert_no_selector "dialog.wa-confirm-dialog[open]"
+        assert_current_path owner_invitation_composer_path, ignore_query: true
         assert_field "Clarifications (optional)", with: "Discard this synthetic edit"
+        click_link "Existing invitations"
+        within("dialog.wa-confirm-dialog[open]") { click_button "Discard changes" }
+        assert_current_path owner_invitations_path, ignore_query: true
+        assert_equal original_seed, saved.reload.selection_seed
+        assert_equal original_revision, saved.lock_version
+        visit owner_invitation_composer_path(draft_id: saved.id)
+        assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        click_button "Edit task"
+        fill_in "Clarifications (optional)", with: "Discard this synthetic edit"
         click_button "Cancel and reload saved task"
         assert_selector ".wa-inv-workspace__summary-notes", text: "Synthetic QA note; no client data."
         assert_selector ".wa-inv-workspace[aria-busy='false']"
