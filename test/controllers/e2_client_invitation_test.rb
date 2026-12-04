@@ -179,7 +179,19 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "details.wa-calendar-activity[data-controller='wa-accordion']", count: 1
     assert_select ".wa-calendar-activity__item[href=?]", owner_invitation_path(invitation), minimum: 1
-    assert_select "details.wa-calendar-hour-activity[data-controller='wa-accordion']", minimum: 1
+    # Hour disclosures now use native details with a floating panel, not
+    # the height-animating accordion used by the separate history section.
+    hour = invitation.created_at.in_time_zone.hour
+    selector = "details.wa-calendar-hour-activity[data-calendar-hour='#{hour}']"
+    assert_select selector, count: 1 do
+      assert_select "> summary", count: 1
+      assert_select "> .wa-calendar-hour-activity__body a[href=?]", owner_invitation_path(invitation), minimum: 1
+    end
+    if hour >= 12
+      assert_select "#{selector}.wa-calendar-hour-activity--opens-up", count: 1
+    else
+      assert_select "#{selector}.wa-calendar-hour-activity--opens-up", count: 0
+    end
     assert_select ".wa-calendar-hour-activity__entry[href=?]", owner_invitation_path(invitation), minimum: 1
     assert_select ".wa-calendar-hour-activity[style*='top: #{invitation.created_at.in_time_zone.hour * Calendar::DayEventLayout::HOUR_HEIGHT_PX + 3}px']", minimum: 1
 
@@ -188,6 +200,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     get root_path(start_date: day.iso8601)
     assert_response :success
     assert_select ".wa-calendar-activity__item[href=?]", owner_invitation_path(invitation), count: 0
+    get calendar_day_path(date: day.iso8601)
+    assert_response :success
+    assert_select ".wa-calendar-hour-activity__entry[href=?]", owner_invitation_path(invitation), count: 0
   end
 
   test "notification inbox is owner-scoped, persists read receipts and links to source" do
