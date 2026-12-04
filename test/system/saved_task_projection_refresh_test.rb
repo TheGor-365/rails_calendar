@@ -207,6 +207,7 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
         selector = ".wa-calendar-hour-activity[data-calendar-hour='#{hour}']"
         summary = find("#{selector} > summary")
         page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", summary)
+        settle_hour_disclosure(selector)
         before = page.evaluate_script(<<~JS, selector)
           (function(selector) {
             const card = document.querySelector(selector);
@@ -216,7 +217,8 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
         summary.send_keys(:space)
         assert_selector "#{selector}[open]"
         assert_selector "#{selector} .wa-calendar-hour-activity__entry", count: hour == 23 ? 9 : 1
-        assert page.evaluate_script(<<~JS, selector, before, hour)
+        settle_hour_disclosure(selector)
+        geometry = page.evaluate_script(<<~JS, selector, before, hour)
           (function(selector, before, hour) {
             const card = document.querySelector(selector);
             const canvas = card.closest(".rc-day-canvas");
@@ -224,17 +226,28 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
             const body = card.querySelector(".wa-calendar-hour-activity__body");
             const panel = body.getBoundingClientRect();
             const bounds = canvas.getBoundingClientRect();
-            return card.offsetTop === before[0] && card.offsetHeight === before[1] &&
-              canvas.offsetHeight === before[2] && panel.height > 0 &&
-              panel.top >= bounds.top && panel.bottom <= bounds.bottom &&
-              panel.left >= bounds.left && panel.right <= bounds.right + 1 &&
-              (hour >= 12 ? panel.bottom <= summary.top : panel.top >= summary.bottom) &&
-              document.documentElement.scrollWidth <= innerWidth + 1 &&
-              (hour !== 23 || body.scrollHeight > body.clientHeight);
+            const checks = {
+              anchor: card.offsetTop === before[0],
+              summaryHeight: card.offsetHeight === before[1],
+              canvasHeight: canvas.offsetHeight === before[2],
+              nonempty: panel.height > 0,
+              verticalBounds: panel.top >= bounds.top && panel.bottom <= bounds.bottom,
+              horizontalBounds: panel.left >= bounds.left && panel.right <= bounds.right + 1,
+              direction: hour >= 12 ? panel.bottom <= summary.top : panel.top >= summary.bottom,
+              pageWidth: document.documentElement.scrollWidth <= innerWidth + 1,
+              internalScroll: hour !== 23 || body.scrollHeight > body.clientHeight
+            };
+            return { checks, before, after: [card.offsetTop, card.offsetHeight, canvas.offsetHeight],
+              panel: panel.toJSON(), summary: summary.toJSON(), bounds: bounds.toJSON(),
+              viewport: [innerWidth, innerHeight], pageWidth: document.documentElement.scrollWidth,
+              scroll: [body.scrollHeight, body.clientHeight] };
           })(arguments[0], arguments[1], arguments[2])
         JS
+        failed = geometry.fetch("checks").reject { |_, passed| passed }
+        assert_empty failed, "Hour #{hour}, requested width #{width}: #{geometry.inspect}"
         summary.send_keys(:space)
         assert_no_selector "#{selector}[open]"
+        settle_hour_disclosure(selector)
       end
     end
     selector = ".wa-calendar-hour-activity[data-calendar-hour='23']"
@@ -242,6 +255,7 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", summary)
     summary.click
     assert_selector "#{selector}[open]"
+    settle_hour_disclosure(selector)
     link = find("#{selector} a[href='#{owner_invitation_composer_path(draft_id: drafts.fetch(23).id)}']")
     page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", link)
     link.click
@@ -251,6 +265,25 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
   end
 
   private
+
+  # Measure the settled native disclosure, not a transient discrete
+  # content-visibility transition or an unfinished viewport resize.
+  def settle_hour_disclosure(selector)
+    page.evaluate_async_script(<<~JS, selector)
+      const selector = arguments[0];
+      const done = arguments[arguments.length - 1];
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      (async () => {
+        await frame();
+        await frame();
+        const card = document.querySelector(selector);
+        await Promise.allSettled(card.getAnimations({subtree: true}).map(animation => animation.finished));
+        await frame();
+        await frame();
+        done(true);
+      })();
+    JS
+  end
 
   def refresh_calendar
     page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('wa:saved-task-committed'))")
