@@ -11,7 +11,7 @@
         <%= render "creation_menu", start_at: (Time.zone.today.beginning_of_month == @displayed_month.beginning_of_month ? Time.zone.local(Time.zone.today.year, Time.zone.today.month, Time.zone.today.day, Time.zone.now.hour) : Time.zone.local(@displayed_month.year, @displayed_month.month, 1, 10)) %>
       <% end %>
   <% end %>
-  <%= render "shared/wa_banner", icon: "calendar3", path: t("calendar.overview_eyebrow"), title: t("calendar.title"), extra_class: "rc-page-hero mb-4", actions: banner_actions %>
+  <%= render "shared/wa_banner", icon: "calendar3", path: t("calendar.overview_eyebrow"), title: t("calendar.title"), extra_class: "rc-page-hero mb-4 wa-banner--calendar", actions: banner_actions %>
 
   <section class="ws-overview" aria-label="<%= t("calendar.overview_aria") %>">
     <article class="ws-metric">

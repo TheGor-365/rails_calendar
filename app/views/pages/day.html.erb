@@ -4,14 +4,18 @@
         <time datetime="<%= @selected_date.iso8601 %>"><%= rc_local_date(@selected_date, format: :rc_full) %></time>
       <% end %>
   <% banner_metadata = capture do %>
-    <p class="rc-muted mb-0" id="calendar-day-summary" data-wa-dialog-refresh>
-        <span class="rc-data-number" data-calendar-day-total><%= rc_count(@day_total, "calendar", "event") %></span>
-        <span aria-hidden="true">·</span> <%= rc_count(@consultations.size, "calendar", "consultation") %>
-        <% if owner_signed_in? %>
-          <span aria-hidden="true">·</span> <%= t("calendar.day_actions", count: @day_activity.size) %>
-        <% end %>
-        <span aria-hidden="true">·</span> 00:00–24:00
-        <span aria-hidden="true">·</span> <%= Time.zone.name %>
+    <p class="rc-muted mb-0 wa-calendar-banner-meta" id="calendar-day-summary" data-wa-dialog-refresh>
+        <span class="wa-calendar-banner-meta__group">
+          <span class="rc-data-number" data-calendar-day-total><%= rc_count(@day_total, "calendar", "event") %></span>
+          <span aria-hidden="true">·</span> <span><%= rc_count(@consultations.size, "calendar", "consultation") %></span>
+          <% if owner_signed_in? %>
+            <span aria-hidden="true">·</span> <span><%= t("calendar.day_actions", count: @day_activity.size) %></span>
+          <% end %>
+        </span>
+        <span class="wa-calendar-banner-meta__separator" aria-hidden="true">·</span>
+        <span class="wa-calendar-banner-meta__group">
+          <span>00:00–24:00</span> <span aria-hidden="true">·</span> <span><%= Time.zone.name %></span>
+        </span>
       </p>
   <% end %>
   <% banner_actions = capture do %>
@@ -21,7 +25,7 @@
       <%= link_to rc_icon_label("calendar3", t("calendar.month")), root_path(start_date: @selected_date.iso8601),
                   class: "rc-action rc-action--quiet" %>
   <% end %>
-  <%= render "shared/wa_banner", variant: :detail, icon: "calendar-day", path: t("calendar.day_eyebrow", day_number: @selected_date.strftime("%j")), title: banner_title, extra_class: "rc-page-hero mb-4", metadata: banner_metadata, actions: banner_actions %>
+  <%= render "shared/wa_banner", variant: :detail, icon: "calendar-day", path: t("calendar.day_eyebrow", day_number: @selected_date.strftime("%j")), title: banner_title, extra_class: "rc-page-hero mb-4 wa-banner--calendar", metadata: banner_metadata, actions: banner_actions %>
 
   <nav aria-label="<%= t("calendar.day_nav_aria") %>" class="rc-day-navigation mb-3">
     <% if @selected_date > Date.new(Consultation::MIN_SCHEDULE_YEAR, 1, 1) %>

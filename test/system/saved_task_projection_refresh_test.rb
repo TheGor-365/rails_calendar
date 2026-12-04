@@ -264,6 +264,57 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 1400)
   end
 
+  test "mobile calendar banners use compact accessible icon controls without changing desktop labels" do
+    date = Date.new(2026, 12, 3)
+    [root_path(start_date: date.iso8601), calendar_day_path(date: date.iso8601),
+     calendar_hour_path(date: date.iso8601, hour: 22)].each do |path|
+      visit path
+      [390, 320, 1440].each do |width|
+        page.driver.browser.manage.window.resize_to(width, 1000)
+        assert_selector ".wa-banner--calendar .wa-banner__actions > a.rc-action"
+        geometry = page.evaluate_script(<<~JS)
+          (() => {
+            const banner = document.querySelector(".wa-banner--calendar");
+            const buttons = [...banner.querySelectorAll(".wa-banner__actions > a.rc-action, .wa-calendar-create-menu__details > summary")].filter(el => el.getClientRects().length);
+            return {viewport: innerWidth, pageWidth: document.documentElement.scrollWidth,
+              buttons: buttons.map(el => {
+                const label = el.querySelector(".rc-action-label");
+                const rect = el.getBoundingClientRect();
+                return {name: (el.getAttribute("aria-label") || label.textContent).trim(),
+                  labelWidth: label.getBoundingClientRect().width,
+                  width: rect.width, height: rect.height,
+                  inside: rect.left >= 0 && rect.right <= innerWidth + 1};
+              }),
+              meta: [...banner.querySelectorAll(".wa-calendar-banner-meta")].map(el => getComputedStyle(el).display)};
+          })()
+        JS
+        assert_operator geometry.fetch("buttons").length, :>, 0
+        geometry.fetch("buttons").each do |button|
+          assert button.fetch("name").present?
+          assert button.fetch("inside"), geometry.inspect
+          if width < 576
+            assert_operator button.fetch("labelWidth"), :<=, 1
+            assert_operator button.fetch("width"), :>=, 44
+            assert_operator button.fetch("height"), :>=, 44
+          else
+            assert_operator button.fetch("labelWidth"), :>, 1
+          end
+        end
+        if width < 576
+          assert_operator geometry.fetch("pageWidth"), :<=, geometry.fetch("viewport") + 1
+          assert geometry.fetch("meta").all? { |display| display == "grid" }
+        end
+      end
+    end
+    visit root_path(start_date: date.iso8601)
+    page.driver.browser.manage.window.resize_to(320, 1000)
+    find(".wa-banner--calendar .wa-calendar-create-menu__details > summary").click
+    assert_selector ".wa-calendar-create-menu__details[open] .wa-calendar-create-menu__items .rc-action-label", minimum: 1
+    assert_operator page.evaluate_script("document.querySelector('.wa-calendar-create-menu__items .rc-action-label').getBoundingClientRect().width"), :>, 1
+  ensure
+    page.driver.browser.manage.window.resize_to(1400, 1400)
+  end
+
   private
 
   # Measure the settled native disclosure, not a transient discrete

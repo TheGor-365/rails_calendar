@@ -7,12 +7,16 @@
           <time datetime="<%= @hour_end.iso8601 %>"><%= @hour_end.strftime("%H:%M") %></time>
         <% end %>
   <% banner_metadata = capture do %>
-    <p class="rc-muted mb-0" id="calendar-hour-summary">
-          <time datetime="<%= @selected_date.iso8601 %>"><%= rc_local_date(@selected_date, format: :rc_full) %></time>
-          <span aria-hidden="true">·</span>
-          <%= Time.zone.name %> <span aria-hidden="true">·</span>
-          <span data-calendar-hour-total><%= rc_count(@hour_total, "calendar", "event") %></span>
-          <span aria-hidden="true">·</span> <%= rc_count(@consultations.size, "calendar", "overlap") %>
+    <p class="rc-muted mb-0 wa-calendar-banner-meta" id="calendar-hour-summary">
+          <span class="wa-calendar-banner-meta__group">
+            <time datetime="<%= @selected_date.iso8601 %>"><%= rc_local_date(@selected_date, format: :rc_full) %></time>
+            <span aria-hidden="true">·</span> <span><%= Time.zone.name %></span>
+          </span>
+          <span class="wa-calendar-banner-meta__separator" aria-hidden="true">·</span>
+          <span class="wa-calendar-banner-meta__group">
+            <span data-calendar-hour-total><%= rc_count(@hour_total, "calendar", "event") %></span>
+            <span aria-hidden="true">·</span> <span><%= rc_count(@consultations.size, "calendar", "overlap") %></span>
+          </span>
         </p>
         <% if @hour_end.to_date > @selected_date %>
           <p class="rc-hint mt-1 mb-0"><%= t("calendar.hour_cross_midnight") %></p>
@@ -26,7 +30,7 @@
         <%= link_to rc_icon_label("arrow-left", t("calendar.back_to_day")), calendar_day_path(date: @selected_date.iso8601,
                           anchor: format("hour-%02d", @selected_hour)), class: "rc-action rc-action--quiet" %>
   <% end %>
-  <%= render "shared/wa_banner", variant: :detail, icon: "clock-history", path: t("calendar.hour_eyebrow"), title: banner_title, extra_class: "rc-page-hero mb-4", metadata: banner_metadata, actions: banner_actions %>
+  <%= render "shared/wa_banner", variant: :detail, icon: "clock-history", path: t("calendar.hour_eyebrow"), title: banner_title, extra_class: "rc-page-hero mb-4 wa-banner--calendar", metadata: banner_metadata, actions: banner_actions %>
 
     <section class="surface-panel" aria-label="<%= t("calendar.hour_section_aria") %>">
       <% if owner_signed_in? && @hour_activity.any? %>
