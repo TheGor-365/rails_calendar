@@ -31,16 +31,37 @@ cp -- "$migration" "$work/migrations/"
 mkdir -m 0777 "$work/socket"
 chmod 0777 "$work/socket" # Traversable only through private 0700 parent; container UID must write socket.
 cid=""
-cleanup() { if [[ -n "$cid" ]]; then dock rm -f -v "$cid" >/dev/null 2>&1 || printf 'NOTICE: isolated container cleanup failed; inspect locally.\n' >&2; fi; }
+cleanup() {
+  if [[ "$cid" =~ ^[0-9a-f]{64}$ ]]; then
+    dock logs "$cid" > "$work/container.private.log" 2>&1 || true
+    dock rm -f -v "$cid" >/dev/null 2>&1 || printf 'NOTICE: isolated container cleanup failed; inspect locally.\n' >&2
+  fi
+}
 trap cleanup EXIT
-cid="$(dock run --detach --rm --pull never --network none --label rc.r1a.migration=true --mount "type=bind,src=$work/socket,dst=/r1a-socket" -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=r1a_restore "$image" -c listen_addresses= -c unix_socket_directories=/r1a-socket 2>"$work/docker.private.log")"
+cid="$(dock run --detach --pull never --network none --label rc.r1a.migration=true --mount "type=bind,src=$work/socket,dst=/r1a-socket" -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=r1a_restore "$image" -c listen_addresses= -c unix_socket_directories=/var/run/postgresql,/r1a-socket 2>"$work/docker.private.log")"
 [[ "$cid" =~ ^[0-9a-f]{64}$ && "$(dock inspect -f '{{.HostConfig.NetworkMode}}' "$cid")" == none ]] || fail 'Container isolation guard.'
 ps() { dock exec -i "$cid" psql -X -w -qAt -v ON_ERROR_STOP=1 -h /r1a-socket -U postgres -d r1a_restore "$@"; }
+# Keep the standard socket for the official image's temporary init server.
+# Do not accept that transient server as final readiness.
+ready=false
 for _ in $(seq 1 60); do
-  if [[ "$(ps -c "SELECT current_database(), current_setting('server_version_num')::int / 10000, inet_server_addr() IS NULL;" 2>/dev/null || true)" == 'r1a_restore|18|t' && -S "$work/socket/.s.PGSQL.5432" ]]; then break; fi
+  state="$(dock inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || true)"
+  if [[ "$state" == exited || "$state" == dead ]]; then
+    dock inspect -f 'SCRATCH_EXIT_CODE={{.State.ExitCode}} SCRATCH_OOM_KILLED={{.State.OOMKilled}}' "$cid"
+    fail 'Scratch PostgreSQL exited during initialization; private container log retained.'
+  fi
+  [[ "$state" == running || "$state" == created ]] || fail 'Scratch container state unavailable.'
+  if [[ "$(dock exec "$cid" cat /proc/1/comm 2>/dev/null || true)" == postgres &&
+        -S "$work/socket/.s.PGSQL.5432" &&
+        "$(ps -c "SELECT current_database(), current_setting('server_version_num')::int / 10000, inet_server_addr() IS NULL;" 2>/dev/null || true)" == 'r1a_restore|18|t' ]]; then
+    ready=true
+    break
+  fi
   sleep 1
 done
-[[ "$(ps -c "SELECT current_database(), current_setting('server_version_num')::int / 10000, inet_server_addr() IS NULL;")" == 'r1a_restore|18|t' && -S "$work/socket/.s.PGSQL.5432" ]] || fail 'Scratch socket identity guard.'
+[[ "$ready" == true ]] || fail 'Scratch final socket readiness timed out; private container log retained.'
+[[ "$(dock inspect -f '{{.HostConfig.NetworkMode}}' "$cid")" == none ]] || fail 'Container isolation changed.'
+echo R1A_SCRATCH_FINAL_SOCKET=PASS
 [[ "$(ps -c "SELECT count(*) FROM pg_tables WHERE schemaname='public';")" == 0 ]] || fail 'Scratch target not empty.'
 dock exec -i "$cid" pg_restore --exit-on-error --no-owner --no-privileges -h /r1a-socket -U postgres -d r1a_restore < "$archive/database.dump" >> "$work/docker.private.log" 2>&1 || fail 'Restore into migration scratch failed; private log retained.'
 ps < "$archive/fingerprint.sql" > "$work/before.private" 2>>"$work/docker.private.log"
