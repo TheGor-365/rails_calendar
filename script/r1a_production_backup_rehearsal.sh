@@ -64,6 +64,7 @@ fingerprint
 printf '%s\n' R1A_AFTER_END
 REMOTE
 } > "$dir/source.sh"
+bash -n "$dir/source.sh" || fail 'Generated source script syntax failed.'
 # Exact IDs, existing SSH only; no TCP proxy or connection URL printed.
 if ! railway ssh --project b36dc92b-758b-4fc1-a1c6-d489ee631c33 --environment d928c1d3-a6df-4393-81b2-4c7782a13f03 --service 81758a74-ff54-41d4-b7bb-6ccba93eaee4 -- bash -s < "$dir/source.sh" > "$dir/transport.private" 2> "$dir/ssh.private.log"; then
   fail 'SSH/dump failed; private logs retained; do not paste logs or credentials.'
