@@ -1128,6 +1128,13 @@ export default class extends Controller {
         group.append(this.node("strong", label), this.node("p", value, "wa-prose"))
         card.append(group)
       }
+      if (Array.isArray(block.decision_options) && block.decision_options.length) {
+        const group = this.node("div", "", "wa-inv-workspace__document-field")
+        const list = this.node("ul", "", "wa-prose mb-0 ps-3 text-break")
+        for (const label of block.decision_options) list.append(this.node("li", label))
+        group.append(this.node("strong", block.decision_label), list)
+        card.append(group)
+      }
       target.append(card)
     }
     const source = this.node("details", "", "wa-inv-workspace__info wa-inv-workspace__document-source")

@@ -61,6 +61,38 @@ class InvitationDraftCompositionTest < ActiveSupport::TestCase
     assert_equal "settled", @profile.ai_spend_entries.last.status
   end
 
+  test "authorized composition binds typed decisions and normalizes null metadata without changing legacy blocks" do
+    payload = @payload.deep_dup
+    payload.fetch("blocks").first["decision_kind"] = nil
+    payload.fetch("blocks").second["decision_kind"] = "reproduction_evidence_v1"
+    saved = nil
+    with_provider do |request|
+      request_body = JSON.parse(request.body)
+      schema = request_body.dig("text", "format", "schema", "properties", "blocks", "items")
+      assert_includes schema.fetch("required"), "decision_kind"
+      assert_includes schema.dig("properties", "decision_kind", "anyOf", 0, "enum"), "reproduction_evidence_v1"
+      response_for(payload)
+    end.call do
+      assert_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"], 1 do
+        saved = @service.generate!(revision: @draft.lock_version, paid_consent: true)
+      end
+    end
+    assert_equal @payload.fetch("blocks").first, saved.package.fetch("blocks").first
+    assert_equal "reproduction_evidence_v1", saved.package.fetch("blocks").second.fetch("decision_kind")
+    package = InvitationDraft::Protocol::Package.new(saved.package, allowed_evidence_ids: saved.allowed_evidence_ids)
+    options = InvitationDraft::DecisionCatalog.options("reproduction_evidence_v1").map do |option|
+      InvitationDraft::DecisionCatalog.label(option, locale: saved.locale)
+    end
+    assert_equal options, package.presentation(locale: saved.locale).fetch(:blocks).second.fetch("decision_options")
+    options.each do |label|
+      assert_includes saved.document_for("client"), label
+      assert_includes saved.document_for("owner"), label
+    end
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"] do
+      assert_equal saved.id, @service.recover!.id
+    end
+  end
+
   test "missing consent, wrong owner and stale source revision do not spend" do
     other = make_test_owner("compose-other@example.test")
     assert_no_difference ["AiSpendEntry.count", "InvitationDraftRevision.count"] do

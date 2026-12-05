@@ -233,7 +233,7 @@ module InvitationDraft
     end
 
     def validate_candidate(base, payload, context, ids)
-      package = Protocol::Package.new(payload, allowed_evidence_ids: context.evidence_ids)
+      package = Protocol::Package.new(Protocol.normalize_provider_package(payload), allowed_evidence_ids: context.evidence_ids)
       before, after = base.package, package.payload
       unless before["title"] == after["title"] &&
              before["blocks"].map { |b| [b["id"], b["section"]] } == after["blocks"].map { |b| [b["id"], b["section"]] }

@@ -91,7 +91,7 @@ module InvitationDraft
       raise Unavailable, "Incomplete provider response" unless raw["status"] == "completed"
       message = raw.fetch("output").find { |part| part["type"] == "message" }
       result = JSON.parse(message.fetch("content").find { |part| part["type"] == "output_text" }.fetch("text"))
-      package = Protocol::Package.new(result, allowed_evidence_ids: context.evidence_ids)
+      package = Protocol::Package.new(Protocol.normalize_provider_package(result), allowed_evidence_ids: context.evidence_ids)
       AiSpendLedger.settle!(entry: entry, response: raw, result: {
         "draft_id" => @draft.id, "source_digest" => binding.fetch("source_digest"),
         "context_digest" => binding.fetch("context_digest"), "snapshot_id" => binding.fetch("snapshot_id"),

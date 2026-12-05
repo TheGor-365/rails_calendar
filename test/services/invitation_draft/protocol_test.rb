@@ -44,7 +44,13 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
     legacy = InvitationDraft::Protocol::Package.new(
       payload.merge("blocks" => [block.except("decision_kind")]), allowed_evidence_ids: [])
     refute_equal legacy.digest, package.digest
+    null_payload = payload.merge("blocks" => [block.merge("decision_kind" => nil)])
+    normalized = InvitationDraft::Protocol.normalize_provider_package(null_payload)
+    assert_equal legacy.digest, InvitationDraft::Protocol::Package.new(normalized, allowed_evidence_ids: []).digest
+    assert_nil null_payload.fetch("blocks").first.fetch("decision_kind")
     %w[en ru es hy].each do |locale|
+      assert_equal InvitationDraft::DecisionCatalog.options("booking_capacity_v1").map { |option| InvitationDraft::DecisionCatalog.label(option, locale: locale) },
+        package.presentation(locale: locale).fetch(:blocks).first.fetch("decision_options")
       package.documents(locale: locale).each_value do |body|
         assert_includes body, InvitationDraft::DecisionCatalog.label("single_booking", locale: locale)
         assert_includes body, InvitationDraft::DecisionCatalog.label("multiple_seats", locale: locale)

@@ -39,11 +39,12 @@ module InvitationDraft
           type: "array", minItems: 1, maxItems: 24,
           items: {
             type: "object", additionalProperties: false,
-            required: %w[id section status human technical evidence_ids],
+            required: %w[id section status human technical evidence_ids decision_kind],
             properties: {
               id: { type: "string", pattern: "^R-[0-9]+$" },
               section: { type: "string", enum: SECTIONS },
               status: { type: "string", enum: STATES },
+              decision_kind: { anyOf: [{ type: "string", enum: DecisionCatalog::KINDS.keys }, { type: "null" }] },
               human: { type: "string", minLength: 1, maxLength: 1000 },
               technical: { type: "string", minLength: 1, maxLength: 1000 },
               evidence_ids: { type: "array", maxItems: 8, uniqueItems: true,
@@ -67,6 +68,13 @@ module InvitationDraft
       Keep the proposal useful and inviting; identify gaps the client can clarify.
       Never invent experience, technologies, prices, dates, guaranteed outcomes,
       client statements or accepted obligations. Mark unsupported assumptions unknown.
+      For a genuinely unresolved client decision use decision_kind only when a supported kind
+      matches its actual business subject AND permitted section; status must be unknown.
+      Supported kinds: booking_capacity_v1 (functions), business_timezone_v1 (dependencies),
+      booking_confirmation_v1 (functions), staging_access_v1 (dependencies), and
+      reproduction_evidence_v1 (dependencies or risks). Otherwise return decision_kind null.
+      Do not add these booking questions to unrelated tasks or ask a known fact again.
+      Option labels are supplied by the server, not by you; do not invent option IDs.
       Each proposed requirement has a stable ID, one status, and paired plain-language
       and technical descriptions of the SAME scope. Use evidence IDs supplied by the
       server only. Technical detail is share-safe, not private estimates or notes.
@@ -124,6 +132,17 @@ module InvitationDraft
       value.is_a?(String) && value.strip.length.positive? && value.length <= limit
     end
 
+    # Nullable provider schema is distinct from the canonical stored package.
+    # Strip only explicit null metadata, retaining historical exact digests.
+    # Legacy provider/recovery results without the optional field remain valid.
+    def self.normalize_provider_package(result)
+      return result unless result.is_a?(Hash) && result["blocks"].is_a?(Array)
+      result.merge("blocks" => result["blocks"].map do |block|
+        block.is_a?(Hash) && block.key?("decision_kind") && block["decision_kind"].nil? ?
+          block.except("decision_kind") : block
+      end)
+    end
+
     # Immutable snapshot of shared facts. Not an ACL or a free-text privacy filter.
     # Caller must scope inputs and explicitly review the exact digest before sharing.
     class Package
@@ -164,10 +183,15 @@ module InvitationDraft
           title: data.fetch("title"), digest: digest, revision_label: revision_label,
           human_label: human_label, technical_label: technical_label,
           blocks: data.fetch("blocks").map do |block|
-            block.slice("id", "human", "technical").merge(
+            projected = block.slice("id", "human", "technical").merge(
               "section_label" => sections.fetch(SECTIONS.index(block.fetch("section"))),
               "status_label" => statuses.fetch(STATES.index(block.fetch("status")))
             )
+            if (kind = block["decision_kind"])
+              projected["decision_label"] = DecisionCatalog.heading(locale: locale)
+              projected["decision_options"] = DecisionCatalog.options(kind).map { |option| DecisionCatalog.label(option, locale: locale) }
+            end
+            projected
           end
         }
       end
