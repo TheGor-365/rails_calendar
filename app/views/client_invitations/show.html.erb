@@ -1,0 +1,75 @@
+<div class="container wa-e2-entry my-4 my-sm-5">
+  <% if @invitation&.addressed? %>
+    <% banner_actions = capture do %>
+      <%= link_to rc_icon_label("arrow-left", t("addressed_invitation.inbox")), addressed_client_invitations_path, class: "rc-action rc-action--quiet" %>
+    <% end %>
+    <%= render "shared/wa_banner", icon: "envelope-paper", path: t("e2.guest_eyebrow"), title: t("e2.preview_title"), actions: banner_actions, extra_class: "mb-4" %>
+  <% else %>
+    <%= render "shared/wa_banner", variant: :detail, icon: "stars", path: t("e2.guest_eyebrow"), title: t("e2.preview_title"), description: t("e2.preview_public"), extra_class: "rc-page-hero mb-4 wa-e2-entry__hero" %>
+  <% end %>
+  <% if @invitation.nil? || %i[invalid expired revoked already_claimed services_changed].include?(@state) ||
+        (@invitation.claimed_at.present? && (!client_signed_in? || @invitation.claimed_by_user_id != current_user.id)) %>
+    <section class="surface-panel p-3 p-sm-4">
+      <p class="rc-notice rc-notice--error" role="status"><%= t("e2.state_#{@state || :invalid}") %></p>
+      <%= link_to t("e2.back_public"), services_path, class: "rc-action rc-action--quiet" %>
+    </section>
+  <% else %>
+    <div class="wa-e2-entry__grid">
+      <main class="wa-e2-entry__main">
+        <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: (@invitation.document_bound? ? @approved_document : @invitation.approved_client_preview), services: @invitation.published_versions.map(&:title), live: false, presentation: @approved_presentation, document_number: @approved_document_number %>
+        <section class="wa-e2-entry__next" aria-labelledby="e2-next-title">
+          <div class="wa-e2-entry__next-heading">
+            <span class="wa-e2-entry__step-icon"><i class="bi bi-signpost-split" aria-hidden="true"></i></span>
+            <div>
+              <p class="wa-e2-entry__eyebrow"><%= t("e2_presentation.next_label") %></p>
+              <h2 id="e2-next-title"><%= t("e2_presentation.next_title") %></h2>
+            </div>
+          </div>
+          <p><%= t("e2_presentation.next_description") %></p>
+          <% if @approved_presentation && @invitation.claimed_at.nil? %>
+            <ul class="wa-e2-entry__guidance">
+              <% %w[understand clarify agree].each do |step| %>
+                <li><i class="bi bi-check2-circle" aria-hidden="true"></i><span><%= t("e2_presentation.steps.#{step}.help") %></span></li>
+              <% end %>
+            </ul>
+          <% end %>
+          <p class="wa-e2-entry__disclaimer"><i class="bi bi-info-circle" aria-hidden="true"></i> <%= t("e2.not_agreement") %></p>
+          <% if @invitation.claimed_by_user_id == current_user&.id && @invitation.project_intake %>
+            <%= link_to rc_icon_label("arrow-right-circle", t("e2.open_request")),
+                  (@invitation.submitted_at.present? ? client_request_path(@invitation.project_intake) : edit_client_request_path(@invitation.project_intake)),
+                  class: "rc-action rc-action--primary wa-e2-entry__cta" %>
+          <% elsif client_signed_in? %>
+            <%= form_with url: (@invitation.addressed? ? claim_addressed_client_invitation_path(@invitation) : claim_client_invitation_path), method: :post, html: { class: "rc-form" } do %>
+              <button type="submit" class="rc-action rc-action--primary wa-e2-entry__cta">
+                <%= rc_icon_label("arrow-right-circle", t("e2.claim_action")) %>
+              </button>
+            <% end %>
+          <% else %>
+            <div class="wa-e2-entry__auth">
+              <%= link_to rc_icon_label("box-arrow-in-right", t("e2.sign_in")), sign_in_path, class: "rc-action rc-action--primary" %>
+              <% if ClientSignupAvailability.enabled? %>
+                <%= link_to rc_icon_label("person-plus", t("e2.register")), client_registration_path, class: "rc-action rc-action--soft" %>
+              <% end %>
+            </div>
+          <% end %>
+        </section>
+      </main>
+      <aside class="surface-panel wa-e2-entry__steps" aria-label="<%= t("e2_presentation.steps_title") %>">
+        <h2><i class="bi bi-diagram-3" aria-hidden="true"></i> <%= t("e2_presentation.steps_title") %></h2>
+        <ol>
+          <% %w[understand clarify agree].each_with_index do |step, index| %>
+            <li>
+              <span class="wa-e2-entry__number"><%= format("%02d", index + 1) %></span>
+              <div>
+                <strong><%= t("e2_presentation.steps.#{step}.title") %></strong>
+                <small><%= t("e2_presentation.steps.#{step}.help") %></small>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+        <p class="wa-e2-entry__aside-note"><i class="bi bi-lightbulb" aria-hidden="true"></i>
+          <%= t("e2_presentation.free_choice") %></p>
+      </aside>
+    </div>
+  <% end %>
+</div>

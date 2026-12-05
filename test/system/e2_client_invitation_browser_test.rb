@@ -1,0 +1,531 @@
+require "application_system_test_case"
+require_relative "../support/owner_service_catalogue_test_data"
+require "uri"
+
+class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    @previous_pilot = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
+    @previous_ai = ENV["RC_GROK_ENABLED"]
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
+    ENV["RC_GROK_ENABLED"] = "false"
+  end
+
+  teardown do
+    @previous_pilot.nil? ? ENV.delete("RC_LOCAL_CLIENT_REQUESTS_ENABLED") :
+                           ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = @previous_pilot
+    @previous_ai.nil? ? ENV.delete("RC_GROK_ENABLED") :
+                        ENV["RC_GROK_ENABLED"] = @previous_ai
+  end
+
+  test "owner shares fragment-only invitation, guest sees sanitized preview and verified client gets draft" do
+    owner = make_test_owner("e2-browser-own-#{SecureRandom.hex(4)}@example.test")
+    workspace, _, _, capabilities = approved_profile_for(owner)
+    offering = OwnerServices::Catalogue.new(workspace: workspace).create_draft!(
+      service_fields(capabilities.first, title: "Synthetic Rails form correction")
+    )
+    version = offering.latest_version
+    version.update!(approved_at: Time.current)
+    offering.update!(approved_version: version, published_version: version)
+    client = make_test_client("e2-browser-client-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+
+    visit owner_invitations_path
+    assert_text "Invite a client"
+    fill_in "proposal_seed_title", with: "Fictional owner proposal"
+    fill_in "proposal_seed_goal", with: "Private fictional source: should not be exposed in guest preview."
+    find("input[name='service_version_ids[]']", match: :first).check
+    click_button "Issue a 48-hour invitation"
+    assert_selector ".wa-invite-issued:not([hidden])", wait: 10
+    assert_selector "input[data-wa-invitation-issue-target='link']"
+    invitation_url = find("input[data-wa-invitation-issue-target='link']").value
+    assert_field "proposal_seed_title", with: "Fictional owner proposal"
+    assert_field "proposal_seed_goal", with: "Private fictional source: should not be exposed in guest preview."
+    assert_link "Preview invitation"
+    assert_link "Download JSON"
+    issued = workspace.client_request_invitations.order(:id).last
+    assert_selector "#invitation-history-records [data-invitation-id='#{issued.id}']", visible: :all
+    assert_selector "button[data-wa-invitation-issue-target='submit'][disabled]"
+    assert_match(/#token=[0-9a-f]{64}\z/, invitation_url)
+    refute_match(/\?invite_token=/, invitation_url)
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+
+    page.driver.browser.manage.window.resize_to(1440, 900)
+    click_button "Sign out"
+    visit invitation_url
+    assert_current_path client_invitation_preview_path, wait: 10
+    assert_text "Your project invitation"
+    assert_text version.title
+    assert_no_text "Private fictional source"
+    refute_match(/token=/, page.current_url)
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+
+    page.driver.browser.manage.window.resize_to(1440, 900)
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_invitation_preview_path
+    assert_no_selector "input[name='demo_consent']"
+    click_button "Start my project request"
+    # Capybara waits for the HTML response; reading the model immediately after
+    # click can race the asynchronous Puma request and return nil.
+    assert_text "Shape your project request", wait: 10
+    intake = client.client_project_intakes.order(id: :desc).first
+    assert intake
+    assert_current_path edit_client_request_path(intake)
+    assert_text "Private fictional source"
+    assert_text "Let's define what needs to be built"
+    assert_selector ".wa-scope__section", count: 12
+    assert_text "What would you like to achieve?"
+    assert_equal 0, intake.client_message_count
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    # F2: explicitly save discovery, reload, then submit the same canonical
+    # intake. The custom selects retain their native form values.
+    page.driver.browser.manage.window.resize_to(1440, 900)
+    note = "Synthetic client requirement: preserve the submitted form."
+    fill_in "scope-business_goal", with: note
+    %w[title project_type goal].each do |key|
+      page.execute_script(<<~JS, key)
+        const field = document.getElementById("fact_review_" + arguments[0]);
+        field.value = "confirmed";
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      JS
+    end
+    click_button "Save changes"
+    assert_text "Draft saved."
+    assert_current_path edit_client_request_path(intake)
+    assert_equal note, intake.reload.latest_scope_revision.answers.fetch("business_goal").fetch("text")
+    visit edit_client_request_path(intake)
+    assert_field "scope-business_goal", with: note
+    assert_equal 0, intake.client_message_count
+    click_button "Send request for review"
+    assert_current_path client_request_path(intake), wait: 10
+    assert_equal 1, intake.reload.client_message_count
+    assert intake.client_request_invitation.reload.submitted_at
+    assert_equal [version.id], intake.selected_service_offering_versions.pluck(:id)
+    assert_equal 1, client.client_project_intakes.count
+    assert_equal 0, AiSpendEntry.count
+
+    # The owner sees the submitted request, not merely the pre-claim proposal.
+    click_button "Sign out"
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    visit admin_project_intakes_path(view: "incoming")
+    assert_selector ".wa-requests__record--unread", text: intake.title
+    within(".wa-requests__record--unread", text: intake.title) do
+      find("summary").click
+      find("a[href='#{project_intake_path(intake)}']").click
+    end
+    assert_current_path project_intake_path(intake)
+    assert_equal 0, AiSpendEntry.count
+    visit admin_project_intakes_path(view: "incoming")
+    assert_no_selector ".wa-requests__record--unread", text: intake.title
+  ensure
+    page.driver.browser.manage.window.resize_to(1400, 900)
+  end
+
+  test "owner notification feed refreshes in place and respects workspace and read state" do
+    owner = make_test_owner("owner-feed-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    other_owner = make_test_owner("foreign-feed-#{SecureRandom.hex(4)}@example.test")
+    other_workspace, = approved_profile_for(other_owner)
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit owner_notifications_path(filter: "unread")
+    assert_selector "[data-wa-live-notifications='unread']"
+    page.execute_script("document.body.dataset.ownerFeedAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live owner notification",
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = other_workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic owner notification",
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    event = workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
+      subject_id: invite.id, kind: "invitation_issued")
+    other_event = other_workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
+      subject_id: foreign.id, kind: "invitation_issued")
+    selector = "[data-owner-notification-id='#{event.id}']"
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{selector}.wa-notifications__unread", wait: 25
+    assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
+    refute ActivityEventRead.exists?(owner_user_id: owner.id, activity_event_id: event.id)
+    assert_selector "body[data-owner-feed-acceptance='same-document']"
+    Activity::Inbox.mark_read!(owner: owner, event: event)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_no_selector selector, wait: 25
+    assert_selector "body[data-owner-feed-acceptance='same-document']"
+    assert_current_path owner_notifications_path, ignore_query: true
+    click_link I18n.t("notifications.all")
+    assert_selector "#{selector}:not(.wa-notifications__unread)"
+    assert_no_selector "[data-owner-notification-id='#{other_event.id}']"
+  end
+
+  test "owner request lists refresh while retaining selected tab and open record" do
+    owner = make_test_owner("owner-lists-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    other_owner = make_test_owner("foreign-lists-#{SecureRandom.hex(4)}@example.test")
+    other_workspace, = approved_profile_for(other_owner)
+    client = make_test_client("owner-lists-client-#{SecureRandom.hex(4)}@example.test")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Synthetic owner list hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    issue = ->(target, title) do
+      target.client_request_invitations.create!(attributes.merge(
+        seed_title: title, token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+      ))
+    end
+    initial = issue.call(workspace, "Initial synthetic outgoing record")
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit admin_project_intakes_path(view: "outgoing")
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "[data-wa-live-requests='owner']"
+    page.execute_script("document.body.dataset.ownerRequestsAcceptance = 'same-document'")
+    initial_selector = "[data-owner-invitation-id='#{initial.id}']"
+    find("#{initial_selector} > summary").click
+    assert_selector "#{initial_selector}[open]"
+    invite = issue.call(workspace, "New synthetic outgoing record")
+    foreign = issue.call(other_workspace, "Foreign synthetic outgoing record")
+    page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{initial_selector}[open]"
+    find("#{initial_selector} > summary").click
+    page.execute_script("document.activeElement.blur(); window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-owner-invitation-id='#{invite.id}']", wait: 25
+    assert_no_selector "[data-owner-invitation-id='#{foreign.id}']", visible: :all
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "#wa-requests-incoming[hidden]", visible: :all
+    intake = client.client_project_intakes.create!(
+      workspace: workspace, title: "Synthetic incoming request", project_type: "rails_bugfix",
+      goal: "Synthetic client request with a bounded scope.", demo_consent_at: Time.current, status: "interviewing"
+    )
+    intake.intake_messages.create!(role: "client", body: "Synthetic incoming client message")
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-owner-request-id='#{intake.id}'].wa-requests__record--unread", visible: :all, wait: 25
+    assert_selector "#wa-requests-tab-outgoing[aria-selected='true']"
+    assert_selector "body[data-owner-requests-acceptance='same-document']"
+    assert_current_path admin_project_intakes_path(view: "outgoing")
+  end
+
+  test "recipient reads structured approved document and exact source on narrow screens" do
+    owner = make_test_owner("document-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("document-client-#{SecureRandom.hex(4)}@example.test")
+    draft = workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic client document", goal: "Private owner goal not for recipient", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: owner, workspace: workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [{ "id" => "R-1", "section" => "scope",
+        "status" => "proposed", "human" => "Repair a fictional form.", "technical" => "Review Rails validation.", "evidence_ids" => [] }] })
+    review = InvitationDraft::DeliveryReview.prepare(owner: owner, draft: draft, recipient_email: client.email, project_type: "rails_bugfix")
+    invite = InvitationDraft::DeliveryReview.deliver!(owner: owner, draft: draft, review_token: review.fetch(:review_token), share_approved: true)
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    page.driver.browser.manage.window.resize_to(1440, 900)
+    visit addressed_client_invitations_path
+    assert_current_path addressed_client_invitations_path
+    assert_nil invite.reload.recipient_read_at
+    selector = "[data-client-invitation-id='#{invite.id}'] button.wa-record-row"
+    assert_selector "#{selector} .wa-unread-count", text: "1"
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    find(selector).click
+    assert_current_path addressed_client_invitation_path(invite)
+    assert_selector ".wa-client-document .wa-inv-workspace__requirement", count: 1
+    assert_text "Repair a fictional form."
+    assert_no_text draft.goal
+    assert_no_text row.owner_digest
+    assert_selector ".wa-client-document details:not([open])"
+    find(".wa-client-document summary").click
+    assert_selector ".wa-client-document details[open] pre", text: row.package_digest
+    assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document pre').textContent")
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    assert invite.reload.recipient_read_at
+    assert_nil invite.project_intake_id
+    assert_equal 0, draft.ai_spend_entries.count
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
+  test "client request lists update invitation and draft transitions without navigation" do
+    owner = make_test_owner("lists-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("lists-client-#{SecureRandom.hex(4)}@example.test")
+    other = make_test_client("lists-other-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit addressed_client_invitations_path
+    assert_selector "[data-wa-live-requests='client']"
+    assert_no_selector "[data-client-invitation-id], [data-client-request-id]"
+    page.execute_script("document.body.dataset.requestsAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live request invitation", recipient_user: client,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic request invitation", recipient_user: other,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    selector = "[data-client-invitation-id='#{invite.id}']"
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{selector} .wa-unread-count", text: "1", wait: 25
+    assert_nil invite.reload.recipient_read_at
+    assert_no_selector "[data-client-invitation-id='#{foreign.id}']"
+    assert_no_text "Private synthetic owner hypothesis"
+    intake = OwnerInvitations::Claim.call(invitation: invite, client: client)
+    foreign_intake = OwnerInvitations::Claim.call(invitation: foreign, client: other)
+    assert_kind_of ProjectIntake, intake
+    assert_kind_of ProjectIntake, foreign_intake
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-client-request-id='#{intake.id}'] a[href='#{edit_client_request_path(intake)}']", wait: 25
+    assert_no_selector "#{selector} .wa-unread-count"
+    assert_no_selector "[data-client-request-id='#{foreign_intake.id}']"
+    assert_selector "body[data-requests-acceptance='same-document']"
+    assert_current_path addressed_client_invitations_path
+  end
+
+  test "client notification feed refreshes without replacing the document or consuming read receipts" do
+    owner = make_test_owner("feed-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("feed-client-#{SecureRandom.hex(4)}@example.test")
+    other = make_test_client("feed-other-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit client_notifications_path(filter: "unread")
+    assert_selector "[data-wa-live-notifications='unread']"
+    assert_no_selector "[data-client-notification-id]"
+    page.execute_script("document.body.dataset.feedAcceptance = 'same-document'")
+    attributes = {
+      seed_project_type: "rails_bugfix", seed_goal: "Private synthetic owner hypothesis",
+      service_version_ids: [], expires_at: 48.hours.from_now
+    }
+    invite = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Synthetic live feed invitation", recipient_user: client,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    foreign = workspace.client_request_invitations.create!(attributes.merge(
+      seed_title: "Foreign synthetic invitation", recipient_user: other,
+      delivery_key: SecureRandom.hex(16), token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    ))
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "[data-wa-live-notifications] [data-client-notification-id='#{invite.id}']", wait: 25
+    assert_no_selector "[data-client-notification-id='#{foreign.id}']"
+    assert_no_text "Private synthetic owner hypothesis"
+    assert_nil invite.reload.recipient_read_at
+    assert_selector "body[data-feed-acceptance='same-document']"
+    invite.update!(recipient_read_at: Time.current)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_no_selector "[data-client-notification-id='#{invite.id}']", wait: 25
+    assert_selector "body[data-feed-acceptance='same-document']"
+    assert_current_path client_notifications_path, ignore_query: true
+    click_link I18n.t("notifications.all")
+    assert_selector "[data-client-notification-id='#{invite.id}']"
+    assert_no_selector "[data-client-notification-id='#{foreign.id}']"
+  end
+
+  test "client badges follow canonical unread changes without page navigation" do
+    owner = make_test_owner("badge-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("badge-client-#{SecureRandom.hex(4)}@example.test")
+
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    badge = "header [data-wa-badge='client_invites']"
+    assert_selector "#{badge}[hidden].d-none", visible: :all, count: 2
+    page.execute_script("document.body.dataset.badgeAcceptance = 'same-document'")
+    invite = workspace.client_request_invitations.create!(
+      recipient_user: client, delivery_key: SecureRandom.hex(16),
+      seed_title: "Synthetic badge invitation", seed_project_type: "rails_bugfix",
+      seed_goal: "Synthetic private owner hypothesis", service_version_ids: [],
+      expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{badge}:not([hidden])", text: "1", count: 2, wait: 25
+    assert_selector "nav.rc-mobile-dock--client [data-wa-badge='client_invites']:not([hidden])", text: "1", visible: :all
+    assert_nil invite.reload.recipient_read_at
+    invite.update!(recipient_read_at: Time.current)
+    page.execute_script("window.dispatchEvent(new Event('focus'))")
+    assert_selector "#{badge}[hidden].d-none", visible: :all, count: 2, wait: 25
+    assert_selector "nav.rc-mobile-dock--client [data-wa-badge='client_invites'][hidden].d-none", visible: :all
+    assert_selector "body[data-badge-acceptance='same-document']"
+    assert_current_path client_home_path
+  end
+
+  test "compact composer sends selected contact a reviewed public proposal" do
+    owner = make_test_owner("e2-compact-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, _, _, capabilities = approved_profile_for(owner)
+    client = make_test_client("e2-compact-client-#{SecureRandom.hex(4)}@example.test")
+    contact = WorkspaceContact.record!(workspace_id: workspace.id, client_user_id: client.id)
+    offering = OwnerServices::Catalogue.new(workspace: workspace).create_draft!(
+      service_fields(capabilities.first, title: "Synthetic form repair")
+    )
+    version = offering.latest_version
+    version.update!(approved_at: Time.current)
+    offering.update!(approved_version: version, published_version: version)
+    source = workspace.client_request_invitations.create!(
+      seed_title: "Synthetic compact proposal", seed_project_type: "rails_bugfix",
+      seed_goal: "Private synthetic owner hypothesis", service_version_ids: [version.id],
+      expires_at: 1.hour.ago,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path, wait: 10
+    visit owner_invitations_path(from_invitation_id: source.id, contact_id: contact.id)
+    assert_selector "details[data-wa-invitation-issue-target='editor']:not([open])"
+    assert_field "recipient_email", with: client.email
+    assert_selector "#known_contact option:checked[value='#{contact.id}']", visible: :all
+    within(".wa-e2-entry__proposal") do
+      assert_text source.seed_title
+      assert_text version.title
+      assert_no_text source.seed_goal
+    end
+    assert_selector "button[data-wa-invitation-issue-target='submit']"
+    find("details[data-wa-invitation-issue-target='editor'] > summary").click
+    assert_selector "details[data-wa-invitation-issue-target='editor'][open]"
+    fill_in "proposal_approved_client_preview", with: "Reviewed synthetic public proposal"
+    within(".wa-e2-entry__proposal") { assert_no_text "Reviewed synthetic public proposal" }
+    find("#proposal_share_preview").check
+    within(".wa-e2-entry__proposal") { assert_text "Reviewed synthetic public proposal" }
+    find("details[data-wa-invitation-issue-target='editor'] > summary").click
+    assert_selector "details[data-wa-invitation-issue-target='editor']:not([open])", wait: 3
+    find("button[data-wa-invitation-issue-target='submit']").click
+    assert_selector ".wa-invite-owner-artifact", wait: 10
+    invite = workspace.client_request_invitations.find_by!(reissued_from_invitation_id: source.id)
+    assert_current_path owner_invitation_path(invite)
+    assert_equal client.id, invite.recipient_user_id
+    assert_equal "Reviewed synthetic public proposal", invite.approved_client_preview
+    assert_equal 1, workspace.workspace_contacts.where(client_user_id: client.id).count
+
+    click_button "Sign out"
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit client_notifications_path
+    assert_selector "[data-client-notification-id='#{invite.id}']"
+    within("[data-client-notification-id='#{invite.id}']") { click_button I18n.t("notifications.read_open") }
+    assert_current_path addressed_client_invitation_path(invite), wait: 10
+    within(".wa-e2-entry__proposal") do
+      assert_text "Reviewed synthetic public proposal"
+      assert_no_text source.seed_goal
+    end
+    assert invite.reload.recipient_read_at
+    assert_equal 0, AiSpendEntry.count
+  end
+
+  test "invitation overwrite uses explicit shared confirmation without paid generation" do
+    owner = make_test_owner("e2-overwrite-#{SecureRandom.hex(4)}@example.test")
+    approved_profile_for(owner)
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+    visit owner_invitations_path
+
+    # Synthetic DOM-only draft; no provider or persisted AI entry.
+    page.execute_script(<<~JS)
+      const section = document.querySelector('[data-controller="wa-invitation-ai"]');
+      section.querySelector('[data-wa-invitation-ai-target="heading"]').textContent = "Synthetic heading";
+      section.querySelector('[data-wa-invitation-ai-target="draft"]').textContent = "Synthetic replacement description";
+      section.querySelector('[data-wa-invitation-ai-target="result"]').hidden = false;
+      section.querySelector('[data-wa-invitation-ai-target="apply"]').disabled = false;
+    JS
+    fill_in "proposal_seed_goal", with: "Original synthetic description"
+    find("[data-action='click->wa-invitation-ai#apply']").click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']"
+    find("dialog.wa-confirm-dialog [data-wa-page-dialog-target='keepEditing']").click
+    assert_field "proposal_seed_goal", with: "Original synthetic description"
+    find("[data-action='click->wa-invitation-ai#apply']").click
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    page.execute_script("document.getElementById('proposal_seed_goal').value = 'Newer synthetic input'")
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_field "proposal_seed_goal", with: "Newer synthetic input"
+    find("[data-action='click->wa-invitation-ai#apply']").click
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_field "proposal_seed_goal", with: "Synthetic replacement description"
+
+    fill_in "proposal_approved_client_preview", with: "Original synthetic preview"
+    find("#proposal_share_preview").check
+    find("[data-action='click->wa-invitation-ai#useClientPreview']").click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']"
+    find("dialog.wa-confirm-dialog [data-wa-page-dialog-target='keepEditing']").click
+    assert_field "proposal_approved_client_preview", with: "Original synthetic preview"
+    assert_checked_field "proposal_share_preview"
+    find("[data-action='click->wa-invitation-ai#useClientPreview']").click
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_field "proposal_approved_client_preview", with: /Synthetic replacement description/
+    assert_unchecked_field "proposal_share_preview"
+    assert_equal 0, AiSpendEntry.count
+    assert_equal 0, ClientRequestInvitation.count
+  end
+
+end

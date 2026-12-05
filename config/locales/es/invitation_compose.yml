@@ -1,0 +1,8 @@
+es:
+  invitation_compose:
+    template: "Plantilla de solicitud n.º %{id}"
+    contacts: "Mis contactos"
+    choose: "Elegir contacto"
+    account: "Entrega en cuenta · introduce o elige el correo verificado"
+    link: "Enlace · deja el destinatario vacío"
+    edit: "Editar propuesta"

@@ -1,0 +1,55 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "person-badge", path: t("workspace_contacts.title"), title: (owner_signed_in? ? @contact.client_user.email : @contact.workspace.name) %>
+  <div class="d-flex flex-wrap gap-2 my-3">
+    <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-action rc-action--quiet" %>
+    <% if owner_signed_in? && !@contact.owner_invites_paused_at? %>
+      <%= link_to t("addressed_invitation.send"), owner_invitations_path(contact_id: @contact.id), class: "rc-action rc-action--primary" %>
+    <% elsif client_signed_in? %>
+      <%= link_to t("addressed_invitation.inbox"), addressed_client_invitations_path, class: "rc-action rc-action--primary" %>
+    <% end %>
+  </div>
+  <% own_pause = owner_signed_in? ? @contact.owner_invites_paused_at : @contact.client_invites_paused_at %>
+  <section class="surface-panel p-3 mb-3">
+    <h2 class="h5"><%= t("contact_preferences.title") %></h2>
+    <p class="rc-hint"><%= t("contact_preferences.description") %></p>
+    <%= button_to t(own_pause ? "contact_preferences.resume" : "contact_preferences.pause"),
+          workspace_contact_path(@contact), method: :patch,
+          params: { invitation_preference: own_pause ? "resume" : "pause" },
+          class: "rc-action rc-action--soft" %>
+  </section>
+  <div class="row g-3">
+    <div class="col-12 col-lg-6">
+      <section class="surface-panel p-3">
+        <h2 class="h5"><%= t("workspace_contacts.invitations") %></h2>
+        <ul class="rc-record-list">
+          <% @invitations.each do |invite| %>
+            <li class="rc-record">
+              <% if owner_signed_in? %>
+                <%= link_to invite.seed_title, owner_invitation_path(invite), class: "rc-text-link" %>
+              <% elsif invite.recipient_user_id == current_user.id %>
+                <%= link_to invite.seed_title, addressed_client_invitation_path(invite), class: "rc-text-link" %>
+              <% else %>
+                <strong><%= invite.seed_title %></strong>
+              <% end %>
+              <p class="rc-hint"><%= t("e2.state_#{invite.state}") %> · <%= l(invite.created_at, format: :short) %></p>
+            </li>
+          <% end %>
+        </ul>
+      </section>
+    </div>
+    <div class="col-12 col-lg-6">
+      <section class="surface-panel p-3">
+        <h2 class="h5"><%= t("addressed_invitation.inbox") %></h2>
+        <ul class="rc-record-list">
+          <% @requests.each do |item| %>
+            <% destination = owner_signed_in? ? project_intake_path(item) : (item.client_request_invitation && item.client_request_invitation.submitted_at.nil? ? edit_client_request_path(item) : client_request_path(item)) %>
+            <li class="rc-record">
+              <%= link_to item.title, destination, class: "rc-text-link" %>
+              <p class="rc-hint"><%= l(item.created_at, format: :short) %></p>
+            </li>
+          <% end %>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,24 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "calendar3", path: t("nav.calendar"), title: l(@first, format: "%B %Y") %>
+  <div class="d-flex flex-wrap justify-content-between gap-2 my-3">
+    <%= link_to "‹", client_calendar_path(date: @first.prev_month.iso8601), class: "rc-action rc-action--quiet", aria: { label: t("client_calendar.previous") } %>
+    <%= link_to t("nav.today"), client_calendar_day_path(date: Time.zone.today.iso8601), class: "rc-action rc-action--quiet" %>
+    <%= link_to "›", client_calendar_path(date: @first.next_month.iso8601), class: "rc-action rc-action--quiet", aria: { label: t("client_calendar.next") } %>
+  </div>
+  <section class="surface-panel p-3">
+    <div class="d-grid gap-1" style="grid-template-columns:repeat(7,minmax(0,1fr))">
+      <% (0..6).each do |index| %>
+        <span class="text-center rc-hint"><%= l(Date.new(2026, 11, 23) + index, format: "%a") %></span>
+      <% end %>
+      <% ((@first.cwday - 1)).times do %><span aria-hidden="true"></span><% end %>
+      <% (@first..@last).each do |date| %>
+        <% count = @events.fetch(date, []).size %>
+        <%= link_to client_calendar_day_path(date: date.iso8601), class: "border rounded p-2 text-center rc-text-link", data: { client_calendar_date: date.iso8601 }, aria: { label: "#{l(date, format: :long)} · #{count}" } do %>
+          <strong><%= date.day %></strong>
+          <% if count.positive? %><small class="d-block"><%= count %></small><% end %>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+  <%= link_to t("addressed_invitation.inbox"), addressed_client_invitations_path, class: "rc-action rc-action--quiet mt-3" %>
+</div>

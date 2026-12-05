@@ -1,0 +1,5 @@
+hy:
+  workspace_contacts:
+    title: "Կոնտակտներ"
+    empty: "Կոնտակտներ դեռ չկան"
+    invitations: "Հրավերներ"

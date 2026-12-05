@@ -1,0 +1,6 @@
+en:
+  contact_preferences:
+    title: "Invitation preferences"
+    description: "Pause future addressed invitations for this contact. Existing requests and invitations remain available. This does not block anonymous links."
+    pause: "Pause invitations"
+    resume: "Resume invitations"

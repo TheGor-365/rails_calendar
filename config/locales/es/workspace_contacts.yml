@@ -1,0 +1,5 @@
+es:
+  workspace_contacts:
+    title: "Contactos"
+    empty: "Todavía no hay contactos"
+    invitations: "Invitaciones"

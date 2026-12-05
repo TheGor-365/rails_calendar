@@ -1,0 +1,130 @@
+require "digest"
+require "json"
+
+module Intake
+  # V2.4 first bounded, deterministic discovery seam. Not a live AI planner.
+  # Only the actual verified recipient may review the exact approved package.
+  # Each block gets one stable decision, not an invented business fact.
+  class ContextualDiscovery
+    VERSION = "context_v1".freeze
+    PREFIX = "context_v1_block_".freeze
+    MAX_NOTE = 200
+    class Invalid < StandardError; end
+    class Stale < Invalid; end
+
+    def initialize(intake:, client:)
+      @intake = intake
+      @client = client
+      raise ActiveRecord::RecordNotFound unless client&.verified_client? && intake&.persisted? && intake.client_user_id == client.id
+      @invitation = ClientRequestInvitation.find_by!(
+        project_intake_id: intake.id, claimed_by_user_id: client.id, recipient_user_id: client.id,
+        workspace_id: intake.workspace_id)
+      raise ActiveRecord::RecordNotFound unless @invitation.document_bound?
+    end
+
+    def plan
+      @client.reload
+      @invitation.reload
+      approved = @invitation.approved_document_for_claimed_request!(client: @client, intake: @intake)
+      row = @invitation.invitation_draft_revision
+      row.client_presentation_for(approved)
+      questions = row.package.fetch("blocks").map do |block|
+        status = block.fetch("status")
+        options = case status
+        when "known", "proposed" then %w[retain clarify exclude unknown delegate]
+        when "unknown" then %w[clarify unknown delegate exclude]
+        when "excluded" then %w[retain_exclusion reconsider unknown delegate]
+        else raise Invalid, "Unsupported source state"
+        end
+        {
+          "id" => PREFIX + Digest::SHA256.hexdigest(block.fetch("id"))[0, 32],
+          "source" => { "revision_id" => row.id, "block_id" => block.fetch("id"),
+                        "section" => block.fetch("section"), "status" => status },
+          "text" => block.fetch("human"),
+          "option_ids" => options,
+          "mode" => "single"
+        }
+      end
+      digest = Digest::SHA256.hexdigest(JSON.generate([
+        VERSION, @intake.id, @client.id, @invitation.id, @invitation.seed_project_type,
+        row.client_digest, questions
+      ]))
+      { "version" => VERSION, "digest" => digest, "project_type" => @invitation.seed_project_type,
+        "questions" => questions }
+    end
+
+    # Read the recipient's persisted decisions for this exact approved plan.
+    # Explicit unknown/delegated choices count as answered, not resolved facts.
+    # Never infer a choice from the source status or an unrelated legacy row.
+    def review
+      current_plan = plan
+      questions = current_plan.fetch("questions")
+      answers = @intake.intake_answers.where(question_key: questions.map { |q| q.fetch("id") })
+        .includes(:intake_answer_revisions).index_by(&:question_key)
+      items = questions.map do |item|
+        answer = answers[item.fetch("id")]
+        next item.merge("answer" => nil) unless answer
+
+        revision = answer.intake_answer_revisions.find { |row| row.revision == answer.revision }
+        snapshot = revision&.snapshot
+        unless snapshot.is_a?(Hash) && snapshot["context_digest"] == current_plan.fetch("digest") &&
+               snapshot["plan_version"] == VERSION && snapshot["source"] == item.fetch("source") &&
+               snapshot["author_role"] == "client" && answer.snapshot.all? { |key, value| snapshot[key] == value } &&
+               answer.selected_options.is_a?(Array) && answer.selected_options.one? &&
+               item.fetch("option_ids").include?(answer.selected_options.first) &&
+               !answer.unsure? && answer.other_text.blank? && answer.comment.to_s.length <= MAX_NOTE
+          raise Stale, "Saved answer does not match current context"
+        end
+
+        item.merge("answer" => { "option_id" => answer.selected_options.first,
+                                 "note" => answer.comment.to_s, "revision" => answer.revision })
+      end
+      current_plan.merge("questions" => items,
+                         "answered_count" => items.count { |item| item["answer"].present? },
+                         "question_count" => items.length)
+    end
+
+    def question(id)
+      plan.fetch("questions").find { |item| item.fetch("id") == id }
+    end
+
+    # One explicit choice; no mutation on GET, no spend, no implicit agreement.
+    # The invitation lock serializes decisions with the existing submit action.
+    # The intake lock serializes answer revision writes with legacy owner quiz.
+    def save!(context_digest:, question_id:, option_id:, note:, base_revision:)
+      unless context_digest.is_a?(String) && question_id.is_a?(String) &&
+             option_id.is_a?(String) && note.is_a?(String) && note.length <= MAX_NOTE &&
+             base_revision.is_a?(Integer) && base_revision >= 0
+        raise Invalid, "Invalid answer envelope"
+      end
+      unless (Rails.env.development? || Rails.env.test?) && ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] == "true"
+        raise Invalid, "Local pilot unavailable"
+      end
+      @invitation.with_lock do
+        raise Stale, "Request already submitted" if @invitation.submitted_at.present?
+        @intake.with_lock do
+          current_plan = plan
+          raise Stale, "Context has changed" unless current_plan.fetch("digest") == context_digest
+          item = current_plan.fetch("questions").find { |q| q.fetch("id") == question_id }
+          raise Invalid, "Unknown question or option" unless item && item.fetch("option_ids").include?(option_id)
+          answer = @intake.intake_answers.find_or_initialize_by(question_key: question_id)
+          attributes = { selected_options: [option_id], other_text: "", unsure: false, comment: note.strip }
+          unchanged = answer.persisted? && answer.selected_options == attributes[:selected_options] &&
+            answer.other_text.to_s == "" && !answer.unsure? && answer.comment.to_s == attributes[:comment]
+          # Exact immediate replay is idempotent, not a second revision.
+          if unchanged && [answer.revision, answer.revision - 1].include?(base_revision)
+            next answer
+          end
+          raise Stale, "Answer revision has changed" unless answer.revision == base_revision
+          answer.assign_attributes(attributes)
+          answer.revision += 1
+          answer.save!
+          answer.intake_answer_revisions.create!(revision: answer.revision,
+            snapshot: answer.snapshot.merge("context_digest" => context_digest,
+              "plan_version" => VERSION, "source" => item.fetch("source"), "author_role" => "client"))
+          answer
+        end
+      end
+    end
+  end
+end

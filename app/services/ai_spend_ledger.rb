@@ -18,15 +18,23 @@ class AiSpendLedger
   ADVISORY_KEY = 20_261_113_051
 
   class << self
-    def reserve!(project_intake: nil, professional_profile: nil, operation:, model:, request_digest:)
+    def reserve!(project_intake: nil, professional_profile: nil, operation:, model:, request_digest:, invitation_draft_session: nil)
       raise Unavailable, "PostgreSQL required" unless AiSpendEntry.connection.adapter_name == "PostgreSQL"
       raise Unavailable, "Invalid request fingerprint" unless request_digest.match?(/\A[0-9a-f]{64}\z/)
       raise Unavailable, "Exactly one billable subject required" if project_intake.present? == professional_profile.present?
+
+      if invitation_draft_session && (!professional_profile || professional_profile.workspace_id != invitation_draft_session.workspace_id)
+        raise Unavailable, "Draft does not match billable subject"
+      end
 
       AiSpendEntry.transaction do
         AiSpendEntry.connection.execute("SELECT pg_advisory_xact_lock(#{ADVISORY_KEY})")
         existing = AiSpendEntry.find_by(request_digest: request_digest)
         if existing
+          unless existing.project_intake_id == project_intake&.id && existing.professional_profile_id == professional_profile&.id &&
+                 existing.invitation_draft_session_id == invitation_draft_session&.id && existing.operation == operation && existing.model == model
+            raise ReplayBlocked, "Previous request belongs to another operation or subject"
+          end
           raise ReplayBlocked, "Previous request has uncertain billing or is in progress" unless existing.status == "settled"
           return [existing, false]
         end
@@ -42,6 +50,10 @@ class AiSpendLedger
         project = effective_sum(subject_scope)
         reserve = PER_CALL_RESERVE_TICKS
 
+        if invitation_draft_session && effective_sum(AiSpendEntry.where(invitation_draft_session_id: invitation_draft_session.id)) + reserve > InvitationDraft::SessionBudget.limit(invitation_draft_session)
+          raise LimitReached, "Invitation session budget exhausted"
+        end
+
         if total + reserve > TOTAL_CAP_TICKS ||
            today + reserve > DAILY_CAP_TICKS ||
            monthly + reserve > MONTHLY_CAP_TICKS ||
@@ -51,6 +63,7 @@ class AiSpendLedger
 
         entry = AiSpendEntry.create!(
           project_intake: project_intake, professional_profile: professional_profile,
+          invitation_draft_session: invitation_draft_session,
           operation: operation, model: model,
           request_digest: request_digest, status: "reserved", reserved_ticks: reserve
         )

@@ -1,0 +1,21 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "calendar-day", path: t("nav.calendar"), title: l(@selected_date, format: :long) %>
+  <div class="d-flex flex-wrap justify-content-between gap-2 my-3">
+    <%= link_to "‹", client_calendar_day_path(date: @selected_date.prev_day.iso8601), class: "rc-action rc-action--quiet", aria: { label: t("client_calendar.previous") } %>
+    <%= link_to t("nav.month"), client_calendar_path(date: @selected_date.iso8601), class: "rc-action rc-action--quiet" %>
+    <%= link_to "›", client_calendar_day_path(date: @selected_date.next_day.iso8601), class: "rc-action rc-action--quiet", aria: { label: t("client_calendar.next") } %>
+  </div>
+  <section class="surface-panel p-3 p-sm-4">
+    <h2 class="h5"><%= t("client_calendar.events") %></h2>
+    <% if @events.empty? %><p class="rc-hint"><%= t("client_calendar.empty") %></p><% end %>
+    <ul class="rc-record-list">
+      <% @events.each do |event| %>
+        <li class="rc-record" data-client-event="<%= event[:kind] %>">
+          <time datetime="<%= event[:at].iso8601 %>"><%= event[:at].in_time_zone.strftime("%H:%M %Z") %></time>
+          <%= link_to event[:title], event[:path], class: "rc-text-link" %>
+          <p class="rc-hint"><%= t("client_calendar.#{event[:kind]}") %></p>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+</div>

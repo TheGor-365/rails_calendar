@@ -1,0 +1,7 @@
+ru:
+  calendar_actions:
+    kinds:
+      invitation_draft: "Сохранённая задача"
+    states:
+      invitation_draft_created: "Задача создана"
+      invitation_draft_updated: "Последнее обновление"
