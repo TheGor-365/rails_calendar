@@ -152,7 +152,7 @@ class OwnerArtifactsController < ApplicationController
         summary: "#{set.requirements.size} requirements", source: "intake #{set.project_intake_id}",
         status: "revision", created_at: set.created_at,
         path: owner_requirements_path(set.project_intake_id),
-        preview: JSON.pretty_generate(set.requirements) }
+        preview: set.contextual? && !set.contextual_source_current? ? "" : JSON.pretty_generate(set.requirements) }
     end
     workspace.owner_ai_conversations.includes(:owner_ai_messages).order(id: :desc).limit(100).each do |conversation|
       messages = conversation.owner_ai_messages.sort_by(&:sequence)

@@ -2075,6 +2075,15 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert saved.contextual_source_current?
       assert_equal "delegate", saved.requirements.first.fetch("client_decision")
       assert saved.readonly?
+      assert_raises(ActiveRecord::StatementInvalid) do
+        IntakeRequirementSet.transaction(requires_new: true) do
+          IntakeRequirementSet.where(id: saved.id).update_all(receipt_digest: nil)
+        end
+      end
+      assert_equal receipt_digest, saved.reload.receipt_digest
+      dry_run = DomainOutbox::RequirementSetBackfillDryRun.preview(owner: @owner)
+      assert_operator dry_run.fetch(:already_indexed), :>=, 1
+      assert_equal 0, dry_run.fetch(:ineligible_sources)
       forged = intake.intake_requirement_sets.new(version: saved.version + 1, client_request_invitation: invitation,
         receipt_digest: receipt_digest, requirements: saved.requirements.map { |r| r.merge("status" => "suggested") })
       refute forged.valid?

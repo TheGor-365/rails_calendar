@@ -37,7 +37,7 @@ class IntakeRequirementSet < ApplicationRecord
   # arbitrary client-supplied rows. No mutation or provider call.
   def contextual_source_current?
     invitation = client_request_invitation
-    return false unless contextual? && intake_scope_revision_id.nil? &&
+    return false unless contextual? && invitation && project_intake && intake_scope_revision_id.nil? &&
       invitation&.project_intake_id == project_intake_id &&
       invitation.workspace_id == project_intake&.workspace_id &&
       invitation.submitted_at.present? && invitation.revoked_at.nil? &&
