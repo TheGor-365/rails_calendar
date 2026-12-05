@@ -39,7 +39,13 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     assert_button "Send", disabled: true
     fill_in "Recipient email", with: client.email
-    find("#inv-delivery-category").find("option[value='rails_bugfix']").select_option
+    # White Atlas enhances the native select into a visible combobox.
+    # Exercise the real control and assert the canonical value, not a hidden
+    # select interaction or a synthetic value change.
+    category_label = page.evaluate_script("document.querySelector('#inv-delivery-category option[value=rails_bugfix]').textContent.trim()")
+    find("#inv-delivery-category + button.rc-select-trigger[role='combobox']").click
+    find(".rc-select-menu:not([hidden]) [role='option']", text: category_label, exact_text: true).click
+    assert_equal "rails_bugfix", page.evaluate_script("document.querySelector('#inv-delivery-category').value")
     assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count"] do
       click_button "Review recipient and document"
       assert_selector "[data-wa-invitation-workspace-target='deliveryDocument']", text: "Repair the synthetic form."

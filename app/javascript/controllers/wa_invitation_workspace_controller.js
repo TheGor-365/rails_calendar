@@ -1187,6 +1187,7 @@ export default class extends Controller {
       this.deliveryStatusTarget.textContent = this.t("delivery_done")
       this.deliveryReceiptTarget.href = url.href
       this.deliveryReceiptTarget.hidden = false
+      this.notifyCanonicalSave()
     })
   }
 

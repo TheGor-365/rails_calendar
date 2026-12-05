@@ -1847,16 +1847,23 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         "id" => "R-1", "section" => "scope", "status" => "proposed",
         "human" => "Synthetic approved proposal", "technical" => "Review form validation.", "evidence_ids" => []
       }] })
+    initial_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
+    foreign_projection = Activity::SavedTaskRevision.for(workspace: @workspace_b)
     invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft,
       recipient_id: @client.id, revision: draft.reload.lock_version, document_number: row.number,
       package_digest: row.package_digest, client_digest: row.client_digest,
       project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    issued_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
+    refute_equal initial_projection, issued_projection
+    assert_equal foreign_projection, Activity::SavedTaskRevision.for(workspace: @workspace_b)
     login(@client)
     assert_no_difference "AiSpendEntry.count" do
       assert_difference "ProjectIntake.count", 1 do
         post claim_addressed_client_invitation_path(invitation)
         assert_response :see_other
       end
+      claimed_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
+      refute_equal issued_projection, claimed_projection
       intake = invitation.reload.project_intake
       assert_equal @client.id, intake.client_user_id
       assert_equal @workspace.id, intake.workspace_id
@@ -1882,6 +1889,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_redirected_to edit_client_request_path(intake)
       assert_equal row.id, invitation.reload.invitation_draft_revision_id
       refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
+      assert_equal claimed_projection, Activity::SavedTaskRevision.for(workspace: @workspace),
+        "private client edits cannot change an owner projection marker"
+      assert_equal foreign_projection, Activity::SavedTaskRevision.for(workspace: @workspace_b)
       sign_out
       login(@owner)
       get project_intake_path(intake)
@@ -1912,9 +1922,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_includes response.body, "Synthetic approved proposal"
       refute_includes response.body, "Synthetic client revision"
-      get workspace_badges_path(participant: @owner.id, requests: "owner"), as: :json
+      get workspace_badges_path(participant: @owner.id, requests: "owner", saved_tasks: "1"), as: :json
       assert_response :success
       payload = JSON.parse(response.body)
+      assert_equal claimed_projection, payload.fetch("saved_tasks_revision")
       assert_equal 0, payload.dig("badges", "owner_requests", "count")
       refute_includes payload.dig("requests", "html"), "Synthetic client revision"
       sign_out
@@ -1940,10 +1951,14 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         post submit_client_request_path(intake)
         assert_redirected_to client_request_path(intake)
       end
+      submitted_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
+      refute_equal claimed_projection, submitted_projection
       assert_no_difference ["IntakeMessage.count", "ProjectIntake.count", "DomainOutboxEvent.count"] do
         post submit_client_request_path(intake)
         assert_redirected_to client_request_path(intake)
       end
+      assert_equal submitted_projection, Activity::SavedTaskRevision.for(workspace: @workspace)
+      assert_equal foreign_projection, Activity::SavedTaskRevision.for(workspace: @workspace_b)
       assert_equal row.id, invitation.reload.invitation_draft_revision_id
       assert_equal row.client_digest, invitation.approved_document_digest
       assert_equal 1, DomainOutboxEvent.where(source_type: "ClientRequestInvitation",
@@ -1958,9 +1973,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         assert_equal "1", metrics[1].text
       end
       assert_includes response.body, "Synthetic client revision"
-      get workspace_badges_path(participant: @owner.id, requests: "owner"), as: :json
+      get workspace_badges_path(participant: @owner.id, requests: "owner", saved_tasks: "1"), as: :json
       assert_response :success
       payload = JSON.parse(response.body)
+      assert_equal submitted_projection, payload.fetch("saved_tasks_revision")
       assert_equal 1, payload.dig("badges", "owner_requests", "count")
       assert_includes payload.dig("requests", "html"), "Synthetic client revision"
       get owner_notifications_path(filter: "all")
