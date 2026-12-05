@@ -313,6 +313,9 @@ class ClientRequestsController < ApplicationController
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     @approved_document = @invitation.approved_document_for_claimed_request!(
       client: current_user, intake: @intake.reload)
+    row = @invitation.invitation_draft_revision
+    @approved_presentation = row.client_presentation_for(@approved_document)
+    @approved_document_number = row.number
   end
 
   def bound_document_conflict

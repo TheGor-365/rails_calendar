@@ -1814,8 +1814,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_includes response.headers.fetch("Cache-Control"), "no-store"
       assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
-      assert_select ".wa-e2-entry__summary p", count: 1
-      assert_equal row.client_document, css_select(".wa-e2-entry__summary p").first.text
+      assert_select ".wa-client-document .wa-inv-workspace__requirement", count: 3
+      assert_select ".wa-client-document details:not([open]) pre", count: 1
+      assert_equal row.client_document, css_select(".wa-client-document pre").first.text
       refute_includes response.body, @seed
       refute_includes response.body, row.owner_digest
       refute_includes response.body, row.context_digest
@@ -1874,6 +1875,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       end
       get edit_client_request_path(intake)
       assert_response :success
+      assert_select ".wa-client-document .wa-inv-workspace__requirement", count: 1
+      assert_select ".wa-client-document details:not([open]) pre", count: 1
       assert_equal row.client_document, css_select("[data-approved-client-document]").first.text
       refute_includes response.body, @seed
       assert_includes response.headers.fetch("Cache-Control"), "no-store"

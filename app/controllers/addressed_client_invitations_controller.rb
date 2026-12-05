@@ -15,16 +15,12 @@ class AddressedClientInvitationsController < ApplicationController
       if @invitation.document_bound?
         @approved_document = @invitation.approved_document_for_recipient!(current_user)
         row = @invitation.invitation_draft_revision
-        package = InvitationDraft::Protocol::Package.new(row.package, allowed_evidence_ids: row.allowed_evidence_ids)
-        unless package.digest == row.package_digest && package.documents(locale: row.locale).fetch("client") == @approved_document
-          raise InvitationDraftRevision::IntegrityError, "Client presentation mismatch"
-        end
-        @approved_presentation = package.presentation(locale: row.locale)
+        @approved_presentation = row.client_presentation_for(@approved_document)
         @approved_document_number = row.number
       end
     end
     render "client_invitations/show", status: (%i[expired revoked].include?(@state) ? :gone : :ok)
-  rescue InvitationDraftRevision::IntegrityError, ArgumentError, KeyError, TypeError
+  rescue InvitationDraftRevision::IntegrityError
     @state = :invalid
     @approved_document = nil
     @approved_presentation = nil

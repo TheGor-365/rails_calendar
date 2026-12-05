@@ -23,7 +23,7 @@
     <% end %>
     <details class="wa-inv-workspace__info wa-inv-workspace__document-source" data-controller="wa-accordion">
       <summary data-action="click->wa-accordion#toggle"><%= rc_icon_label("file-earmark-text", t("invitation_workspace.document_source")) %></summary>
-      <div data-wa-accordion-target="content"><pre class="wa-inv-workspace__doc"><%= source %></pre></div>
+      <div data-wa-accordion-target="content"><pre class="wa-inv-workspace__doc" data-approved-client-document><%= source %></pre></div>
     </details>
   </div>
 </div>

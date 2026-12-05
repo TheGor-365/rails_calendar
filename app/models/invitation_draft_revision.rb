@@ -37,6 +37,18 @@ class InvitationDraftRevision < ApplicationRecord
     body
   end
 
+  # Only call after the recipient ACL and exact client bytes have been verified.
+  def client_presentation_for(approved_document)
+    canonical = InvitationDraft::Protocol::Package.new(package, allowed_evidence_ids: allowed_evidence_ids)
+    unless package_digest == canonical.digest && canonical.documents(locale: locale).fetch("client") == approved_document &&
+           document_for("client") == approved_document
+      raise IntegrityError, "Client presentation mismatch"
+    end
+    canonical.presentation(locale: locale)
+  rescue ArgumentError, KeyError, TypeError
+    raise IntegrityError, "Invalid client presentation"
+  end
+
   private
 
   def pair_matches_package
