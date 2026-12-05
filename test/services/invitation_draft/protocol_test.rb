@@ -55,6 +55,8 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
         assert_includes body, InvitationDraft::DecisionCatalog.label("single_booking", locale: locale)
         assert_includes body, InvitationDraft::DecisionCatalog.label("multiple_seats", locale: locale)
       end
+      assert_equal "multiple", InvitationDraft::DecisionCatalog.mode("booking_acceptance_v1")
+      assert_equal InvitationDraft::DecisionCatalog.multiple_hint(locale: locale), I18n.t("contextual_intake.multiple_hint", locale: locale)
       InvitationDraft::DecisionCatalog::KINDS.each_key do |kind|
         InvitationDraft::DecisionCatalog.options(kind).each do |option|
           assert_equal InvitationDraft::DecisionCatalog.label(option, locale: locale),

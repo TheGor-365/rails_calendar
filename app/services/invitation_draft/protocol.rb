@@ -72,7 +72,8 @@ module InvitationDraft
       matches its actual business subject AND permitted section; status must be unknown.
       Supported kinds: booking_capacity_v1 (functions), business_timezone_v1 (dependencies),
       booking_confirmation_v1 (functions), staging_access_v1 (dependencies), and
-      reproduction_evidence_v1 (dependencies or risks). Otherwise return decision_kind null.
+      reproduction_evidence_v1 (dependencies or risks), and booking_acceptance_v1 (acceptance,
+      multiple relevant booking scenarios). Otherwise return decision_kind null.
       Do not add these booking questions to unrelated tasks or ask a known fact again.
       Option labels are supplied by the server, not by you; do not invent option IDs.
       Each proposed requirement has a stable ID, one status, and paired plain-language
@@ -190,6 +191,9 @@ module InvitationDraft
             if (kind = block["decision_kind"])
               projected["decision_label"] = DecisionCatalog.heading(locale: locale)
               projected["decision_options"] = DecisionCatalog.options(kind).map { |option| DecisionCatalog.label(option, locale: locale) }
+              if DecisionCatalog.mode(kind) == "multiple"
+                projected["decision_hint"] = DecisionCatalog.multiple_hint(locale: locale)
+              end
             end
             projected
           end
@@ -239,6 +243,7 @@ module InvitationDraft
           end
           if (kind = block["decision_kind"])
             lines << "**#{DecisionCatalog.heading(locale: locale)}**"
+            lines << DecisionCatalog.multiple_hint(locale: locale) if DecisionCatalog.mode(kind) == "multiple"
             DecisionCatalog.options(kind).each { |option| lines << "- #{DecisionCatalog.label(option, locale: locale)}" }
             lines << ""
           end

@@ -232,6 +232,54 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "multiple acceptance choices are canonical, exclusive, revisioned and source traced" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Fictional booking acceptance",
+      goal: "Private owner hypothesis", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [{ "id" => "R-1", "section" => "acceptance", "status" => "unknown",
+        "human" => "Which booking scenarios should acceptance cover?", "technical" => "Review evidence before agreeing tests.",
+        "evidence_ids" => [], "decision_kind" => "booking_acceptance_v1" }] })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft, recipient_id: @client.id,
+      revision: draft.reload.lock_version, document_number: row.number, package_digest: row.package_digest,
+      client_digest: row.client_digest, project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    intake = OwnerInvitations::Claim.call(invitation: invitation, client: @client)
+    service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
+    plan = service.plan
+    question = plan.fetch("questions").first
+    assert_equal "multiple", question.fetch("mode")
+    args = { context_digest: plan.fetch("digest"), question_id: question.fetch("id"), note: "", base_revision: 0 }
+    assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count", "AiSpendEntry.count"] do
+      [[], %w[unknown valid_booking], %w[unknown delegate], %w[valid_booking valid_booking], %w[invalid_booking forged]].each do |values|
+        assert_raises(Intake::ContextualDiscovery::Invalid) { service.save!(**args, option_ids: values) }
+      end
+      assert_raises(Intake::ContextualDiscovery::Invalid) { service.save!(**args, option_id: "valid_booking") }
+      assert_raises(Intake::ContextualDiscovery::Invalid) { service.save!(**args, option_id: "valid_booking", option_ids: ["valid_booking"]) }
+    end
+    answer = service.save!(**args, option_ids: %w[concurrent_booking valid_booking])
+    assert_equal %w[valid_booking concurrent_booking], answer.selected_options
+    assert_no_difference "IntakeAnswerRevision.count" do
+      assert_equal answer.id, service.save!(**args, option_ids: %w[valid_booking concurrent_booking]).id
+    end
+    initial = service.review
+    assert_equal %w[valid_booking concurrent_booking], initial.fetch("questions").first.dig("answer", "option_ids")
+    assert_raises(Intake::ContextualDiscovery::Stale) { service.save!(**args, option_ids: ["delegate"]) }
+    service.save!(**args.merge(base_revision: 1), option_ids: ["delegate"])
+    delegated = service.review
+    refute_equal Intake::ContextualDiscovery.receipt_digest(initial), Intake::ContextualDiscovery.receipt_digest(delegated)
+    assert_equal ["delegate"], delegated.fetch("questions").first.dig("answer", "option_ids")
+    assert_equal %w[valid_booking concurrent_booking], answer.intake_answer_revisions.find_by!(revision: 1).snapshot.fetch("selected_options")
+    service.save!(**args.merge(base_revision: 2), option_ids: %w[valid_booking invalid_booking occupied_slot concurrent_booking])
+    invitation.update!(submitted_at: Time.current)
+    projection = Intake::RequirementCandidates.from_submitted_context(intake: intake.reload, owner: @owner)
+    requirement = projection.fetch("requirements").first
+    assert_equal %w[valid_booking invalid_booking occupied_slot concurrent_booking], requirement.fetch("client_decisions")
+    assert_equal "suggested", requirement.fetch("status")
+    assert_empty requirement.fetch("acceptance_criteria")
+    assert_equal 3, requirement.dig("source", "answer_revision")
+  end
+
   test "submitted or corrupted source cannot be changed" do
     plan = @service.plan
     args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),

@@ -47,7 +47,7 @@ module Intake
           "source" => source,
           "text" => block.fetch("human"),
           "option_ids" => options,
-          "mode" => "single"
+          "mode" => kind ? InvitationDraft::DecisionCatalog.mode(kind) : "single"
         }
       end
       digest = Digest::SHA256.hexdigest(JSON.generate([
@@ -75,18 +75,32 @@ module Intake
         unless snapshot.is_a?(Hash) && snapshot["context_digest"] == current_plan.fetch("digest") &&
                snapshot["plan_version"] == VERSION && snapshot["source"] == item.fetch("source") &&
                snapshot["author_role"] == "client" && answer.snapshot.all? { |key, value| snapshot[key] == value } &&
-               answer.selected_options.is_a?(Array) && answer.selected_options.one? &&
-               item.fetch("option_ids").include?(answer.selected_options.first) &&
+               self.class.valid_selection?(item, answer.selected_options) &&
+               answer.selected_options == self.class.canonical_selection(item, answer.selected_options) &&
                !answer.unsure? && answer.other_text.blank? && answer.comment.to_s.length <= MAX_NOTE
           raise Stale, "Saved answer does not match current context"
         end
 
-        item.merge("answer" => { "option_id" => answer.selected_options.first,
-                                 "note" => answer.comment.to_s, "revision" => answer.revision })
+        choice = item.fetch("mode") == "multiple" ?
+          { "option_ids" => answer.selected_options } : { "option_id" => answer.selected_options.first }
+        item.merge("answer" => choice.merge("note" => answer.comment.to_s, "revision" => answer.revision))
       end
       current_plan.merge("questions" => items,
                          "answered_count" => items.count { |item| item["answer"].present? },
                          "question_count" => items.length)
+    end
+
+    def self.valid_selection?(item, values)
+      return false unless item && values.is_a?(Array) && values.any? &&
+        values.all? { |value| value.is_a?(String) && item.fetch("option_ids").include?(value) } &&
+        values.uniq == values
+      return values.one? unless item.fetch("mode") == "multiple"
+
+      values.one? || (values & %w[unknown delegate]).empty?
+    end
+
+    def self.canonical_selection(item, values)
+      item.fetch("option_ids") & values
     end
 
     def self.receipt_digest(review)
@@ -110,9 +124,9 @@ module Intake
     # One explicit choice; no mutation on GET, no spend, no implicit agreement.
     # The invitation lock serializes decisions with the existing submit action.
     # The intake lock serializes answer revision writes with legacy owner quiz.
-    def save!(context_digest:, question_id:, option_id:, note:, base_revision:)
+    def save!(context_digest:, question_id:, option_id: nil, option_ids: nil, note:, base_revision:)
       unless context_digest.is_a?(String) && question_id.is_a?(String) &&
-             option_id.is_a?(String) && note.is_a?(String) && note.length <= MAX_NOTE &&
+             note.is_a?(String) && note.length <= MAX_NOTE &&
              base_revision.is_a?(Integer) && base_revision >= 0
         raise Invalid, "Invalid answer envelope"
       end
@@ -125,9 +139,14 @@ module Intake
           current_plan = plan
           raise Stale, "Context has changed" unless current_plan.fetch("digest") == context_digest
           item = current_plan.fetch("questions").find { |q| q.fetch("id") == question_id }
-          raise Invalid, "Unknown question or option" unless item && item.fetch("option_ids").include?(option_id)
+          values = if item && item.fetch("mode") == "multiple"
+            option_ids if option_id.nil?
+          elsif option_ids.nil? && option_id.is_a?(String)
+            [option_id]
+          end
+          raise Invalid, "Unknown question or invalid selection" unless self.class.valid_selection?(item, values)
           answer = @intake.intake_answers.find_or_initialize_by(question_key: question_id)
-          attributes = { selected_options: [option_id], other_text: "", unsure: false, comment: note.strip }
+          attributes = { selected_options: self.class.canonical_selection(item, values), other_text: "", unsure: false, comment: note.strip }
           unchanged = answer.persisted? && answer.selected_options == attributes[:selected_options] &&
             answer.other_text.to_s == "" && !answer.unsure? && answer.comment.to_s == attributes[:comment]
           # Exact immediate replay is idempotent, not a second revision.

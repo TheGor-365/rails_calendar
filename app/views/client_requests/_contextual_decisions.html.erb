@@ -25,10 +25,17 @@
       <fieldset class="wa-inv-workspace__requirement">
         <legend class="h6 text-break"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></legend>
         <p class="rc-hint"><%= t("contextual_intake.states.#{item.dig("source", "status")}") %></p>
+        <% if item.fetch("mode") == "multiple" %>
+          <p class="rc-hint"><%= t("contextual_intake.multiple_hint") %></p>
+        <% end %>
         <div class="d-grid gap-2">
           <% item.fetch("option_ids").each do |option| %>
             <label class="wa-contextual-choice">
-              <%= radio_button_tag :option_id, option, (@attempted_option || answer["option_id"]) == option, required: true %>
+              <% if item.fetch("mode") == "multiple" %>
+                <%= check_box_tag "option_ids[]", option, (@attempted_options || answer.fetch("option_ids", [])).include?(option), id: "option_ids_#{option}" %>
+              <% else %>
+                <%= radio_button_tag :option_id, option, (@attempted_option || answer["option_id"]) == option, required: true %>
+              <% end %>
               <span><%= t("contextual_intake.options.#{option}") %></span>
             </label>
           <% end %>
@@ -52,7 +59,7 @@
             <span class="wa-record-row__title"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %>
               <% if item.dig("answer", "note").present? %><small class="d-block rc-muted text-break"><%= item.dig("answer", "note") %></small><% end %>
             </span>
-            <span class="wa-record-row__meta"><%= item["answer"] ? t("contextual_intake.options.#{item.dig("answer", "option_id")}") : t("contextual_intake.unanswered") %></span>
+            <span class="wa-record-row__meta"><%= item["answer"] ? (item.dig("answer", "option_ids") || [item.dig("answer", "option_id")]).map { |option| t("contextual_intake.options.#{option}") }.join(" · ") : t("contextual_intake.unanswered") %></span>
             <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
           <% end %>
         <% end %>

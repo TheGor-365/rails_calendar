@@ -9,7 +9,7 @@
       <% next unless item["answer"] %>
       <article class="wa-inv-workspace__requirement">
         <h3 class="h6 text-break"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></h3>
-        <p class="mb-1"><strong><%= t("contextual_intake.options.#{item.dig("answer", "option_id")}") %></strong></p>
+        <p class="mb-1"><strong><%= (item.dig("answer", "option_ids") || [item.dig("answer", "option_id")]).map { |option| t("contextual_intake.options.#{option}") }.join(" · ") %></strong></p>
         <% if item.dig("answer", "note").present? %>
           <p class="wa-prose mb-0 text-break"><%= item.dig("answer", "note") %></p>
         <% end %>

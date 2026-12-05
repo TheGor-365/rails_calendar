@@ -29,6 +29,7 @@
         <% if block["decision_options"].present? %>
           <div class="wa-inv-workspace__document-field">
             <strong><%= block.fetch("decision_label") %></strong>
+            <% if block["decision_hint"].present? %><p class="rc-hint"><%= block.fetch("decision_hint") %></p><% end %>
             <ul class="wa-prose mb-0 ps-3 text-break">
               <% block.fetch("decision_options").each do |label| %><li><%= label %></li><% end %>
             </ul>

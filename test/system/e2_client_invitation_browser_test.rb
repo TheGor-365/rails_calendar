@@ -306,7 +306,10 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
         { "id" => "R-1", "section" => "functions", "status" => "proposed",
           "human" => "One booking per slot.", "technical" => "Inspect concurrency.", "evidence_ids" => [] },
         { "id" => "R-2", "section" => "dependencies", "status" => "unknown",
-          "human" => "Staging access is not yet known.", "technical" => "Check permissions.", "evidence_ids" => [] }
+          "human" => "Staging access is not yet known.", "technical" => "Check permissions.", "evidence_ids" => [] },
+        { "id" => "R-3", "section" => "acceptance", "status" => "unknown",
+          "human" => "Which booking scenarios should acceptance cover?", "technical" => "Review test evidence.",
+          "evidence_ids" => [], "decision_kind" => "booking_acceptance_v1" }
       ] })
     invitation = InvitationDraft::AddressedDelivery.call(owner: owner, draft: draft,
       recipient_id: client.id, revision: draft.reload.lock_version, document_number: row.number,
@@ -319,7 +322,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     click_button "Sign in"
     assert_current_path client_home_path, wait: 10
     visit edit_client_request_path(intake)
-    assert_selector "[data-contextual-progress] strong", text: "0 / 2"
+    assert_selector "[data-contextual-progress] strong", text: "0 / 3"
     assert_no_selector "textarea[name='project_intake[goal]']"
     assert_no_selector "#contextual-decision-form input[type=radio]:checked"
     assert_no_selector "form[action='#{submit_client_request_path(intake)}']"
@@ -332,23 +335,36 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     choose "option_id_retain"
     fill_in "note", with: "Duplicates with concurrent requests"
     click_button I18n.t("e2.save_draft")
-    assert_selector "[data-contextual-progress] strong", text: "1 / 2", wait: 10
+    assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10
     assert_selector "#contextual-decision-form legend", text: "Staging access"
     choose "option_id_delegate"
     click_button I18n.t("e2.save_draft")
-    assert_selector "[data-contextual-progress] strong", text: "2 / 2", wait: 10
+    assert_selector "[data-contextual-progress] strong", text: "2 / 3", wait: 10
+    assert_selector "#contextual-decision-form legend", text: "Which booking scenarios"
+    assert_no_selector "#contextual-decision-form input[type=checkbox]:checked"
+    check "option_ids_valid_booking"
+    check "option_ids_unknown"
+    click_button I18n.t("e2.save_draft")
+    assert_selector "#contextual-decisions [role=alert]", text: I18n.t("contextual_intake.invalid"), wait: 10
+    assert_checked_field "option_ids_valid_booking"
+    assert_checked_field "option_ids_unknown"
+    uncheck "option_ids_unknown"
+    check "option_ids_concurrent_booking"
+    click_button I18n.t("e2.save_draft")
+    assert_selector "[data-contextual-progress] strong", text: "3 / 3", wait: 10
     assert_text "Duplicates with concurrent requests"
     assert_text I18n.t("contextual_intake.options.delegate")
     assert_nil invitation.reload.submitted_at
     refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
     visit edit_client_request_path(intake)
-    assert_selector "[data-contextual-progress] strong", text: "2 / 2"
+    assert_selector "[data-contextual-progress] strong", text: "3 / 3"
     click_button I18n.t("e2.submit_action")
     assert_current_path client_request_path(intake), wait: 10
     assert_selector "[data-submitted-contextual-decisions]", text: "Duplicates with concurrent requests"
     assert_text I18n.t("contextual_intake.options.delegate")
     assert invitation.reload.submitted_at
-    assert_equal 2, intake.intake_answers.count
+    assert_equal 3, intake.intake_answers.count
+    assert_text I18n.t("contextual_intake.options.concurrent_booking")
     assert_equal 0, AiSpendEntry.count
   ensure
     page.driver.browser.manage.window.resize_to(1440, 900)

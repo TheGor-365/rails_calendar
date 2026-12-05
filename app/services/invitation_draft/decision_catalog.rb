@@ -16,7 +16,9 @@ module InvitationDraft
       "staging_access_v1" => { sections: %w[dependencies], options: %w[staging_available staging_unavailable],
         impacts: %w[access verification rollout estimate] },
       "reproduction_evidence_v1" => { sections: %w[dependencies risks], options: %w[reproduction_available reproduction_unavailable],
-        impacts: %w[diagnosis verification estimate] }
+        impacts: %w[diagnosis verification estimate] },
+      "booking_acceptance_v1" => { sections: %w[acceptance], options: %w[valid_booking invalid_booking occupied_slot concurrent_booking],
+        impacts: %w[acceptance verification estimate], mode: "multiple" }
     }.transform_values { |entry| entry.transform_values(&:freeze).freeze }.freeze
 
     LABELS = {
@@ -30,10 +32,24 @@ module InvitationDraft
       "staging_unavailable" => ["No test environment available yet","Тестовая среда пока недоступна","Todavía no hay entorno de pruebas disponible","Թեստային միջավայրը դեռ հասանելի չէ"],
       "reproduction_available" => ["Can provide redacted reproduction steps or evidence","Могу предоставить обезличенные шаги воспроизведения или доказательства","Puedo proporcionar pasos o evidencias sin datos sensibles","Կարող եմ տրամադրել ապանձնավորված վերարտադրման քայլեր կամ ապացույցներ"],
       "reproduction_unavailable" => ["Cannot reliably reproduce the issue yet","Пока не удаётся надёжно воспроизвести проблему","Todavía no puedo reproducir el problema de forma fiable","Դեռ չեմ կարող վստահորեն վերարտադրել խնդիրը"],
+      "valid_booking" => ["Valid booking succeeds","Корректное бронирование проходит","La reserva válida se completa","Վավեր ամրագրումը հաջողվում է"],
+      "invalid_booking" => ["Invalid input shows a clear error","При некорректном вводе отображается понятная ошибка","Los datos inválidos muestran un error claro","Սխալ տվյալների դեպքում ցուցադրվում է հասկանալի սխալ"],
+      "occupied_slot" => ["Unavailable slot is rejected","Недоступный интервал отклоняется","Se rechaza una franja no disponible","Անհասանելի ժամային միջակայքը մերժվում է"],
+      "concurrent_booking" => ["Simultaneous requests respect the agreed capacity","Одновременные запросы соблюдают согласованную вместимость","Las solicitudes simultáneas respetan la capacidad acordada","Միաժամանակյա հարցումները պահպանում են համաձայնեցված տարողությունը"],
       "unknown" => ["Not sure yet","Пока не знаю","Aún no lo sé","Դեռ չգիտեմ"],
       "delegate" => ["Let the specialist propose a solution","Поручить специалисту предложить решение","Que el especialista proponga una solución","Թող մասնագետը լուծում առաջարկի"]
     }.transform_values { |labels| labels.map(&:freeze).freeze }.freeze
     HEADINGS = ["Decision options", "Варианты решения", "Opciones de decisión", "Որոշման տարբերակներ"].freeze
+
+    MULTIPLE_HINTS = ["Select all applicable scenarios, or only Not sure / Delegate.","Выберите все применимые сценарии либо только «Не знаю» / «Делегировать».","Selecciona todos los escenarios aplicables o solo No lo sé / Delegar.","Ընտրեք բոլոր կիրառելի սցենարները կամ միայն «Չգիտեմ» / «Պատվիրակել»։"].freeze
+
+    def self.mode(kind)
+      KINDS.fetch(kind).fetch(:mode, "single")
+    end
+
+    def self.multiple_hint(locale:)
+      MULTIPLE_HINTS.fetch(LOCALES.index(locale.to_s))
+    end
 
     def self.valid?(kind, section:, status:)
       entry = KINDS[kind]

@@ -18,9 +18,13 @@ module Intake
 
       rows = review.fetch("questions").map do |item|
         answer = item.fetch("answer")
-        decision = answer.fetch("option_id")
+        multiple = item.fetch("mode") == "multiple"
+        decisions = multiple ? answer.fetch("option_ids") : [answer.fetch("option_id")]
+        decision = decisions.first
         kind = item.dig("source", "decision_kind")
-        status = if kind
+        status = if multiple
+          (decisions & %w[unknown delegate]).any? ? "unknown" : "suggested"
+        elsif kind
           InvitationDraft::DecisionCatalog.candidate_status(decision)
         else
           case decision
@@ -41,6 +45,10 @@ module Intake
           "client_note" => answer.fetch("note"),
           "acceptance_criteria" => []
         }
+        if multiple
+          row.delete("client_decision")
+          row["client_decisions"] = decisions
+        end
         if kind
           row["impact_keys"] = InvitationDraft::DecisionCatalog.impacts(kind)
           # Item-level digest permits selective invalidation without coupling

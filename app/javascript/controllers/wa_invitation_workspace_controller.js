@@ -1132,7 +1132,9 @@ export default class extends Controller {
         const group = this.node("div", "", "wa-inv-workspace__document-field")
         const list = this.node("ul", "", "wa-prose mb-0 ps-3 text-break")
         for (const label of block.decision_options) list.append(this.node("li", label))
-        group.append(this.node("strong", block.decision_label), list)
+        group.append(this.node("strong", block.decision_label))
+        if (block.decision_hint) group.append(this.node("p", block.decision_hint, "rc-hint"))
+        group.append(list)
         card.append(group)
       }
       target.append(card)

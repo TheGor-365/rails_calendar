@@ -1,7 +1,8 @@
 es:
   contextual_intake:
     title: "Revisar los requisitos propuestos"
-    hint: "Elige una decisión por punto. Son decisiones de borrador, no respuestas generadas por IA."
+    hint: "Revisa cada punto. Son tus decisiones de borrador, no respuestas generadas por IA."
+    multiple_hint: "Selecciona todos los escenarios aplicables o solo No lo sé / Delegar."
     progress: "Decisiones guardadas"
     note: "Nota opcional (hasta 200 caracteres)"
     all_decisions: "Todas las decisiones"
@@ -11,7 +12,7 @@ es:
     submitted_title: "Decisiones enviadas"
     receipt: "He enviado mis decisiones sobre la propuesta aprobada (%{count} puntos)."
     incomplete: "Guarda todas las decisiones y revisa la versión actual antes de enviar."
-    invalid: "Elige una opción válida y limita la nota a 200 caracteres."
+    invalid: "Elige opciones válidas; No lo sé y Delegar deben seleccionarse por separado. Nota de hasta 200 caracteres."
     stale: "El contexto guardado ha cambiado. Revisa la versión actual antes de continuar."
     empty: "La propuesta aprobada no tiene puntos para revisar. Pide al especialista que la aclare."
     options:
@@ -32,6 +33,10 @@ es:
       staging_unavailable: "Todavía no hay entorno de pruebas disponible"
       reproduction_available: "Puedo proporcionar pasos o evidencias sin datos sensibles"
       reproduction_unavailable: "Todavía no puedo reproducir el problema de forma fiable"
+      valid_booking: "La reserva válida se completa"
+      invalid_booking: "Los datos inválidos muestran un error claro"
+      occupied_slot: "Se rechaza una franja no disponible"
+      concurrent_booking: "Las solicitudes simultáneas respetan la capacidad acordada"
     states:
       known: "Conocido en la propuesta"
       proposed: "Propuesto por el especialista"

@@ -1,7 +1,8 @@
 en:
   contextual_intake:
     title: "Review the proposed requirements"
-    hint: "Choose one decision per item. These are draft decisions, not AI-generated answers."
+    hint: "Review each item. These are your draft decisions, not AI-generated answers."
+    multiple_hint: "Select all applicable scenarios, or only Not sure / Delegate."
     progress: "Decisions saved"
     note: "Optional note (up to 200 characters)"
     all_decisions: "All decisions"
@@ -11,7 +12,7 @@ en:
     submitted_title: "Submitted decisions"
     receipt: "I submitted my decisions for the approved proposal (%{count} items)."
     incomplete: "Save every decision and review the current version before sending."
-    invalid: "Choose a valid option and keep the note within 200 characters."
+    invalid: "Choose valid options; Not sure and Delegate must be selected alone. Keep notes within 200 characters."
     stale: "The saved context changed. Review the current version before continuing."
     empty: "The approved proposal has no reviewable items. Ask the specialist to clarify it."
     options:
@@ -32,6 +33,10 @@ en:
       staging_unavailable: "No test environment available yet"
       reproduction_available: "Can provide redacted reproduction steps or evidence"
       reproduction_unavailable: "Cannot reliably reproduce the issue yet"
+      valid_booking: "Valid booking succeeds"
+      invalid_booking: "Invalid input shows a clear error"
+      occupied_slot: "Unavailable slot is rejected"
+      concurrent_booking: "Simultaneous requests respect the agreed capacity"
     states:
       known: "Known in the proposal"
       proposed: "Proposed by the specialist"

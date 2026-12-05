@@ -295,7 +295,7 @@ class ClientRequestsController < ApplicationController
       raise Intake::ContextualDiscovery::Invalid
     end
     contextual_service.save!(context_digest: params[:context_digest],
-      question_id: params[:question_id], option_id: params[:option_id],
+      question_id: params[:question_id], option_id: params[:option_id], option_ids: params[:option_ids],
       note: params[:note], base_revision: raw_revision.to_i)
     redirect_to edit_client_request_path(@intake, anchor: "contextual-decisions"),
       notice: I18n.t("e2.saved_notice"), status: :see_other
@@ -308,6 +308,9 @@ class ClientRequestsController < ApplicationController
     load_contextual_review
     if @active_question && @active_question.fetch("id") == params[:question_id]
       @attempted_option = params[:option_id] if @active_question.fetch("option_ids").include?(params[:option_id])
+      if params[:option_ids].is_a?(Array)
+        @attempted_options = @active_question.fetch("option_ids") & params[:option_ids]
+      end
       @attempted_note = params[:note] if params[:note].is_a?(String) && params[:note].length <= Intake::ContextualDiscovery::MAX_NOTE
     end
     @intake.errors.add(:base, I18n.t("contextual_intake.invalid"))

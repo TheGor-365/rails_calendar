@@ -51,8 +51,8 @@ class IntakeAnswer < ApplicationRecord
 
   def validate_contextual_choice
     question = Intake::ContextualDiscovery.new(intake: project_intake, client: project_intake&.client_user).question(question_key)
-    valid = question && selected_options.is_a?(Array) && selected_options.one? &&
-      question.fetch("option_ids").include?(selected_options.first) && !unsure? &&
+    valid = Intake::ContextualDiscovery.valid_selection?(question, selected_options) &&
+      selected_options == Intake::ContextualDiscovery.canonical_selection(question, selected_options) && !unsure? &&
       other_text.blank? && comment.to_s.length <= Intake::ContextualDiscovery::MAX_NOTE
     errors.add(:selected_options, "contain an invalid contextual decision") unless valid
   rescue ActiveRecord::RecordNotFound, InvitationDraftRevision::IntegrityError, Intake::ContextualDiscovery::Invalid
