@@ -1884,12 +1884,38 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         post submit_client_request_path(intake)
         assert_response :unprocessable_entity
       end
-      patch client_request_path(intake), params: {
-        project_intake: { title: "Synthetic client revision", project_type: "rails_bugfix",
-          goal: "Client requests one revised form with a validation test." },
-        fact_review: { title: "confirmed", project_type: "confirmed", goal: "confirmed" }
-      }
-      assert_redirected_to edit_client_request_path(intake)
+      assert_select "#contextual-decision-form input[type=radio][checked]", count: 0
+      assert_select "textarea[name='project_intake[goal]']", count: 0
+      assert_select "textarea[name='note'][maxlength='200']", count: 1
+      service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
+      plan = service.plan
+      question = plan.fetch("questions").first
+      assert_no_difference "IntakeAnswer.count" do
+        patch client_request_path(intake), params: {
+          project_intake: { title: "Synthetic bypass", project_type: "rails_bugfix", goal: "Legacy bypass attempt" },
+          fact_review: { title: "confirmed", project_type: "confirmed", goal: "confirmed" }
+        }
+        assert_response :unprocessable_entity
+      end
+      assert_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count"], 1 do
+        patch client_request_path(intake), params: {
+          context_digest: plan.fetch("digest"), question_id: question.fetch("id"),
+          option_id: "delegate", note: "Synthetic client revision", base_revision: "0"
+        }
+        assert_response :see_other
+      end
+      get edit_client_request_path(intake)
+      assert_response :success
+      assert_select "[data-contextual-progress] strong", text: "1 / 1"
+      assert_select "input[name=review_digest]", count: 1
+      receipt_digest = Intake::ContextualDiscovery.receipt_digest(service.review)
+      get edit_client_request_path(intake, question_id: question.fetch("id"))
+      assert_select "input[name=option_id][value=delegate][checked]", count: 1
+      assert_select "textarea[name=note]", text: "Synthetic client revision"
+      assert_no_difference "IntakeMessage.count" do
+        post submit_client_request_path(intake), params: { review_digest: "0" * 64 }
+        assert_response :unprocessable_entity
+      end
       assert_equal row.id, invitation.reload.invitation_draft_revision_id
       refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
       assert_equal claimed_projection, Activity::SavedTaskRevision.for(workspace: @workspace),
@@ -1952,9 +1978,11 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_nil invitation.reload.submitted_at
       invitation.update_columns(approved_document_digest: row.client_digest)
       assert_difference "IntakeMessage.count", 2 do
-        post submit_client_request_path(intake)
+        post submit_client_request_path(intake), params: { review_digest: receipt_digest }
         assert_redirected_to client_request_path(intake)
       end
+      get client_request_path(intake)
+      assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
       submitted_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
       refute_equal claimed_projection, submitted_projection
       assert_no_difference ["IntakeMessage.count", "ProjectIntake.count", "DomainOutboxEvent.count"] do
@@ -1977,13 +2005,13 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_select ".ws-hub-metric strong" do |metrics|
         assert_equal "1", metrics[1].text
       end
-      assert_includes response.body, "Synthetic client revision"
+      assert_includes response.body, draft.title
       get workspace_badges_path(participant: @owner.id, requests: "owner", saved_tasks: "1"), as: :json
       assert_response :success
       payload = JSON.parse(response.body)
       assert_equal submitted_projection, payload.fetch("saved_tasks_revision")
       assert_equal 1, payload.dig("badges", "owner_requests", "count")
-      assert_includes payload.dig("requests", "html"), "Synthetic client revision"
+      assert_includes payload.dig("requests", "html"), draft.title
       get owner_notifications_path(filter: "all")
       assert_response :success
       event = @workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
@@ -2000,6 +2028,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_equal intake.id, JSON.parse(response.body).dig("content", "linked_intake_id")
       get project_intake_path(intake)
       assert_response :success
+      assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
       sign_out
       # A separate synthetic network participant, not a rate-limit bypass in app code.
       # Five logins on the default IP already exercised the normal limiter.

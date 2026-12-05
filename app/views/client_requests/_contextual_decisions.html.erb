@@ -1,0 +1,67 @@
+<section class="surface-panel wa-client-form__section mb-3" id="contextual-decisions">
+  <div class="wa-client-form__section-head">
+    <span class="wa-client-form__icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
+    <div>
+      <h2><%= t("contextual_intake.title") %></h2>
+      <p class="rc-hint"><%= t("contextual_intake.hint") %></p>
+    </div>
+  </div>
+  <% if @intake.errors.any? %>
+    <p class="rc-notice rc-notice--error" role="alert"><%= @intake.errors.full_messages.to_sentence %></p>
+  <% end %>
+  <div class="wa-scope__progress" role="status" data-contextual-progress>
+    <span><%= t("contextual_intake.progress") %></span>
+    <strong><%= @contextual_review.fetch("answered_count") %> / <%= @contextual_review.fetch("question_count") %></strong>
+  </div>
+  <% if @active_question %>
+    <% item = @active_question; answer = item["answer"] || {} %>
+    <%= form_with url: client_request_path(@intake), method: :patch, class: "rc-form mt-3", id: "contextual-decision-form" do %>
+      <%= hidden_field_tag :context_digest, @contextual_review.fetch("digest") %>
+      <%= hidden_field_tag :question_id, item.fetch("id") %>
+      <%= hidden_field_tag :base_revision, answer.fetch("revision", 0) %>
+      <fieldset class="wa-inv-workspace__requirement">
+        <legend class="h6 text-break"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></legend>
+        <p class="rc-hint"><%= t("contextual_intake.states.#{item.dig("source", "status")}") %></p>
+        <div class="d-grid gap-2">
+          <% item.fetch("option_ids").each do |option| %>
+            <label class="wa-contextual-choice">
+              <%= radio_button_tag :option_id, option, (@attempted_option || answer["option_id"]) == option, required: true %>
+              <span><%= t("contextual_intake.options.#{option}") %></span>
+            </label>
+          <% end %>
+        </div>
+        <div class="rc-field mt-3">
+          <%= label_tag :note, t("contextual_intake.note"), class: "rc-field-label" %>
+          <%= text_area_tag :note, @attempted_note || answer["note"], rows: 1, maxlength: Intake::ContextualDiscovery::MAX_NOTE,
+                class: "rc-input", data: { controller: "wa-autogrow", action: "input->wa-autogrow#resize" } %>
+        </div>
+        <%= button_tag rc_icon_label("floppy", t("e2.save_draft")), type: "submit", class: "rc-action rc-action--primary" %>
+      </fieldset>
+    <% end %>
+  <% end %>
+  <details class="wa-inv-workspace__info mt-3" data-controller="wa-accordion" <%= "open" unless @active_question %>>
+    <summary data-action="click->wa-accordion#toggle"><%= rc_icon_label("list-check", t("contextual_intake.all_decisions")) %></summary>
+    <div data-wa-accordion-target="content">
+      <div class="d-grid gap-2">
+        <% @contextual_review.fetch("questions").each do |item| %>
+          <%= link_to edit_client_request_path(@intake, question_id: item.fetch("id"), anchor: "contextual-decisions"), class: "wa-record-row", data: { contextual_question: item.fetch("id") } do %>
+            <span class="wa-record-row__icon"><i class="bi bi-<%= item["answer"] ? "check2" : "circle" %>" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></span>
+            <span class="wa-record-row__meta"><%= item["answer"] ? t("contextual_intake.options.#{item.dig("answer", "option_id")}") : t("contextual_intake.unanswered") %></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </details>
+  <% complete = @contextual_review.fetch("question_count").positive? && @contextual_review.fetch("answered_count") == @contextual_review.fetch("question_count") %>
+  <% if complete && !@active_question %>
+    <div class="mt-3">
+      <p class="rc-hint"><%= t("contextual_intake.submit_hint") %></p>
+      <%= button_to rc_icon_label("send", t("e2.submit_action")), submit_client_request_path(@intake), method: :post,
+            params: { review_digest: Intake::ContextualDiscovery.receipt_digest(@contextual_review) }, class: "rc-action rc-action--primary" %>
+    </div>
+  <% elsif complete %>
+    <%= link_to t("contextual_intake.back_to_review"), edit_client_request_path(@intake, anchor: "contextual-decisions"), class: "rc-navigation-link mt-3" %>
+  <% end %>
+</section>

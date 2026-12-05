@@ -29,6 +29,9 @@
     </section>
   <% end %>
 
+  <% if @submitted_context && @submitted_context.fetch("answered_count").positive? %>
+    <%= render "shared/submitted_contextual_decisions", review: @submitted_context %>
+  <% end %>
   <% client_nav_sections = [
     ["intake-current", "pin-angle", t("intake_context.current_title")],
     ["client-request-description", "card-text", t("client_requests.description_title")],

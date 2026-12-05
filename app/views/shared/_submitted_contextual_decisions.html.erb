@@ -1,0 +1,19 @@
+<section class="surface-panel wa-client-form__section mb-3" data-submitted-contextual-decisions>
+  <div class="wa-client-form__section-head">
+    <span class="wa-client-form__icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
+    <div><h2><%= t("contextual_intake.submitted_title") %></h2>
+      <p class="rc-hint"><%= t("contextual_intake.submit_hint") %></p></div>
+  </div>
+  <div class="d-grid gap-2">
+    <% review.fetch("questions").each do |item| %>
+      <% next unless item["answer"] %>
+      <article class="wa-inv-workspace__requirement">
+        <h3 class="h6 text-break"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></h3>
+        <p class="mb-1"><strong><%= t("contextual_intake.options.#{item.dig("answer", "option_id")}") %></strong></p>
+        <% if item.dig("answer", "note").present? %>
+          <p class="wa-prose mb-0 text-break"><%= item.dig("answer", "note") %></p>
+        <% end %>
+      </article>
+    <% end %>
+  </div>
+</section>

@@ -1,6 +1,10 @@
 <div class="container wa-client-form my-4 my-sm-5">
   <%= render "shared/wa_banner", icon: "pencil-square", path: t("e2.guest_eyebrow") + " / " + t("e2.edit_title"), title: t("e2.edit_title"), extra_class: "mb-4" %>
 
+  <% if @invitation.document_bound? %>
+    <%= render "contextual_decisions" %>
+  <% end %>
+
   <section class="surface-panel p-3 p-sm-4 mb-3">
     <div class="wa-record-section__head">
       <div class="wa-record-section__heading">
@@ -17,6 +21,7 @@
     <% end %>
   </section>
 
+  <% unless @invitation.document_bound? %>
   <section class="surface-panel p-3 p-sm-4 mb-3">
     <% if @intake.errors.any? %>
       <p class="rc-notice rc-notice--error" role="alert"><%= @intake.errors.full_messages.to_sentence %></p>
@@ -187,4 +192,5 @@
     <%= button_to rc_icon_label("send", t("e2.submit_action")),
         submit_client_request_path(@intake), method: :post, class: "rc-action rc-action--primary" %>
   </section>
+  <% end %>
 </div>

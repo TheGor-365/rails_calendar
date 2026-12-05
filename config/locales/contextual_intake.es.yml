@@ -1,0 +1,28 @@
+es:
+  contextual_intake:
+    title: "Revisar los requisitos propuestos"
+    hint: "Elige una decisión por punto. Son decisiones de borrador, no respuestas generadas por IA."
+    progress: "Decisiones guardadas"
+    note: "Nota opcional (hasta 200 caracteres)"
+    all_decisions: "Todas las decisiones"
+    unanswered: "Sin respuesta"
+    submit_hint: "Envía las decisiones guardadas al especialista. Los puntos desconocidos y delegados siguen abiertos; no se aprueba un contrato."
+    back_to_review: "Volver a la revisión guardada"
+    submitted_title: "Decisiones enviadas"
+    receipt: "He enviado mis decisiones sobre la propuesta aprobada (%{count} puntos)."
+    incomplete: "Guarda todas las decisiones y revisa la versión actual antes de enviar."
+    invalid: "Elige una opción válida y limita la nota a 200 caracteres."
+    stale: "El contexto guardado ha cambiado. Revisa la versión actual antes de continuar."
+    options:
+      retain: "Mantener este requisito"
+      clarify: "Necesita aclaración"
+      exclude: "Excluir del alcance"
+      unknown: "Aún no lo sé"
+      delegate: "Que el especialista proponga una solución"
+      retain_exclusion: "Mantener la exclusión"
+      reconsider: "Reconsiderar la exclusión"
+    states:
+      known: "Conocido en la propuesta"
+      proposed: "Propuesto por el especialista"
+      unknown: "Desconocido en la propuesta"
+      excluded: "Excluido en la propuesta"

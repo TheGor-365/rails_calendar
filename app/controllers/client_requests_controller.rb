@@ -6,14 +6,17 @@ class ClientRequestsController < ApplicationController
   before_action :set_owned_request!, only: %i[show review reply edit update submit]
 
   before_action :set_invitation_draft!, only: %i[edit update submit]
-  rescue_from InvitationDraftRevision::IntegrityError, with: :bound_document_conflict
+  rescue_from InvitationDraftRevision::IntegrityError, Intake::ContextualDiscovery::Stale, with: :bound_document_conflict
 
   # E2: an owner-authored seed remains suggested until the verified client
   # edits and deliberately submits this one canonical ProjectIntake.
   def edit
+    load_contextual_review if @invitation.document_bound?
   end
 
   def update
+    return update_contextual_decision if @invitation.document_bound?
+
     decisions = params[:fact_review]
     decisions = decisions.is_a?(ActionController::Parameters) ?
       decisions.permit(*ClientRequestInvitation::FACT_KEYS).to_h : {}
@@ -95,6 +98,8 @@ class ClientRequestsController < ApplicationController
       verify_bound_document!
       if @invitation.submitted_at.present?
         :already
+      elsif @invitation.document_bound?
+        submit_contextual_decisions
       elsif !ClientRequestInvitation::FACT_KEYS.all? { |key|
         %w[confirmed unknown].include?(@invitation.fact_state(key))
       }
@@ -109,10 +114,13 @@ class ClientRequestsController < ApplicationController
       end
     end
     if %i[invalid unreviewed].include?(result)
-      @intake.errors.add(:base, I18n.t("e2.review_required")) if result == :unreviewed
+      @intake.errors.add(:base, I18n.t(@invitation.document_bound? ? "contextual_intake.incomplete" : "e2.review_required")) if result == :unreviewed
+      load_contextual_review if @invitation.document_bound?
       return render :edit, status: :unprocessable_entity
     end
     redirect_to client_request_path(@intake), notice: I18n.t("e2.submitted_notice"), status: :see_other
+  rescue Intake::ContextualDiscovery::Invalid
+    bound_document_conflict
   end
 
   def new
@@ -270,6 +278,60 @@ class ClientRequestsController < ApplicationController
 
   private
 
+  def contextual_service
+    Intake::ContextualDiscovery.new(intake: @intake, client: current_user)
+  end
+
+  def load_contextual_review(question_id = params[:question_id])
+    @contextual_review = contextual_service.review
+    questions = @contextual_review.fetch("questions")
+    @active_question = questions.find { |item| item.fetch("id") == question_id } ||
+      questions.find { |item| item["answer"].nil? }
+  end
+
+  def update_contextual_decision
+    raw_revision = params[:base_revision]
+    unless raw_revision.is_a?(String) && raw_revision.match?(/\A\d{1,9}\z/)
+      raise Intake::ContextualDiscovery::Invalid
+    end
+    contextual_service.save!(context_digest: params[:context_digest],
+      question_id: params[:question_id], option_id: params[:option_id],
+      note: params[:note], base_revision: raw_revision.to_i)
+    redirect_to edit_client_request_path(@intake, anchor: "contextual-decisions"),
+      notice: I18n.t("e2.saved_notice"), status: :see_other
+  rescue Intake::ContextualDiscovery::Stale
+    # Never overwrite a newer saved answer with a stale tab.
+    load_contextual_review
+    @intake.errors.add(:base, I18n.t("contextual_intake.stale"))
+    render :edit, status: :conflict
+  rescue Intake::ContextualDiscovery::Invalid
+    load_contextual_review
+    if @active_question && @active_question.fetch("id") == params[:question_id]
+      @attempted_option = params[:option_id] if @active_question.fetch("option_ids").include?(params[:option_id])
+      @attempted_note = params[:note] if params[:note].is_a?(String) && params[:note].length <= Intake::ContextualDiscovery::MAX_NOTE
+    end
+    @intake.errors.add(:base, I18n.t("contextual_intake.invalid"))
+    render :edit, status: :unprocessable_entity
+  end
+
+  # Called under the invitation lock. The digest binds the explicit submit to
+  # the exact persisted decisions the recipient actually reviewed.
+  def submit_contextual_decisions
+    review = contextual_service.review
+    return :unreviewed unless review.fetch("question_count").positive? &&
+      review.fetch("answered_count") == review.fetch("question_count") &&
+      params[:review_digest] == Intake::ContextualDiscovery.receipt_digest(review)
+
+    # The typed answers are the source of truth, not a fabricated client goal.
+    # A neutral receipt keeps legacy message/history projections functional.
+    receipt = I18n.t("contextual_intake.receipt", count: review.fetch("answered_count"))
+    @intake.update!(goal: receipt)
+    @intake.intake_messages.create!(role: "client", body: receipt)
+    @intake.intake_messages.create!(role: "assistant", body: I18n.t("client_requests.received_prompt"))
+    @invitation.update!(submitted_at: Time.current)
+    :submitted
+  end
+
   def load_published_services
     # One authoritative published pointer; no draft or unpublished versions.
     @public_offerings = ServiceOffering.where.not(published_version_id: nil)
@@ -283,6 +345,9 @@ class ClientRequestsController < ApplicationController
     @selected_service_versions = @intake.selected_service_offering_versions.order(:id).to_a
     @spec = @intake.published_spec
     @milestones = @spec ? @intake.project_milestones.where(intake_spec_version_id: @spec.id).order(:position) : []
+    if @invitation&.document_bound? && @invitation.submitted_at.present?
+      @submitted_context = contextual_service.review
+    end
     @message_total = @intake.intake_messages.count
     @conversation = @intake.intake_messages.order(id: :desc).limit(20).reverse
     @latest_client_message = @intake.intake_messages.where(role: "client").order(id: :desc).first

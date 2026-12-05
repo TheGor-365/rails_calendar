@@ -532,3 +532,19 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-client-request__services li { padding: .24rem 0; }
 .wa-client-request__services small { display: inline-block; color: var(--ws-muted); margin-left: .35rem; }
 @media (max-width: 620px) { .wa-client-form__service-choices { grid-template-columns: 1fr; } }
+
+// Contextual discovery: native radio choices using existing White Atlas tokens.
+.wa-client-form .wa-contextual-choice {
+  display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px;
+  padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 12px;
+  background: var(--ws-paper); color: var(--ws-ink); cursor: pointer;
+  transition: border-color .18s var(--ws-easing), background .18s var(--ws-easing);
+}
+.wa-client-form .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
+.wa-client-form .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
+.wa-client-form .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
+.wa-client-form .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .wa-client-form .wa-contextual-choice { transition: none; }
+}

@@ -83,6 +83,12 @@
       </div>
     <% end %>
   </section>
+  <% if @submitted_context && @submitted_context.fetch("answered_count").positive? %>
+    <%= render "shared/submitted_contextual_decisions", review: @submitted_context %>
+  <% end %>
+  <% if @contextual_receipt_unavailable %>
+    <p class="rc-notice rc-notice--error" role="alert"><%= t("contextual_intake.stale") %></p>
+  <% end %>
   <% if owner_signed_in? && @intake.latest_scope_revision %>
     <section class="surface-panel wa-owner-intake__panel mb-4">
       <div class="wa-owner-intake__section-heading">

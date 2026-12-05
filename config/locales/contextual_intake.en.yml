@@ -1,0 +1,28 @@
+en:
+  contextual_intake:
+    title: "Review the proposed requirements"
+    hint: "Choose one decision per item. These are draft decisions, not AI-generated answers."
+    progress: "Decisions saved"
+    note: "Optional note (up to 200 characters)"
+    all_decisions: "All decisions"
+    unanswered: "Not answered"
+    submit_hint: "Send the saved decisions to the specialist. Unknown and delegated items remain open; this is not a contract approval."
+    back_to_review: "Return to saved review"
+    submitted_title: "Submitted decisions"
+    receipt: "I submitted my decisions for the approved proposal (%{count} items)."
+    incomplete: "Save every decision and review the current version before sending."
+    invalid: "Choose a valid option and keep the note within 200 characters."
+    stale: "The saved context changed. Review the current version before continuing."
+    options:
+      retain: "Keep this requirement"
+      clarify: "Needs clarification"
+      exclude: "Exclude from scope"
+      unknown: "Not sure yet"
+      delegate: "Let the specialist propose a solution"
+      retain_exclusion: "Keep the exclusion"
+      reconsider: "Reconsider the exclusion"
+    states:
+      known: "Known in the proposal"
+      proposed: "Proposed by the specialist"
+      unknown: "Unknown in the proposal"
+      excluded: "Excluded in the proposal"

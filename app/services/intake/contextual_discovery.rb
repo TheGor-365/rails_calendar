@@ -84,6 +84,20 @@ module Intake
                          "question_count" => items.length)
     end
 
+    def self.receipt_digest(review)
+      Digest::SHA256.hexdigest(JSON.generate(review))
+    end
+
+    # Only the actual workspace owner can read the submitted recipient decisions.
+    def self.submitted_for_owner(intake:, owner:)
+      raise ActiveRecord::RecordNotFound unless owner&.role == "owner" &&
+        intake.workspace&.owner_user_id == owner.id
+      invitation = intake.client_request_invitation
+      raise ActiveRecord::RecordNotFound unless invitation&.document_bound? && invitation.submitted_at.present?
+
+      new(intake: intake, client: intake.client_user).review
+    end
+
     def question(id)
       plan.fetch("questions").find { |item| item.fetch("id") == id }
     end

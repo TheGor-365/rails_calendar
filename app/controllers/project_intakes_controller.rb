@@ -125,6 +125,13 @@ class ProjectIntakesController < ApplicationController
   end
 
   def prepare_show
+    if owner_signed_in? && @intake.client_request_invitation&.document_bound?
+      begin
+        @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
+      rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordNotFound
+        @contextual_receipt_unavailable = true
+      end
+    end
     @message_total = @intake.intake_messages.count
     @messages = @intake.intake_messages.order(id: :desc).limit(20).reverse
     @latest_client_message = @intake.intake_messages.where(role: "client").order(id: :desc).first
