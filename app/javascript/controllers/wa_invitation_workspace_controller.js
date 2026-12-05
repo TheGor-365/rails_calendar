@@ -64,6 +64,7 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
+    this.syncTaskPlanLinks(null)
     clearTimeout(this.recoveryTimer)
     this.selectionForm?.removeEventListener("input", this.markSelectionDirty)
     this.selectionForm?.removeEventListener("change", this.markSelectionDirty)
@@ -203,7 +204,17 @@ export default class extends Controller {
     this.draftHistoryTarget.hidden = this.selectionEditing || list.length === 0
   }
 
+  syncTaskPlanLinks(id) {
+    document.querySelectorAll("[data-wa-task-plan-link]").forEach(link => {
+      const visible = id && !this.selectionEditing && /^[1-9][0-9]*$/.test(String(id))
+      link.hidden = !visible
+      if (visible) link.href = this.urlValue + "/" + encodeURIComponent(id) + "/task_plan_page.html"
+      else link.removeAttribute("href")
+    })
+  }
+
   rememberId(id) {
+    this.syncTaskPlanLinks(id)
     const url = new URL(location.href)
     if (id) url.searchParams.set("draft_id", String(id))
     else url.searchParams.delete("draft_id")
@@ -287,6 +298,7 @@ export default class extends Controller {
 
   setSelectionEditing(active) {
     this.selectionEditing = active
+    this.syncTaskPlanLinks(active ? null : this.draft?.id)
     clearTimeout(this.recoveryTimer)
     this.selectionEditIdentity = active ? {} : null
     this.selectionDirty = false

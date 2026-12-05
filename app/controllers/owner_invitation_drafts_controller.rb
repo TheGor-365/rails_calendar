@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show delivery_preview delivery_review task_context_review task_plan task_plan_result deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show delivery_preview delivery_review task_plan_page task_context_review task_plan task_plan_result deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -26,24 +26,50 @@ class OwnerInvitationDraftsController < ApplicationController
       recipient_email: params[:recipient_email], project_type: params[:project_type])
   end
 
+  def task_plan_page
+    render_task_plan_page
+  end
+
   def task_context_review
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if SignupRateWindow.blocked?(purpose: "owner_ai_task_review",
         identifier: current_user.id.to_s, seconds: 60, limit: 10)
+      return task_plan_error(:too_many_requests) if request.format.html?
       return head :too_many_requests
     end
-    render json: OwnerAi::TaskContextReview.prepare(owner: current_user, draft_id: @draft.id,
+    review = OwnerAi::TaskContextReview.prepare(owner: current_user, draft_id: @draft.id,
       operation: params[:operation], brief: params[:brief])
+    if request.format.html?
+      @review = review
+      @brief = params[:brief].strip
+      render_task_plan_page
+    else
+      render json: review
+    end
+  rescue InvitationDraftSession::Conflict
+    request.format.html? ? task_plan_error(:conflict) : conflict
+  rescue InvitationDraftSession::Invalid
+    request.format.html? ? task_plan_error(:unprocessable_entity) : invalid
   end
 
   def task_plan
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    html = request.format.html?
     entry = OwnerAi::Composer.new(workspace: @workspace).generate_for_task!(
       owner: current_user, draft: @draft, brief: params[:brief], review_token: params[:review_token],
-      share_approved: params[:share_approved], paid_consent: params[:paid_consent])
-    render_task_plan(entry)
+      share_approved: html ? params[:share_approved] == "1" : params[:share_approved],
+      paid_consent: html ? params[:paid_consent] == "1" : params[:paid_consent])
+    if html
+      redirect_to task_plan_result_owner_invitation_draft_path(@draft, entry_id: entry.id, format: :html), status: :see_other
+    else
+      render_task_plan(entry)
+    end
   rescue OwnerAi::Composer::Unavailable
-    head :service_unavailable
+    request.format.html? ? task_plan_error(:service_unavailable) : head(:service_unavailable)
+  rescue InvitationDraftSession::Conflict
+    request.format.html? ? task_plan_error(:conflict) : conflict
+  rescue InvitationDraftSession::Invalid
+    request.format.html? ? task_plan_error(:unprocessable_entity) : invalid
   end
 
   def task_plan_result
@@ -284,8 +310,35 @@ class OwnerInvitationDraftsController < ApplicationController
       result["task_context_revision"] == context.fetch("context_revision") &&
       result["profile_version"] == profile.snapshot.version &&
       result["task_profile_digest"] == profile.snapshot.digest
-    render json: { entry_id: entry.id, current: !!current, status: entry.status,
+    projection = { entry_id: entry.id, current: !!current, status: entry.status,
       result: result.slice(*OwnerAi::Composer::SCHEMA.fetch(:required)) }
+    if request.format.html?
+      @plan_result = projection
+      render_task_plan_page
+    else
+      render json: projection
+    end
+  end
+
+  def render_task_plan_page(status: :ok)
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    @draft.reload
+    profile = OwnerAi::ApprovedProfileContext.new(workspace: @workspace)
+    @plan_entries = @draft.ai_spend_entries.where(operation: OwnerAi::Composer::TASK_VERSION,
+      professional_profile_id: profile.profile&.id).order(id: :desc).limit(10)
+    @plan_budget = InvitationDraft::SessionBudget.summary(@draft)
+    @plan_ready = OwnerIntelligence::Grok.enabled? && profile.snapshot.present? &&
+      @plan_budget.fetch(:authorized) && @plan_budget.fetch(:remaining_ticks) >= AiSpendLedger::PER_CALL_RESERVE_TICKS &&
+      !@draft.ai_operation_pending? &&
+      !@draft.ai_spend_entries.where(operation: OwnerAi::Composer::TASK_VERSION, status: %w[reserved uncertain]).exists?
+    render :task_plan_page, formats: [:html], status: status
+  end
+
+  def task_plan_error(status)
+    @brief = params[:brief].is_a?(String) ? params[:brief].slice(0, 1200) : ""
+    @review = nil
+    @plan_error = status
+    render_task_plan_page(status: status)
   end
 
   def valid_checkpoint_version?

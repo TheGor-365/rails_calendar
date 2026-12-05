@@ -18,6 +18,7 @@ module OwnerAi
         "operation" => OPERATION,
         "context_revision" => context.fetch("context_revision"),
         "approved_profile_version" => profile.snapshot.version,
+        "approved_public_facts" => profile.public_facts,
         "provider_preview" => provider_projection(context),
         "provider_sharing" => "not_authorized",
         "review_token" => verifier.generate(binding, purpose: PURPOSE, expires_in: TTL)

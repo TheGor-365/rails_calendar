@@ -1,0 +1,89 @@
+<% content_for :page_meta do %><meta name="turbo-cache-control" content="no-cache"><% end %>
+<div class="container ws-owner-page wa-ai-page my-4 my-sm-5" id="owner-task-plan">
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("arrow-left", t("task_plan.back")), owner_invitation_composer_path(draft_id: @draft.id), class: "rc-action rc-action--quiet" %>
+  <% end %>
+  <%= render "shared/wa_banner", variant: :detail, icon: "diagram-3", path: t("invitation_workspace.path"), title: t("task_plan.title"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
+  <section class="surface-panel mb-3" aria-labelledby="task-plan-task">
+    <div class="d-flex align-items-center gap-3 mb-3">
+      <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span>
+      <div class="min-w-0"><h2 class="h6 mb-1" id="task-plan-task"><%= @draft.display_title %></h2>
+        <p class="rc-hint mb-0"><%= t("task_plan.saved_only") %></p></div>
+    </div>
+    <p class="rc-hint"><%= t("task_plan.budget_remaining", amount: format("$%.8f", @plan_budget.fetch(:remaining_ticks).to_f / AiSpendLedger::USD_TICKS)) %></p>
+    <% unless @plan_ready %><p class="rc-notice rc-notice--neutral" role="status"><%= t("task_plan.unavailable") %></p><% end %>
+    <% if @plan_error %><p class="rc-notice" role="alert"><%= t("task_plan.errors.#{@plan_error}") %></p><% end %>
+    <%= form_with url: task_context_review_owner_invitation_draft_path(@draft, format: :html), method: :post, data: { turbo: false }, class: "rc-form" do %>
+      <%= hidden_field_tag :operation, OwnerAi::TaskContextReview::OPERATION %>
+      <%= label_tag "task-plan-brief", t("task_plan.brief"), class: "rc-field-label" %>
+      <%= text_area_tag :brief, @brief, id: "task-plan-brief", class: "rc-input w-100", rows: 3, minlength: 12, maxlength: 1200, required: true %>
+      <div class="d-flex flex-wrap gap-2 mt-3"><%= button_tag type: "submit", class: "rc-action rc-action--quiet", id: "task-plan-review" do %><%= rc_icon_label("shield-check", t("task_plan.review")) %><% end %></div>
+    <% end %>
+  </section>
+  <% if @review %>
+    <section class="surface-panel mb-3" id="task-plan-preview" aria-labelledby="task-plan-preview-heading">
+      <h2 class="h6 d-flex align-items-center gap-2 mb-3" id="task-plan-preview-heading"><%= rc_icon_label("shield-lock", t("task_plan.preview")) %></h2>
+      <p><%= t("task_plan.preview_hint") %></p>
+      <p class="rc-hint"><%= t("task_plan.brief") %></p><p class="text-break"><%= @brief %></p>
+      <dl class="mb-3">
+        <dt><%= t("task_plan.profile_version") %></dt><dd><%= @review.fetch("approved_profile_version") %></dd>
+        <% @review.fetch("approved_public_facts").each do |key, value| %>
+          <dt><%= t("task_plan.facts.#{key}") %></dt><dd class="text-break"><%= value %></dd>
+        <% end %>
+        <% metadata = @review.fetch("provider_preview") %>
+        <dt><%= t("task_plan.revision") %></dt><dd><%= metadata.fetch("task_revision") %></dd>
+        <dt><%= t("task_plan.state") %></dt><dd><%= t("invitation_workspace.state_#{metadata.fetch("task_state")}") %></dd>
+        <dt><%= t("task_plan.document_version") %></dt><dd><%= metadata["latest_document_number"] || t("task_plan.none") %></dd>
+        <dt><%= t("task_plan.receipts") %></dt>
+        <dd>
+          <% if metadata.fetch("receipts").empty? %><%= t("task_plan.none") %><% else %>
+            <ul class="mb-0"><% metadata.fetch("receipts").each do |receipt| %><li><%= t("task_plan.document_version") %> <%= receipt.fetch("document_number") %> · <%= t("task_plan.receipt_states.#{receipt.fetch("state")}") %></li><% end %></ul>
+          <% end %>
+          <% if metadata.fetch("more_receipts") %><p class="rc-hint"><%= t("task_plan.more_receipts") %></p><% end %>
+        </dd>
+      </dl>
+      <%= form_with url: task_plan_owner_invitation_draft_path(@draft, format: :html), method: :post, data: { turbo: false }, class: "rc-form", id: "task-plan-confirm" do %>
+        <%= hidden_field_tag :review_token, @review.fetch("review_token") %>
+        <%= hidden_field_tag :brief, @brief %>
+        <label class="d-flex align-items-start gap-2 mb-3"><%= check_box_tag :share_approved, "1", false, required: true, disabled: !@plan_ready %><span><%= t("task_plan.share") %></span></label>
+        <label class="d-flex align-items-start gap-2 mb-3"><%= check_box_tag :paid_consent, "1", false, required: true, disabled: !@plan_ready %><span><%= t("task_plan.pay") %></span></label>
+        <div class="d-flex flex-wrap gap-2">
+          <%= button_tag type: "submit", class: "rc-action rc-action--primary", disabled: !@plan_ready do %><%= rc_icon_label("stars", t("task_plan.generate")) %><% end %>
+          <%= link_to t("task_plan.cancel"), task_plan_page_owner_invitation_draft_path(@draft, format: :html), class: "rc-action rc-action--quiet" %>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+  <% if @plan_result %>
+    <section class="surface-panel mb-3" id="task-plan-result" aria-labelledby="task-plan-result-heading">
+      <h2 class="h6 d-flex align-items-center gap-2" id="task-plan-result-heading"><%= rc_icon_label("file-earmark-text", t("task_plan.result")) %></h2>
+      <p role="status" class="rc-notice rc-notice--neutral"><%= t(@plan_result.fetch(:current) ? "task_plan.current" : "task_plan.stale") %></p>
+      <% result = @plan_result.fetch(:result) %>
+      <h3 class="h6 text-break"><%= result["heading"] %></h3><p class="wa-ai-page__draft text-break"><%= result["draft"] %></p>
+      <% %w[questions cautions].each do |key| %><% if Array(result[key]).any? %><h3 class="h6"><%= t("owner_ai_assistant.#{key}") %></h3><ul><% result[key].each do |item| %><li class="text-break"><%= item %></li><% end %></ul><% end %><% end %>
+      <p class="text-break"><strong><%= t("owner_ai_assistant.next") %></strong> <%= result["next_step"] %></p>
+    </section>
+  <% end %>
+  <section class="surface-panel wa-record-section" aria-labelledby="task-plan-history">
+    <h2 class="h6 d-flex align-items-center gap-2" id="task-plan-history"><%= rc_icon_label("clock-history", t("task_plan.history")) %></h2>
+    <% if @plan_entries.empty? %><p class="rc-hint"><%= t("task_plan.none") %></p><% end %>
+    <div class="wa-record-list">
+      <% @plan_entries.each do |entry| %>
+        <% label = t("task_plan.ledger_states.#{entry.status}") %>
+        <% if entry.status == "settled" %>
+          <%= link_to task_plan_result_owner_invitation_draft_path(@draft, entry_id: entry.id, format: :html), class: "wa-record-row" do %>
+            <span class="wa-record-row__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= entry.result["heading"] %></span>
+            <span class="wa-record-row__meta"><%= label %> · <%= rc_local_datetime(entry.created_at) %></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
+        <% else %>
+          <div class="wa-record-row wa-record-row--static">
+            <span class="wa-record-row__icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= label %></span><span class="wa-record-row__meta"><%= rc_local_datetime(entry.created_at) %></span>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+</div>

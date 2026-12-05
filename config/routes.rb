@@ -95,6 +95,7 @@ Rails.application.routes.draw do
     get :revisions, on: :member
     get :delivery_preview, on: :member
     post :delivery_review, on: :member
+    get :task_plan_page, on: :member
     post :task_context_review, on: :member
     post :task_plan, on: :member
     get :task_plan_result, on: :member

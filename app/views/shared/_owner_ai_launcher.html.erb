@@ -70,6 +70,9 @@
     </details>
     <nav class="wa-ai-dock__links" aria-label="<%= t("owner_ai_assistant.navigation") %>">
       <% if ClientRequestPilot.enabled?(request: request) %>
+        <% if controller_name == "owner_invitation_drafts" && action_name == "composer" %>
+          <a data-wa-task-plan-link hidden><i class="bi bi-diagram-3" aria-hidden="true"></i><%= t("task_plan.title") %></a>
+        <% end %>
         <%= link_to owner_invitations_path do %>
           <i class="bi bi-envelope-plus" aria-hidden="true"></i>
           <%= t("e2.owner_title") %>
