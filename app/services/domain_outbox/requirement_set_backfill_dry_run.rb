@@ -20,7 +20,7 @@ module DomainOutbox
       # Scope through the canonical intake. LEFT JOIN keeps invalid legacy
       # lineage visible for ineligible_source counting instead of dropping it.
       scope = IntakeRequirementSet.joins(:project_intake)
-        .left_joins(:intake_scope_revision)
+        .left_joins(:intake_scope_revision, :client_request_invitation)
         .where(project_intakes: { workspace_id: workspace.id })
       if cursor.nil?
         ceiling_id = scope.maximum("intake_requirement_sets.id") || 0
@@ -46,7 +46,14 @@ module DomainOutbox
           "intake_scope_revisions.id",
           "intake_scope_revisions.project_intake_id",
           "intake_scope_revisions.version",
-          "intake_scope_revisions.created_at"
+          "intake_scope_revisions.created_at",
+          "intake_requirement_sets.client_request_invitation_id",
+          "intake_requirement_sets.receipt_digest",
+          "client_request_invitations.project_intake_id",
+          "client_request_invitations.workspace_id",
+          "client_request_invitations.submitted_at",
+          "client_request_invitations.invitation_draft_revision_id",
+          "client_request_invitations.revoked_at"
         )
       has_more = rows.size > page_size
       rows = rows.first(page_size)
@@ -67,7 +74,9 @@ module DomainOutbox
       }
 
       rows.each do |id, intake_id, revision_id, version, created_at,
-                    linked_id, linked_intake_id, linked_version, linked_at|
+                    linked_id, linked_intake_id, linked_version, linked_at,
+                    invitation_id, receipt_digest, invitation_intake_id, invitation_workspace_id,
+                    submitted_at, document_revision_id, revoked_at|
         # Many requirement-set versions can legitimately reference the SAME
         # scope revision. Do not equate source revision.version to set.version.
         eligible = version.is_a?(Integer) && version.positive? &&
@@ -75,6 +84,13 @@ module DomainOutbox
           linked_version.is_a?(Integer) && linked_version.positive? &&
           created_at.present? && linked_at.present? &&
           linked_at.to_i <= created_at.to_i
+        if invitation_id
+          # Metadata-only reconciliation: do not read client answer text.
+          eligible = version.is_a?(Integer) && version.positive? && revision_id.nil? &&
+            receipt_digest.to_s.match?(/\A[0-9a-f]{64}\z/) && invitation_intake_id == intake_id &&
+            invitation_workspace_id == workspace.id && submitted_at.present? && created_at.present? &&
+            submitted_at.to_i <= created_at.to_i && document_revision_id.present? && revoked_at.nil?
+        end
         unless eligible
           counts[:ineligible_sources] += 1
           next

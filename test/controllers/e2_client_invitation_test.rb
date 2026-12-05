@@ -1932,6 +1932,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :not_found
       get owner_requirements_path(intake, format: :json)
       assert_response :not_found
+      post owner_requirements_path(intake, format: :json), params: { receipt_digest: "a" * 64 }
+      assert_response :not_found
       get workspace_path
       assert_response :success
       assert_select "[data-wa-saved-task-surface='workspace'][data-wa-saved-task-revision=?]", claimed_projection
@@ -2055,6 +2057,42 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         refute_includes response.body, @seed
         refute_includes response.body, row.owner_digest
       end
+      get owner_requirements_path(intake)
+      assert_response :success
+      assert_select "input[name=receipt_digest][value=?]", receipt_digest, count: 1
+      assert_no_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"] do
+        post owner_requirements_path(intake, format: :json), params: { receipt_digest: "0" * 64 }
+        assert_response :conflict
+      end
+      assert_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"], 1 do
+        post owner_requirements_path(intake, format: :json), params: { receipt_digest: receipt_digest }
+        assert_response :success
+      end
+      saved = intake.latest_requirement_set
+      assert_equal invitation.id, saved.client_request_invitation_id
+      assert_nil saved.intake_scope_revision_id
+      assert_equal receipt_digest, saved.receipt_digest
+      assert saved.contextual_source_current?
+      assert_equal "delegate", saved.requirements.first.fetch("client_decision")
+      assert saved.readonly?
+      forged = intake.intake_requirement_sets.new(version: saved.version + 1, client_request_invitation: invitation,
+        receipt_digest: receipt_digest, requirements: saved.requirements.map { |r| r.merge("status" => "suggested") })
+      refute forged.valid?
+      assert_no_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"] do
+        post owner_requirements_path(intake, format: :json), params: { receipt_digest: receipt_digest }
+        assert_response :success
+        assert_equal saved.id, JSON.parse(response.body).fetch("id")
+        patch owner_requirements_path(intake), params: { base_version: saved.version, edits: {} }
+        assert_response :conflict
+      end
+      get owner_requirements_path(intake)
+      assert_response :success
+      assert_select "input[name=receipt_digest]", count: 0
+      get owner_requirements_path(intake, format: :json)
+      assert_equal saved.version, JSON.parse(response.body).fetch("saved_requirement_version")
+      get export_owner_artifact_path(kind: "requirements", id: saved.id)
+      assert_response :success
+      assert_equal saved.requirements, JSON.parse(response.body).fetch("content")
       assert_no_difference ["IntakeSpecVersion.count", "AiSpendEntry.count"] do
         post draft_spec_admin_project_intake_path(intake)
         assert_response :conflict
@@ -2070,6 +2108,12 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get owner_invitation_path(invitation)
       assert_response :not_found
       get export_owner_artifact_path(kind: "invitation", id: invitation.id)
+      assert_response :not_found
+      get owner_requirements_path(intake, format: :json)
+      assert_response :not_found
+      post owner_requirements_path(intake, format: :json), params: { receipt_digest: receipt_digest }
+      assert_response :not_found
+      get export_owner_artifact_path(kind: "requirements", id: saved.id)
       assert_response :not_found
     end
   end

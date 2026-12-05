@@ -82,9 +82,10 @@ class OwnerArtifactsController < ApplicationController
       set = IntakeRequirementSet.joins(:project_intake).where(project_intake_id: ProjectIntake.submitted_for_owner.select(:id))
         .where(project_intakes: { workspace_id: workspace.id }).find_by(id: id)
       return head :not_found unless set
+      return head :conflict if set.contextual? && !set.contextual_source_current?
       { type: "requirements", id: set.id, created_at: set.created_at.iso8601,
         title: set.project_intake.title, status: "draft_revision", author: current_user.email,
-        source: "client scope revision #{set.intake_scope_revision_id}",
+        source: set.contextual? ? "submitted invitation #{set.client_request_invitation_id}" : "client scope revision #{set.intake_scope_revision_id}",
         version: set.version, project_intake_id: set.project_intake_id, content: set.requirements }
     else
       return head :not_found

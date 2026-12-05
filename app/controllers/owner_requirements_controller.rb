@@ -6,10 +6,17 @@ class OwnerRequirementsController < ApplicationController
   before_action :load_intake!
 
   def show
-    if request.format.json? && @intake.client_request_invitation&.document_bound?
+    if @intake.client_request_invitation&.document_bound? && (request.format.json? || contextual_request?)
       response.headers["Cache-Control"] = "private, no-store"
       response.headers["X-Robots-Tag"] = "noindex, nofollow"
-      return render json: Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user)
+      @engineering = Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user)
+      @set = @intake.latest_requirement_set
+      @current_set = @set&.contextual? && @set.contextual_source_current?
+      if request.format.json?
+        return render json: @engineering.merge("saved_requirement_version" => @current_set ? @set.version : nil)
+      end
+      @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
+      return render :contextual
     end
 
     @scope_revision = @intake.latest_scope_revision
@@ -33,6 +40,15 @@ class OwnerRequirementsController < ApplicationController
   end
 
   def create
+    if contextual_request? || (request.format.json? && @intake.client_request_invitation&.document_bound?)
+      response.headers["Cache-Control"] = "private, no-store"
+      set = Intake::PersistContextualRequirements.call(intake: @intake, owner: current_user,
+        receipt_digest: params[:receipt_digest])
+      if request.format.json?
+        return render json: { id: set.id, version: set.version, receipt_digest: set.receipt_digest }
+      end
+      return redirect_to owner_requirements_path(@intake), notice: t("e23_requirements.saved"), status: :see_other
+    end
     result = @intake.with_lock do
       scope_revision = @intake.latest_scope_revision
       next :no_answers unless scope_revision
@@ -61,11 +77,14 @@ class OwnerRequirementsController < ApplicationController
     else
       redirect_to owner_requirements_path(@intake), notice: I18n.t("e23_requirements.saved"), status: :see_other
     end
+  rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound
+    head :conflict
   end
 
   # Only review already extracted source-traced rows. IDs and sources
   # are inherited from the stored revision, never from browser parameters.
   def update
+    return head :conflict if contextual_request?
     result = @intake.with_lock do
       current = @intake.latest_requirement_set
       next :missing unless current
@@ -141,6 +160,13 @@ class OwnerRequirementsController < ApplicationController
   end
 
   private
+
+  def contextual_request?
+    return false unless @intake.client_request_invitation&.document_bound?
+    prefix = Intake::ContextualDiscovery::PREFIX
+    @intake.intake_requirement_sets.where.not(client_request_invitation_id: nil).exists? ||
+      @intake.intake_answers.where("left(question_key, ?) = ?", prefix.length, prefix).exists?
+  end
 
   def require_owner!
     head :not_found unless owner_signed_in?

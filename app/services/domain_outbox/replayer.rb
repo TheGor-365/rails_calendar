@@ -87,6 +87,9 @@ module DomainOutbox
           .where(project_intakes: { workspace_id: workspace.id })
           .find_by(id: event.source_id, version: event.source_version)
         raise SourceUnavailable, "source not in workspace" unless source
+        if source.contextual? && !source.contextual_source_current?
+          raise SourceUnavailable, "contextual source no longer matches submitted receipt"
+        end
 
         Activity::Recorder.record!(
           workspace: workspace, subject: source, kind: "requirements_saved",

@@ -15,6 +15,8 @@ es:
     invalid: "Elige opciones válidas; No lo sé y Delegar deben seleccionarse por separado. Nota de hasta 200 caracteres."
     stale: "El contexto guardado ha cambiado. Revisa la versión actual antes de continuar."
     empty: "La propuesta aprobada no tiene puntos para revisar. Pide al especialista que la aclare."
+    save_requirements: "Guardar borrador de requisitos"
+    export_requirements: "Exportar requisitos guardados"
     options:
       retain: "Mantener este requisito"
       clarify: "Necesita aclaración"

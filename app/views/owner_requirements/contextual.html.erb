@@ -1,0 +1,23 @@
+<div class="container wa-owner-intake my-4 my-sm-5">
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("arrow-left", t("e23_requirements.back")), project_intake_path(@intake), class: "rc-action rc-action--quiet" %>
+  <% end %>
+  <%= render "shared/wa_banner", variant: :standard, icon: "list-check", path: [t("e23_requirements.eyebrow"), t("e23_requirements.title")].join(" / "), title: t("e23_requirements.title"), actions: actions %>
+  <%= render "shared/submitted_contextual_decisions", review: @submitted_context %>
+  <section class="surface-panel wa-owner-intake__panel mb-3">
+    <div class="wa-owner-intake__section-heading">
+      <span class="wa-owner-intake__icon"><i class="bi bi-journal-code" aria-hidden="true"></i></span>
+      <div>
+        <h2><%= t("e23_requirements.title") %></h2>
+        <p class="rc-hint"><%= t("e23_requirements.no_approval") %></p>
+      </div>
+    </div>
+    <% if @current_set %>
+      <p class="rc-notice rc-notice--success"><%= t("e23_requirements.set_title", version: @set.version) %> · <%= t("e23_requirements.already_current") %></p>
+      <%= link_to rc_icon_label("download", t("contextual_intake.export_requirements")), export_owner_artifact_path(kind: "requirements", id: @set.id), class: "rc-action rc-action--quiet" %>
+    <% else %>
+      <%= button_to rc_icon_label("floppy", t("contextual_intake.save_requirements")), owner_requirements_path(@intake), method: :post,
+        params: { receipt_digest: @engineering.fetch("receipt_digest") }, class: "rc-action rc-action--primary" %>
+    <% end %>
+  </section>
+</div>
