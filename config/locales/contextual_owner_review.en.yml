@@ -1,0 +1,22 @@
+en:
+  contextual_owner_review:
+    progress: "Specialist decisions saved"
+    all_requirements: "All requirements"
+    not_reviewed: "Not reviewed by the specialist"
+    client_decision: "Original client decision"
+    immutable: "Client decisions and their sources remain unchanged."
+    provenance: "Source and revisions"
+    source_version: "Source revision %{document} · client answer revision %{answer}"
+    saved_owner_decision: "Saved specialist decision"
+    edit_decision: "Review as specialist"
+    annotation_version: "Author: specialist · revision %{version}"
+    unsaved_note: "Unsaved note"
+    stale: "The saved requirements changed. Compare the current decision with your unsaved input before saving again."
+    invalid: "This decision is not available for this requirement. Choose a valid option and check the note."
+    history_limit: "Last 12 revisions; only verified source changes are shown."
+    history_unavailable: "Comparison unavailable: the original source is no longer current or the preceding version is unavailable."
+    dispositions:
+      review_required: "Review required"
+      needs_clarification: "Needs clarification"
+      ready_for_technical_review: "Ready for technical review"
+      keep_excluded: "Keep excluded"

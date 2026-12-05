@@ -99,7 +99,8 @@
         </div>
       </div>
       <%= link_to rc_icon_label("journal-code", t("e23_requirements.generate")),
-        owner_requirements_path(@intake), class: "rc-action rc-action--primary" %>
+        owner_requirements_path(@intake), class: "rc-action rc-action--primary",
+        data: (@submitted_context ? { wa_page_dialog: "frame", owner_contextual_entry: true } : {}) %>
     </section>
   <% end %>
   <% if (scope_revision = @intake.latest_scope_revision) %>

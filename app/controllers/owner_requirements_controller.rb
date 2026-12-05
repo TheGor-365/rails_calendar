@@ -7,33 +7,13 @@ class OwnerRequirementsController < ApplicationController
 
   def show
     if @intake.client_request_invitation&.document_bound? && (request.format.json? || contextual_request?)
-      response.headers["Cache-Control"] = "private, no-store"
-      response.headers["X-Robots-Tag"] = "noindex, nofollow"
-      @set = @intake.latest_requirement_set
-      @current_set = @set&.contextual? && @set.contextual_source_current?
-      @engineering = if @current_set
-        Intake::ContextualEngineeringDraft.from_saved_set(intake: @intake, owner: current_user,
-          set_id: @set.id, version: @set.version)
-      else
-        Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user).merge(
-          "source_state" => @set&.contextual? ? "stale" : "unsaved",
-          "saved_requirement_id" => nil, "saved_requirement_version" => nil)
-      end
+      load_contextual_page
       if request.format.json?
-        history = @intake.intake_requirement_sets.where.not(client_request_invitation_id: nil)
-          .order(version: :desc).limit(12).to_a
-        predecessors = @intake.intake_requirement_sets.where(version: history.map { |set| set.version - 1 }).index_by(&:version)
-        summary = history.map do |set|
-          previous = predecessors[set.version - 1]
-          changes = if set.contextual_source_current? && (set.version == 1 ||
-              (previous&.contextual? && previous.contextual_source_current?))
-            Intake::RequirementRevisionDiff.new(previous: previous, current: set).changes.map { |change| change.slice(:id, :kind, :fields) }
-          end
-          { id: set.id, version: set.version, created_at: set.created_at.iso8601, changes: changes }
+        summary = @requirement_history.map do |entry|
+          entry.merge(changes: entry[:changes]&.map { |change| change.slice(:id, :kind, :fields) })
         end
         return render json: @engineering.merge("requirement_history" => summary)
       end
-      @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
       return render :contextual
     end
 
@@ -102,18 +82,7 @@ class OwnerRequirementsController < ApplicationController
   # Only review already extracted source-traced rows. IDs and sources
   # are inherited from the stored revision, never from browser parameters.
   def update
-    if contextual_request?
-      return head :conflict unless request.format.json? && params[:review].is_a?(ActionController::Parameters)
-      review = params[:review].to_unsafe_h
-      return head :unprocessable_entity unless review.keys.sort == %w[disposition note requirement_id]
-      raw_version = params[:base_version].to_s
-      return head :unprocessable_entity unless raw_version.match?(/\A[1-9]\d{0,8}\z/)
-      set = Intake::ContextualOwnerReview.call(intake: @intake, owner: current_user,
-        receipt_digest: params[:receipt_digest], base_version: raw_version.to_i,
-        requirement_id: review["requirement_id"], disposition: review["disposition"], note: review["note"])
-      response.headers["Cache-Control"] = "private, no-store"
-      return render json: { id: set.id, version: set.version, receipt_digest: set.receipt_digest }
-    end
+    return update_contextual_review if contextual_request?
     result = @intake.with_lock do
       current = @intake.latest_requirement_set
       next :missing unless current
@@ -195,6 +164,83 @@ class OwnerRequirementsController < ApplicationController
   end
 
   private
+
+  # HTML and JSON share the same bounded operation, never the legacy editor.
+  # Only a current, authorized, saved source may become an editable form.
+  def load_contextual_page(requirement_id = params[:requirement_id])
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    @set = @intake.latest_requirement_set
+    @current_set = @set&.contextual? && @set.contextual_source_current?
+    @engineering = if @current_set
+      Intake::ContextualEngineeringDraft.from_saved_set(intake: @intake, owner: current_user,
+        set_id: @set.id, version: @set.version)
+    else
+      Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user).merge(
+        "source_state" => @set&.contextual? ? "stale" : "unsaved",
+        "saved_requirement_id" => nil, "saved_requirement_version" => nil)
+    end
+    history = @intake.intake_requirement_sets.where.not(client_request_invitation_id: nil)
+      .order(version: :desc).limit(12).to_a
+    predecessors = @intake.intake_requirement_sets.where(version: history.map { |set| set.version - 1 }).index_by(&:version)
+    @requirement_history = history.map do |set|
+      previous = predecessors[set.version - 1]
+      changes = if set.contextual_source_current? && (set.version == 1 ||
+          (previous&.contextual? && previous.contextual_source_current?))
+        Intake::RequirementRevisionDiff.new(previous: previous, current: set).changes
+      end
+      { id: set.id, version: set.version, created_at: set.created_at.iso8601, changes: changes }
+    end
+    return if request.format.json?
+
+    @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
+    @active_requirement = @set.requirements.find { |row| row.fetch("id") == requirement_id } if @current_set
+  end
+
+  def update_contextual_review
+    return head :conflict unless (request.format.html? || request.format.json?) &&
+      params[:review].is_a?(ActionController::Parameters)
+
+    review = params[:review].to_unsafe_h
+    return head :unprocessable_entity unless review.keys.sort == %w[disposition note requirement_id]
+
+    raw_version = params[:base_version].to_s
+    return head :unprocessable_entity unless raw_version.match?(/\A[1-9]\d{0,8}\z/)
+
+    set = Intake::ContextualOwnerReview.call(intake: @intake, owner: current_user,
+      receipt_digest: params[:receipt_digest], base_version: raw_version.to_i,
+      requirement_id: review["requirement_id"], disposition: review["disposition"], note: review["note"])
+    response.headers["Cache-Control"] = "private, no-store"
+    if request.format.json?
+      return render json: { id: set.id, version: set.version, receipt_digest: set.receipt_digest }
+    end
+
+    redirect_to owner_requirements_path(@intake, requirement_id: review["requirement_id"], anchor: "owner-requirement-review"),
+      notice: t("e23_requirements.review_saved"), status: :see_other
+  rescue Intake::ContextualDiscovery::Stale
+    render_contextual_review_error(review, :conflict, "stale")
+  rescue Intake::ContextualDiscovery::Invalid
+    render_contextual_review_error(review, :unprocessable_entity, "invalid")
+  end
+
+  def render_contextual_review_error(review, status, message)
+    return head status if request.format.json?
+
+    @intake.reload
+    load_contextual_page(review["requirement_id"])
+    @review_error = t("contextual_owner_review.#{message}")
+    note = review["note"]
+    note = nil unless note.is_a?(String) && note.length <= Intake::ContextualOwnerReview::MAX_NOTE
+    if @active_requirement && params[:receipt_digest] == @set.receipt_digest
+      allowed = Intake::ContextualOwnerReview::ACTIONS.fetch(@active_requirement.fetch("status"))
+      @attempted_review = { "note" => note, "disposition" => (review["disposition"] if allowed.include?(review["disposition"])) }
+    else
+      # A changed receipt cannot inherit a pending decision. Keep the bounded
+      # note visible for recovery, not as a prefilled mutation on a new source.
+      @unbound_review_note = note
+    end
+    render :contextual, status: status
+  end
 
   def contextual_request?
     return false unless @intake.client_request_invitation&.document_bound?

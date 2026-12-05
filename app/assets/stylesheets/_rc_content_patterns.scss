@@ -534,17 +534,25 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 @media (max-width: 620px) { .wa-client-form__service-choices { grid-template-columns: 1fr; } }
 
 // Contextual discovery: native radio choices using existing White Atlas tokens.
-.wa-client-form .wa-contextual-choice {
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice {
   display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px;
   padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 12px;
   background: var(--ws-paper); color: var(--ws-ink); cursor: pointer;
   transition: border-color .18s var(--ws-easing), background .18s var(--ws-easing);
 }
-.wa-client-form .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
-.wa-client-form .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
-.wa-client-form .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
-.wa-client-form .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
 .wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
-  .wa-client-form .wa-contextual-choice { transition: none; }
+  :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice { transition: none; }
+}
+
+/* Owner contextual review shares the existing native choice cards and record
+   rows. Narrow dialog content must wrap without modifying the mobile dock. */
+.wa-owner-contextual-review .rc-action { white-space: normal; max-width: 100%; }
+.wa-owner-contextual-review [data-owner-review-active] { min-width: 0; overflow-wrap: anywhere; }
+.wa-owner-contextual-review [data-owner-review-row][aria-current="true"] {
+  border-color: var(--ws-teal); background: var(--ws-teal-wash);
 }

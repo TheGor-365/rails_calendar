@@ -366,6 +366,60 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_equal 3, intake.intake_answers.count
     assert_text I18n.t("contextual_intake.options.concurrent_booking")
     assert_equal 0, AiSpendEntry.count
+
+    using_session(:contextual_owner_review) do
+      visit sign_in_path
+      fill_in "Email address", with: owner.email
+      fill_in "Password", with: PASSWORD
+      click_button "Sign in"
+      assert_current_path workspace_path, wait: 10
+      visit project_intake_path(intake)
+      find("a[data-owner-contextual-entry]").click
+      assert_current_path project_intake_path(intake)
+      assert_selector "dialog.wa-page-dialog[open]"
+      within_frame(find("iframe[data-wa-embedded-page]")) do
+        assert_selector "#owner-contextual-requirements"
+        assert_no_selector "#contextual-owner-review-form"
+        click_button I18n.t("contextual_intake.save_requirements")
+        assert_selector "[data-owner-review-set-version='1']", wait: 10
+        find("a[data-owner-review-row='R-1']").click
+        assert_selector "[data-owner-review-client-source]", text: "Duplicates with concurrent requests"
+        assert_no_selector "#contextual-owner-review-form input[type=radio]:checked"
+        choose "owner_review_needs_clarification"
+        fill_in "owner_review_note", with: "Inspect concurrent requests"
+      end
+      assert_selector "iframe[data-wa-dirty='true']"
+      find("dialog.wa-page-dialog button[data-action='wa-page-dialog#close']").click
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      [1440, 390, 320].each do |width|
+        page.driver.browser.manage.window.resize_to(width, 900)
+        within_frame(find("iframe[data-wa-embedded-page]")) do
+          assert_field "owner_review_note", with: "Inspect concurrent requests"
+          bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+          assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+        end
+      end
+      within_frame(find("iframe[data-wa-embedded-page]")) do
+        click_button I18n.t("e23_requirements.save_review")
+        assert_selector "[data-owner-review-set-version='2']", wait: 10
+        assert_selector "[data-owner-review-client-source]", text: "Duplicates with concurrent requests"
+        assert_selector "[data-owner-review-saved]", text: "Inspect concurrent requests"
+        find("details[data-owner-review-history] > summary").click
+        find("details[data-owner-review-history-version='2'] > summary").click
+        assert_selector "[data-owner-review-history-version='2'] [data-owner-review-change='R-1']", text: "Inspect concurrent requests"
+        find("header[data-wa-banner] a[href='#{project_intake_path(intake)}']").click
+      end
+      assert_no_selector "dialog.wa-page-dialog[open]"
+      assert_current_path project_intake_path(intake)
+      visit owner_requirements_path(intake, requirement_id: "R-1")
+      assert_selector "[data-owner-review-saved]", text: "Inspect concurrent requests"
+      assert_selector "[data-owner-review-set-version='2']"
+      assert_equal 2, intake.intake_requirement_sets.count
+      assert_equal 0, AiSpendEntry.count
+      page.driver.browser.manage.window.resize_to(1440, 900)
+    end
   ensure
     page.driver.browser.manage.window.resize_to(1440, 900)
   end

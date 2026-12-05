@@ -1,0 +1,22 @@
+es:
+  contextual_owner_review:
+    progress: "Decisiones del especialista guardadas"
+    all_requirements: "Todos los requisitos"
+    not_reviewed: "Sin revisión del especialista"
+    client_decision: "Decisión original del cliente"
+    immutable: "Las decisiones del cliente y sus fuentes permanecen intactas."
+    provenance: "Fuente y revisiones"
+    source_version: "Revisión de origen %{document} · revisión de respuesta del cliente %{answer}"
+    saved_owner_decision: "Decisión guardada del especialista"
+    edit_decision: "Revisión del especialista"
+    annotation_version: "Autor: especialista · revisión %{version}"
+    unsaved_note: "Nota sin guardar"
+    stale: "Los requisitos guardados han cambiado. Compare la decisión actual con sus cambios sin guardar antes de guardar de nuevo."
+    invalid: "Esta decisión no es válida para este requisito. Elija una opción válida y revise la nota."
+    history_limit: "Últimas 12 revisiones; solo se comparan fuentes verificadas."
+    history_unavailable: "Comparación no disponible: la fuente ya no está vigente o falta la versión anterior."
+    dispositions:
+      review_required: "Revisión necesaria"
+      needs_clarification: "Requiere aclaración"
+      ready_for_technical_review: "Listo para revisión técnica"
+      keep_excluded: "Mantener excluido"

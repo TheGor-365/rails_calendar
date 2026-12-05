@@ -2184,6 +2184,42 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_equal ["owner_review"], current_engineering.fetch("requirement_history").first.fetch("changes").first.fetch("fields")
       assert_equal "stale", Intake::ContextualEngineeringDraft.changes(
         previous: persisted_engineering, current: current_engineering).fetch("requirements")
+      get owner_requirements_path(intake, requirement_id: "R-1")
+      assert_response :success
+      assert_select "[data-owner-review-client-source]", text: /Synthetic client revision/
+      assert_select "[data-owner-review-saved]", text: /Synthetic technical question/
+      assert_select "#contextual-owner-review-form input[name='base_version'][value=?]", reviewed.version.to_s
+      assert_select "#owner_review_needs_clarification[checked]"
+      assert_select "#owner_review_ready_for_technical_review", count: 0
+      assert_select "[data-owner-review-history-version=?] [data-owner-review-change='R-1']", reviewed.version.to_s
+      assert_no_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"] do
+        patch owner_requirements_path(intake), params: review_params
+        assert_response :see_other
+        patch owner_requirements_path(intake), params: review_params.deep_merge(review: { note: "Pending stale owner note" })
+        assert_response :conflict
+        assert_select "[data-owner-review-error]"
+        assert_select "#owner_review_note", text: /Pending stale owner note/
+        assert_select "[data-owner-review-saved]", text: /Synthetic technical question/
+        assert_select "#contextual-owner-review-form[data-wa-invalid-draft='true']"
+        patch owner_requirements_path(intake), params: review_params.merge(base_version: reviewed.version).deep_merge(
+          review: { disposition: "ready_for_technical_review", note: "Invalid owner choice" })
+        assert_response :unprocessable_entity
+        assert_select "[data-owner-review-error]"
+      end
+      assert_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"], 1 do
+        patch owner_requirements_path(intake), params: review_params.merge(base_version: reviewed.version).deep_merge(
+          review: { disposition: "review_required", note: "New owner note" })
+        assert_response :see_other
+      end
+      follow_redirect!
+      assert_response :success
+      revised = intake.latest_requirement_set
+      assert_equal reviewed.version + 1, revised.version
+      assert_equal saved.requirements.first, revised.requirements.first.except("owner_review")
+      assert_equal "New owner note", revised.requirements.first.dig("owner_review", "note")
+      assert_equal "Synthetic technical question", reviewed.reload.requirements.first.dig("owner_review", "note")
+      assert_select "[data-owner-review-saved]", text: /New owner note/
+      assert_select "[data-owner-review-history-version=?] [data-owner-review-change='R-1']", revised.version.to_s
       assert_no_difference ["IntakeSpecVersion.count", "AiSpendEntry.count"] do
         post draft_spec_admin_project_intake_path(intake)
         assert_response :conflict
@@ -2207,6 +2243,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get export_owner_artifact_path(kind: "requirements", id: saved.id)
       assert_response :not_found
       patch owner_requirements_path(intake, format: :json), params: review_params
+      assert_response :not_found
+      get owner_requirements_path(intake, requirement_id: "R-1")
+      assert_response :not_found
+      patch owner_requirements_path(intake), params: review_params
       assert_response :not_found
     end
   end

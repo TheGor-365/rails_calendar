@@ -16,6 +16,7 @@ const MODAL_AREAS = [
   ["calendar", /^\/calendar\/hour\/?$/],
   ["calendar", /^\/consultations(?:\/(?:new|\d+(?:\/edit)?))?\/?$/],
   ["intakes", /^\/admin\/project_intakes(?:\/\d+(?:\/edit_spec)?)?\/?$/],
+  ["intakes", /^\/workspace\/intakes\/\d+\/requirements\/?$/],
   ["invitations", /^\/workspace\/invitations(?:\/\d+)?\/?$/],
   ["task-plan", /^\/workspace\/invitation-drafts\/\d+\/task_(?:plan_page|context_review|plan_result|plan)(?:\.html)?\/?$/]
 ]
