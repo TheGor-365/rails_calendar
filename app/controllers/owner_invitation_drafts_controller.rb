@@ -137,7 +137,13 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   def show
+    if params[:ai_context] == "1"
+      response.headers["X-Robots-Tag"] = "noindex, nofollow"
+      return render json: OwnerAi::TaskContext.read(owner: current_user, draft_id: @draft.id)
+    end
     render json: @draft.private_projection
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
   end
 
   def revisions

@@ -147,6 +147,92 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "local owner task context reads canonical receipt states without private client edits or provider spend" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: "9" * 32, title: "Private synthetic task title",
+      goal: "OWNER_PRIVATE_GOAL_NOT_IN_METADATA", locale: "en", state: "ready")
+    foreign = @other.owner_workspace.invitation_draft_sessions.create!(
+      creation_key: "8" * 32, title: "Foreign task", goal: "FOREIGN_PRIVATE_GOAL", locale: "en")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Private synthetic client document.", "technical" => "Private technical details.",
+        "evidence_ids" => []
+      }] })
+    path = owner_invitation_draft_path(draft, ai_context: "1")
+    get path
+    assert_response :unauthorized
+    login(@owner)
+    assert_no_difference ["AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      get path
+      assert_response :success
+      assert_equal "no-store", response.headers["Cache-Control"]
+      assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
+      assert_equal draft.reload.lock_version, data.fetch("task_revision")
+      assert_equal row.number, data.fetch("latest_document_number")
+      assert_empty data.fetch("receipts")
+      assert_equal "not_authorized", data.fetch("provider_sharing")
+      assert_equal %w[context_revision latest_document_number more_receipts provider_sharing receipts task_id task_revision task_state version], data.keys.sort
+      refute_includes response.body, draft.goal
+      refute_includes response.body, draft.title
+      get owner_invitation_draft_path(foreign, ai_context: "1")
+      assert_response :not_found
+    end
+    empty = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+    review = InvitationDraft::DeliveryReview.prepare(owner: @owner, draft: draft,
+      recipient_email: @client.email, project_type: "rails_bugfix")
+    invitation = InvitationDraft::DeliveryReview.deliver!(owner: @owner, draft: draft,
+      review_token: review.fetch(:review_token), share_approved: true)
+    issued = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+    assert_equal [{ "id" => invitation.id, "document_number" => row.number, "state" => "invited" }], issued.fetch("receipts")
+    refute_equal empty.fetch("context_revision"), issued.fetch("context_revision")
+
+    delete sign_out_path
+    login(@client)
+    get path
+    assert_response :unauthorized
+    assert_raises(ActiveRecord::RecordNotFound) do
+      OwnerAi::TaskContext.read(owner: @client, draft_id: draft.id)
+    end
+    assert_raises(ActiveRecord::RecordNotFound) do
+      OwnerAi::TaskContext.read(owner: @other, draft_id: draft.id)
+    end
+    post claim_addressed_client_invitation_path(invitation)
+    assert_response :see_other
+    intake = invitation.reload.project_intake
+    claimed = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+    assert_equal "claimed", claimed.fetch("receipts").first.fetch("state")
+    refute_equal issued.fetch("context_revision"), claimed.fetch("context_revision")
+    patch client_request_path(intake), params: {
+      project_intake: { title: "PRIVATE_CLIENT_TITLE", goal: "PRIVATE_CLIENT_GOAL_NOT_IN_CONTEXT", project_type: "rails_bugfix" },
+      fact_review: { title: "confirmed", goal: "confirmed", project_type: "confirmed" }
+    }
+    assert_response :see_other
+    assert_equal claimed, OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+    post submit_client_request_path(intake)
+    assert_response :see_other
+    submitted = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+    assert_equal "submitted", submitted.fetch("receipts").first.fetch("state")
+    refute_equal claimed.fetch("context_revision"), submitted.fetch("context_revision")
+    post submit_client_request_path(intake)
+    assert_response :see_other
+    assert_equal submitted, OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
+
+    delete sign_out_path
+    login(@owner)
+    assert_no_difference ["AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      get path
+      assert_response :success
+      assert_equal submitted, data
+      refute_includes response.body, "PRIVATE_CLIENT"
+      refute_includes response.body, @client.email
+      refute_includes response.body, invitation.token_digest
+      refute_includes response.body, "Private technical details."
+    end
+  end
+
   test "calendar projects canonical saved drafts at their local creation and latest update, never recovery" do
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
     category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
