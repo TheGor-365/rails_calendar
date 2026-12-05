@@ -21,13 +21,13 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
   test "composer reviews exact recipient document and sends only after branded confirmation" do
     client = make_test_client("composer-recipient@example.test")
     draft = @workspace.invitation_draft_sessions.create!(
-      creation_key: SecureRandom.hex(16), title: "Synthetic addressed delivery", goal: "Review a synthetic form", locale: "en", state: "ready")
+      creation_key: SecureRandom.hex(16), title: "Synthetic addressed delivery", goal: "Review a synthetic form\nRecipient email: #{client.email}", locale: "en", state: "ready")
     context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
       allow_private_classifications: true)
     row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
       context: context, payload: { "title" => draft.title, "blocks" => [{
         "id" => "R-1", "section" => "scope", "status" => "proposed",
-        "human" => "Repair the synthetic form.", "technical" => "Review validation.", "evidence_ids" => []
+        "human" => "Repair the synthetic form.", "technical" => "Review Rails validation.", "evidence_ids" => []
       }] })
     visit sign_in_path
     fill_in "Email address", with: @owner.email
@@ -47,7 +47,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       find("summary", text: "Exact document and revision digest").click
       assert_selector "pre", text: row.package_digest
     end
-    fill_in "Recipient email", with: client.email
+    assert_field "Recipient email", with: client.email
+    assert_equal "rails_bugfix", page.evaluate_script("document.querySelector('#inv-delivery-category').value")
     # White Atlas enhances the native select into a visible combobox.
     # Exercise the real control and assert the canonical value, not a hidden
     # select interaction or a synthetic value change.
@@ -58,11 +59,25 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count"] do
       click_button "Review recipient and document"
       assert_selector "[data-wa-invitation-workspace-target='deliveryDocument']", text: "Repair the synthetic form."
-      assert_button "Send", disabled: true
-      check "I approve sharing this exact client document with this recipient. This is not a contract."
+      assert_no_selector "[data-wa-invitation-workspace-target='deliveryReview'] input[type=checkbox]", visible: :all
+      assert_button "Send", disabled: false
       click_button "Send"
-      within("dialog.wa-confirm-dialog[open]") { click_button "Cancel" }
+      within("dialog.wa-confirm-dialog[open][data-wa-confirm-kind='send']") do
+        assert_selector "button.rc-action--primary", text: "Send"
+        assert_no_selector "button.rc-action--danger"
+        assert_text client.email
+        assert_text "This is not a contract."
+        click_button "Cancel"
+      end
       assert_no_selector "dialog.wa-confirm-dialog[open]"
+      click_button "Send"
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      page.execute_script("document.querySelector('#inv-delivery-email').value = 'changed@example.test'")
+      within("dialog.wa-confirm-dialog[open]") { click_button "Send" }
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      fill_in "Recipient email", with: client.email
+      click_button "Review recipient and document"
+      assert_button "Send", disabled: false
     end
     assert_no_difference "AiSpendEntry.count" do
       assert_difference "ClientRequestInvitation.count", 1 do

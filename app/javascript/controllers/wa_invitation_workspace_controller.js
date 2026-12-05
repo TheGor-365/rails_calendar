@@ -12,7 +12,7 @@ export default class extends Controller {
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
     "clientDownload", "ownerDownload", "editForm", "blocks", "instruction", "candidatePanel",
-    "diff", "candidateClient", "candidateOwner", "discardPending", "deliveryPanel", "deliveryForm", "deliveryEmail", "deliveryCategory", "deliveryReview", "deliveryIdentity", "deliveryDocument", "deliveryConsent", "deliverySend", "deliveryStatus", "deliveryReceipt"]
+    "diff", "candidateClient", "candidateOwner", "discardPending", "deliveryPanel", "deliveryForm", "deliveryEmail", "deliveryCategory", "deliveryReview", "deliveryIdentity", "deliveryDocument", "deliverySend", "deliveryStatus", "deliveryReceipt"]
 
   connect() {
     this.connected = true
@@ -1142,6 +1142,7 @@ export default class extends Controller {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("error")
     const result = await this.request(this.path("/revisions/" + number + "/preview"))
     this.currentDocument = result
+    this.prefillDelivery(result)
     this.renderDocument(this.clientDocTarget, result.documents.client, result.presentation, "client")
     this.renderDocument(this.ownerDocTarget, result.documents.owner, result.presentation, "owner")
     this.clientDownloadTarget.href = this.urlValue + this.path("/revisions/" + number + "/client")
@@ -1168,6 +1169,19 @@ export default class extends Controller {
     this.syncDeliveryControls()
   }
 
+  prefillDelivery(result) {
+    if (!this.deliveryReady()) return
+    const defaults = result.delivery_defaults || {}
+    if (!this.deliveryEmailTarget.value && typeof defaults.recipient_email === "string") {
+      this.deliveryEmailTarget.value = defaults.recipient_email
+    }
+    if (!this.deliveryCategoryTarget.value &&
+        Array.from(this.deliveryCategoryTarget.options).some(option => option.value && option.value === defaults.project_type)) {
+      this.deliveryCategoryTarget.value = defaults.project_type
+    }
+    this.syncSelects()
+  }
+
   deliveryReady() {
     const current = this.currentDocument?.revision
     return Boolean(this.draft?.state === "ready" && current && this.latest &&
@@ -1180,7 +1194,6 @@ export default class extends Controller {
     this.deliveryReviewTarget.hidden = true
     this.deliveryIdentityTarget.textContent = ""
     this.deliveryDocumentTarget.textContent = ""
-    this.deliveryConsentTarget.checked = false
     this.deliverySendTarget.disabled = true
     this.deliveryStatusTarget.textContent = ""
     this.deliveryReceiptTarget.hidden = true
@@ -1190,8 +1203,7 @@ export default class extends Controller {
   syncDeliveryControls() {
     const ready = this.deliveryReady()
     this.deliveryPanelTarget.hidden = !ready
-    this.deliverySendTarget.disabled = !ready || this.busy || !this.delivery ||
-      !this.deliveryConsentTarget.checked
+    this.deliverySendTarget.disabled = !ready || this.busy || !this.delivery
   }
 
   prepareDelivery(event) {
@@ -1220,13 +1232,20 @@ export default class extends Controller {
 
   async sendDelivery() {
     const review = this.delivery
+    const source = location.href
     const current = () => this.connected && !this.busy && this.deliveryReady() &&
-      this.delivery === review && Boolean(review) && this.deliveryConsentTarget.checked
+      this.delivery === review && Boolean(review) && location.href === source &&
+      review.recipient_email === this.deliveryEmailTarget.value.trim().toLowerCase() &&
+      review.project_type === this.deliveryCategoryTarget.value &&
+      review.draft_revision === this.draft.revision &&
+      review.document_number === this.currentDocument.revision.number &&
+      review.client_digest === this.currentDocument.revision.client_digest
     if (!current()) return
     const approved = await requestConfirmation(document, {
-      kind: "bulk",
+      kind: "send",
       title: this.t("delivery_heading"),
-      message: this.t("delivery_confirm") + " " + this.deliveryIdentityTarget.textContent,
+      message: this.t("delivery_confirm") + " " + this.deliveryIdentityTarget.textContent +
+        "\n" + this.t("delivery_consent"),
       cancel: this.t("delivery_cancel"), approve: this.t("send"), isCurrent: current
     })
     if (!approved || !current()) return

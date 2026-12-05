@@ -248,7 +248,8 @@ class OwnerInvitationDraftsController < ApplicationController
     raise InvitationDraftRevision::IntegrityError unless package.digest == row.package_digest &&
       package.documents(locale: row.locale) == documents
     render json: { revision: row.metadata, blocks: row.package.fetch("blocks").map { |block| block.slice("id", "section", "human", "technical") },
-      documents: documents, presentation: package.presentation(locale: row.locale) }
+      documents: documents, presentation: package.presentation(locale: row.locale),
+      delivery_defaults: InvitationDraft::DeliveryDefaults.call(draft: @draft, row: row) }
   rescue InvitationDraftRevision::IntegrityError, ArgumentError, KeyError, TypeError
     head :conflict
   end

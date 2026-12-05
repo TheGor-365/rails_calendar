@@ -1,6 +1,6 @@
 // One pending confirmation per document. No network, persistence or implicit consent.
 const pending = new WeakMap()
-const kinds = new Set(["discard", "overwrite", "destructive", "bulk", "archive", "paid"])
+const kinds = new Set(["discard", "overwrite", "destructive", "bulk", "archive", "paid", "send"])
 
 export function confirmationPending(doc) {
   return pending.has(doc)
@@ -21,6 +21,9 @@ export function requestConfirmation(doc, { kind, title, message, cancel, approve
   return new Promise(resolve => {
     const opener = doc.activeElement
     const original = nodes.map(node => node.textContent)
+    const originalClass = nodes[3].className
+    const icon = dialog.querySelector(".wa-confirm-dialog__icon i")
+    const originalIcon = icon?.className
     const onClose = () => { if (!dialog.open) finish(false) }
     const onCache = () => finish(false)
     const finish = approved => {
@@ -36,6 +39,8 @@ export function requestConfirmation(doc, { kind, title, message, cancel, approve
       catch (_) { accepted = false }
       finally {
         nodes.forEach((node, i) => { node.textContent = original[i] })
+        nodes[3].className = originalClass
+        if (icon) icon.className = originalIcon
         delete dialog.dataset.waConfirmKind
         if (!accepted && opener?.isConnected) {
           try { opener.focus({ preventScroll: true }) } catch (_) {}
@@ -47,6 +52,11 @@ export function requestConfirmation(doc, { kind, title, message, cancel, approve
     try {
       nodes.forEach((node, i) => { node.textContent = [title, message, cancel, approve][i] })
       dialog.dataset.waConfirmKind = kind
+      if (kind === "send") {
+        nodes[3].classList.remove("rc-action--danger")
+        nodes[3].classList.add("rc-action--primary")
+        if (icon) icon.className = "bi bi-send"
+      }
       dialog.addEventListener("close", onClose)
       doc.addEventListener("turbo:before-cache", onCache)
       dialog.showModal()
