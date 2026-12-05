@@ -2043,6 +2043,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get project_intake_path(intake)
       assert_response :success
       assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
+      engineering = nil
       assert_no_difference ["IntakeRequirementSet.count", "IntakeSpecVersion.count", "AiSpendEntry.count", "DomainOutboxEvent.count"] do
         get owner_requirements_path(intake, format: :json)
         assert_response :success
