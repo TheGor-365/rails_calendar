@@ -15,7 +15,8 @@ ROOT = HOME / "rails_calendar_ai32_rehearsal_20261201"
 PRIVATE = HOME / ".local/share/rails-calendar"
 RUNTIME = PRIVATE / "ai32-runtime"
 BASE = "400230b6abdecdeaaf9527537aafdd8d63d61d4e"
-NEXT = "eee61a4e62466189e0b4483e2a251c5e3d28d8b0"
+TESTED_RUNTIME = "eee61a4e62466189e0b4483e2a251c5e3d28d8b0"
+NEXT = "f753845cae2c07afe99f0e6c821f0e15b3a21f2f"
 MIGRATION = "db/migrate/20261205130000_bind_invitation_draft_revision_to_delivery.rb"
 VERSION = "20261205130000"
 DB = "rails_calendar_ai32_20261201172708_25855"
@@ -80,6 +81,8 @@ ALLOWED = {
     "docs/WHITE_ATLAS_UI_CONTRACT_2026-11-15.md",
     "script/ai32_mobile_banner_review_install.py",
     "script/ai32_owner_avatar_storage_audit.py",
+    "script/ai44_review_binding_scratch_rehearsal.sh",
+    "script/ai44_review_switch.py",
     "script/r1a_archive_migration_rehearsal.sh",
     "script/r1a_postdeploy_readonly_check.sh",
     "script/r1a_predeploy_readonly_check.sh",
@@ -162,6 +165,16 @@ require(git("rev-parse", "HEAD") == BASE and not git("status", "--porcelain"),
 run(["git", "merge-base", "--is-ancestor", BASE, NEXT])
 run(["git", "merge-base", "--is-ancestor", NEXT, "FETCH_HEAD"])
 run(["git", "diff", "--check", BASE, NEXT])
+run(["git", "merge-base", "--is-ancestor", TESTED_RUNTIME, NEXT])
+require(set(git("diff", "--name-only", TESTED_RUNTIME, NEXT).splitlines()) == {
+    "docs/RAILS_CALENDAR_AI_CONTEXT_ACTIONS_CONTRACT.md",
+    "docs/RAILS_CALENDAR_DELIVERY_CHECKLIST.md",
+    "docs/RAILS_CALENDAR_EXECUTION_STATUS.md",
+    "docs/RAILS_CALENDAR_RELEASE_RECONCILIATION_2026-12-04.md",
+    "script/ai44_review_binding_scratch_rehearsal.sh",
+    "script/ai44_review_switch.py",
+}, "Runtime differs from CI-green commit")
+print("CI_GREEN_RUNTIME_PARITY=PASS", flush=True)
 require(set(git("diff", "--name-only", BASE, NEXT).splitlines()) == ALLOWED,
         "Unexpected changed files")
 require(git("rev-parse", f"{NEXT}:{MIGRATION}") == "f93e13d241821a9380813a5c9160ffe4833bd1f8",
