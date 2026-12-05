@@ -65,12 +65,21 @@ class InvitationDraftAddressedDeliveryTest < ActiveSupport::TestCase
 
   test "consent, recipient verification, pause, ownership, pilot and stale source fail closed" do
     foreign = make_test_owner("binding-foreign@example.test")
-    unverified = make_test_client("binding-unverified@example.test")
-    unverified.update!(email_verified_at: nil)
     contact = WorkspaceContact.record!(workspace_id: @workspace.id, client_user_id: @recipient.id)
     assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count", "ProjectIntake.count"] do
       assert_raises(InvitationDraftSession::Invalid) { deliver(share_approved: false) }
-      assert_raises(InvitationDraftSession::Invalid) { deliver(recipient_id: unverified.id) }
+      assert_raises(InvitationDraftSession::Invalid) { deliver(recipient_id: foreign.id) }
+      # Client accounts cannot be persisted unverified by normal model validation.
+      # Simulate a negative verification result at the locked lookup boundary,
+      # without bypassing or changing production validation or DB constraints.
+      relation = User.where(id: @recipient.id)
+      @recipient.stub(:verified_client?, false) do
+        relation.stub(:find_by, @recipient) do
+          User.stub(:lock, relation) do
+            assert_raises(InvitationDraftSession::Invalid) { deliver }
+          end
+        end
+      end
       assert_raises(InvitationDraftSession::Invalid) { deliver(owner: foreign) }
       contact.update!(client_invites_paused_at: Time.current)
       assert_raises(InvitationDraftSession::Invalid) { deliver }

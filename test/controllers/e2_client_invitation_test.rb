@@ -1776,6 +1776,67 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "bound addressed document is recipient-only, lossless and fails closed on integrity drift" do
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic approved document",
+      goal: @seed, locale: "en", state: "ready")
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => (1..3).map { |n|
+        { "id" => "R-#{n}", "section" => "scope", "status" => "proposed",
+          "human" => "Client approved synthetic text #{n} " + "A" * 460,
+          "technical" => "Reviewed technical text #{n} " + "B" * 460, "evidence_ids" => [] }
+      } })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft,
+      recipient_id: @client.id, revision: draft.reload.lock_version,
+      document_number: row.number, package_digest: row.package_digest,
+      client_digest: row.client_digest, project_type: "rails_bugfix",
+      delivery_key: SecureRandom.hex(16), share_approved: true)
+    path = addressed_client_invitation_path(invitation)
+    get path
+    assert_redirected_to sign_in_path
+
+    login(@client_b)
+    get path
+    assert_response :not_found
+    refute_includes response.body, "Client approved synthetic text"
+    sign_out
+    login(@owner_b)
+    get path
+    assert_redirected_to sign_in_path
+    refute_includes response.body, "Client approved synthetic text"
+    sign_out
+    login(@client)
+    assert_operator row.client_document.length, :>, 1200
+    assert_no_difference ["AiSpendEntry.count", "ProjectIntake.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      get path
+      assert_response :success
+      assert_includes response.headers.fetch("Cache-Control"), "no-store"
+      assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
+      assert_select ".wa-e2-entry__summary p", count: 1
+      assert_equal row.client_document, css_select(".wa-e2-entry__summary p").first.text
+      refute_includes response.body, @seed
+      refute_includes response.body, row.owner_digest
+      refute_includes response.body, row.context_digest
+      assert_nil invitation.reload.recipient_read_at
+    end
+
+    # Simulate a corrupt stored approval digest in a disposable test transaction;
+    # application-level mutation remains rejected by the existing model tests.
+    invitation.update_columns(approved_document_digest: "f" * 64)
+    assert_no_difference ["ProjectIntake.count", "AiSpendEntry.count", "DomainOutboxEvent.count"] do
+      get path
+      assert_response :conflict
+      refute_includes response.body, "Client approved synthetic text"
+      post claim_addressed_client_invitation_path(invitation)
+      assert_response :conflict
+      refute_includes response.body, "Client approved synthetic text"
+    end
+    assert_nil invitation.reload.claimed_at
+    assert_nil invitation.recipient_read_at
+  end
+
   private
 
   def proposal

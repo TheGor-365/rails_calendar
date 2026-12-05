@@ -18,6 +18,9 @@ module OwnerInvitations
         elsif !invitation.valid_published_versions?
           :services_changed
         else
+          # A bound invitation must have an intact recipient-approved document
+          # before a client can create a request, even via a direct POST.
+          invitation.approved_document_for_recipient!(client) if invitation.document_bound?
           intake = client.client_project_intakes.create!(
             workspace: invitation.workspace,
             title: invitation.seed_title,
@@ -46,6 +49,8 @@ module OwnerInvitations
         end
       end
       result
+    rescue InvitationDraftRevision::IntegrityError
+      :invalid
     end
   end
 end

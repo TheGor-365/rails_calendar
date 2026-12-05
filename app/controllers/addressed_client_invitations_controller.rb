@@ -11,7 +11,14 @@ class AddressedClientInvitationsController < ApplicationController
 
   def show
     @state = @invitation.state
+    unless %i[expired revoked].include?(@state)
+      @approved_document = @invitation.approved_document_for_recipient!(current_user) if @invitation.document_bound?
+    end
     render "client_invitations/show", status: (%i[expired revoked].include?(@state) ? :gone : :ok)
+  rescue InvitationDraftRevision::IntegrityError
+    @state = :invalid
+    @approved_document = nil
+    render "client_invitations/show", status: :conflict
   end
 
   def read

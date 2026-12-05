@@ -9,7 +9,7 @@
   <% else %>
     <div class="wa-e2-entry__grid">
       <main class="wa-e2-entry__main">
-        <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: @invitation.approved_client_preview, services: @invitation.published_versions.map(&:title), live: false %>
+        <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: (@invitation.document_bound? ? @approved_document : @invitation.approved_client_preview), services: @invitation.published_versions.map(&:title), live: false %>
         <section class="wa-e2-entry__next" aria-labelledby="e2-next-title">
           <div class="wa-e2-entry__next-heading">
             <span class="wa-e2-entry__step-icon"><i class="bi bi-signpost-split" aria-hidden="true"></i></span>
