@@ -51,7 +51,10 @@ module Intake
             "source_revision_id" => row.fetch("source").fetch("revision_id"),
             "digest" => fingerprint(row) }
         end
-        state = if relevant.empty?
+        # Untyped facts are conservative dependencies, not evidence that a
+        # booking-specific engineering activity is relevant to this project.
+        grounded = key == "requirements" || relevant.any? { |row| row.fetch("impact_keys", []).include?(key) }
+        state = if !grounded
           "not_grounded"
         elsif unresolved.any?
           "unresolved"
@@ -61,7 +64,7 @@ module Intake
         {
           "key" => key, "state" => state, "source_refs" => refs,
           "unresolved_requirement_ids" => unresolved,
-          "review_steps" => relevant.empty? ? [] : checks,
+          "review_steps" => grounded ? checks : [],
           "input_digest" => fingerprint([VERSION, intake_id, workspace_id, project_type, key, refs])
         }
       end

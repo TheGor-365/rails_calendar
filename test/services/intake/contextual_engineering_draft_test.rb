@@ -51,6 +51,7 @@ class IntakeContextualEngineeringDraftTest < ActiveSupport::TestCase
   test "untyped source changes conservatively invalidate all affected engineering units" do
     row = candidate("R-1", "booking_capacity_v1", "single_booking").except("impact_keys")
     first = compile([row])
+    assert first.fetch("artifacts").drop(1).all? { |unit| unit.fetch("state") == "not_grounded" && unit.fetch("review_steps").empty? }
     second = compile([row.merge("client_note" => "Synthetic scope correction")], receipt: "c" * 64)
     assert Intake::ContextualEngineeringDraft.changes(previous: first, current: second).values.all? { |state| state == "stale" }
     # Receipt digest changes alone do not invalidate unrelated source-bound units.
