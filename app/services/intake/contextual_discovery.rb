@@ -36,10 +36,15 @@ module Intake
         when "excluded" then %w[retain_exclusion reconsider unknown delegate]
         else raise Invalid, "Unsupported source state"
         end
+        source = { "revision_id" => row.id, "block_id" => block.fetch("id"),
+                   "section" => block.fetch("section"), "status" => status }
+        if (kind = block["decision_kind"])
+          source["decision_kind"] = kind
+          options = InvitationDraft::DecisionCatalog.options(kind)
+        end
         {
           "id" => PREFIX + Digest::SHA256.hexdigest(block.fetch("id"))[0, 32],
-          "source" => { "revision_id" => row.id, "block_id" => block.fetch("id"),
-                        "section" => block.fetch("section"), "status" => status },
+          "source" => source,
           "text" => block.fetch("human"),
           "option_ids" => options,
           "mode" => "single"

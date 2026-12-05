@@ -19,13 +19,18 @@ module Intake
       rows = review.fetch("questions").map do |item|
         answer = item.fetch("answer")
         decision = answer.fetch("option_id")
-        status = case decision
-        when "retain" then "suggested"
-        when "exclude", "retain_exclusion" then "excluded"
-        when "unknown", "delegate", "clarify", "reconsider" then "unknown"
-        else raise ContextualDiscovery::Invalid, "Unsupported decision"
+        kind = item.dig("source", "decision_kind")
+        status = if kind
+          InvitationDraft::DecisionCatalog.candidate_status(decision)
+        else
+          case decision
+          when "retain" then "suggested"
+          when "exclude", "retain_exclusion" then "excluded"
+          when "unknown", "delegate", "clarify", "reconsider" then "unknown"
+          else raise ContextualDiscovery::Invalid, "Unsupported decision"
+          end
         end
-        {
+        row = {
           "id" => item.dig("source", "block_id"),
           "source" => item.fetch("source").merge(
             "type" => "contextual_answer", "question_id" => item.fetch("id"),
@@ -36,6 +41,13 @@ module Intake
           "client_note" => answer.fetch("note"),
           "acceptance_criteria" => []
         }
+        if kind
+          row["impact_keys"] = InvitationDraft::DecisionCatalog.impacts(kind)
+          # Item-level digest permits selective invalidation without coupling
+          # unrelated requirements to a global receipt digest.
+          row["decision_digest"] = Digest::SHA256.hexdigest(JSON.generate(row))
+        end
+        row
       end
       {
         "version" => "contextual_candidates_v1",

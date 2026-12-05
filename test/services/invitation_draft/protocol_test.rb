@@ -35,4 +35,33 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
       InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
     end
   end
+  test "typed unknown decision is bound into both exact documents and rejects incompatible sources" do
+    block = { "id" => "R-1", "section" => "functions", "status" => "unknown",
+      "human" => "How many bookings can a slot accept?", "technical" => "Confirm capacity before implementation.",
+      "evidence_ids" => [], "decision_kind" => "booking_capacity_v1" }
+    payload = { "title" => "Booking repair", "blocks" => [block] }
+    package = InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
+    legacy = InvitationDraft::Protocol::Package.new(
+      payload.merge("blocks" => [block.except("decision_kind")]), allowed_evidence_ids: [])
+    refute_equal legacy.digest, package.digest
+    %w[en ru es hy].each do |locale|
+      package.documents(locale: locale).each_value do |body|
+        assert_includes body, InvitationDraft::DecisionCatalog.label("single_booking", locale: locale)
+        assert_includes body, InvitationDraft::DecisionCatalog.label("multiple_seats", locale: locale)
+      end
+      InvitationDraft::DecisionCatalog.options("booking_capacity_v1").each do |option|
+        assert_equal InvitationDraft::DecisionCatalog.label(option, locale: locale),
+          I18n.t("contextual_intake.options.#{option}", locale: locale)
+      end
+    end
+    assert_raises(ArgumentError) do
+      InvitationDraft::Protocol::Package.new(payload.merge("blocks" => [block.merge("status" => "known")]), allowed_evidence_ids: [])
+    end
+    assert_raises(ArgumentError) do
+      InvitationDraft::Protocol::Package.new(payload.merge("blocks" => [block.merge("decision_kind" => "arbitrary")]), allowed_evidence_ids: [])
+    end
+    assert_raises(ArgumentError) do
+      InvitationDraft::Protocol::Package.new(payload.merge("blocks" => [block.merge("section" => "exclusions")]), allowed_evidence_ids: [])
+    end
+  end
 end

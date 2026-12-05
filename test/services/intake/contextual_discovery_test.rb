@@ -167,6 +167,71 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "B1 explicit typed unknowns preserve other answers when booking capacity changes" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Fictional booking repair",
+      goal: "Private owner hypothesis", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    definitions = [
+      ["functions", "booking_capacity_v1", "How many bookings can one slot accept?"],
+      ["dependencies", "business_timezone_v1", "Which business timezone should booking use?"],
+      ["functions", "booking_confirmation_v1", "How should a successful booking be confirmed?"],
+      ["dependencies", "staging_access_v1", "Is an authorized test environment available?"],
+      ["risks", "reproduction_evidence_v1", "Can the reported duplication be reproduced?"]
+    ]
+    blocks = definitions.each_with_index.map do |(section, kind, human), index|
+      { "id" => "R-#{index + 1}", "section" => section, "status" => "unknown",
+        "human" => human, "technical" => "Confirm before implementation.",
+        "evidence_ids" => [], "decision_kind" => kind }
+    end
+    blocks << { "id" => "R-6", "section" => "exclusions", "status" => "excluded",
+      "human" => "No online payment.", "technical" => "No payment integration.", "evidence_ids" => [] }
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => blocks })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft,
+      recipient_id: @client.id, revision: draft.reload.lock_version, document_number: row.number,
+      package_digest: row.package_digest, client_digest: row.client_digest, project_type: "rails_bugfix",
+      delivery_key: SecureRandom.hex(16), share_approved: true)
+    intake = OwnerInvitations::Claim.call(invitation: invitation, client: @client)
+    service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
+    plan = service.plan
+    decisions = %w[single_booking specific_timezone delegate staging_available reproduction_available retain_exclusion]
+    questions = plan.fetch("questions")
+    assert_equal definitions.map { |_, kind, _| kind }, questions.first(5).map { |q| q.dig("source", "decision_kind") }
+    assert_no_difference "AiSpendEntry.count" do
+      questions.zip(decisions).each do |item, option|
+        service.save!(context_digest: plan.fetch("digest"), question_id: item.fetch("id"),
+          option_id: option, note: option == "specific_timezone" ? "Europe/Yerevan" : "", base_revision: 0)
+      end
+      initial = service.review
+      assert_equal 6, initial.fetch("answered_count")
+      first = questions.first
+      assert_raises(Intake::ContextualDiscovery::Invalid) do
+        service.save!(context_digest: plan.fetch("digest"), question_id: first.fetch("id"),
+          option_id: "confirmation_ui", note: "", base_revision: 1)
+      end
+      service.save!(context_digest: plan.fetch("digest"), question_id: first.fetch("id"),
+        option_id: "multiple_seats", note: "", base_revision: 1)
+      updated = service.review
+      assert_equal initial.fetch("questions").drop(1), updated.fetch("questions").drop(1)
+      refute_equal Intake::ContextualDiscovery.receipt_digest(initial), Intake::ContextualDiscovery.receipt_digest(updated)
+      assert_equal 2, updated.fetch("questions").first.dig("answer", "revision")
+      assert_raises(ActiveRecord::RecordNotFound) do
+        Intake::RequirementCandidates.from_submitted_context(intake: intake, owner: @owner)
+      end
+      invitation.update!(submitted_at: Time.current)
+      projection = Intake::RequirementCandidates.from_submitted_context(intake: intake.reload, owner: @owner)
+      capacity = projection.fetch("requirements").first
+      assert_equal "multiple_seats", capacity.fetch("client_decision")
+      assert_equal "unknown", capacity.fetch("status")
+      assert_equal %w[capacity concurrency acceptance estimate], capacity.fetch("impact_keys")
+      assert_match(/\A[0-9a-f]{64}\z/, capacity.fetch("decision_digest"))
+      assert_equal "Europe/Yerevan", projection.fetch("requirements").second.fetch("client_note")
+      assert_equal "unknown", projection.fetch("requirements").third.fetch("status")
+      assert_equal "excluded", projection.fetch("requirements").last.fetch("status")
+    end
+  end
+
   test "submitted or corrupted source cannot be changed" do
     plan = @service.plan
     args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),

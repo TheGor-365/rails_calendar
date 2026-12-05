@@ -177,15 +177,22 @@ module InvitationDraft
         data = JSON.parse(@payload)
         headings = DOCUMENT_HEADINGS.fetch(locale.to_s)
         {
-          "client" => render(data, [[human_label, "human"], [technical_label, "technical"]], headings),
-          "owner" => render(data, [[technical_label, "technical"], [human_label, "human"]], headings)
+          "client" => render(data, [[human_label, "human"], [technical_label, "technical"]], headings, locale: locale),
+          "owner" => render(data, [[technical_label, "technical"], [human_label, "human"]], headings, locale: locale)
         }
       end
 
       private
 
       def valid_block?(block, allowed)
-        return false unless block.is_a?(Hash) && block.keys.sort == %w[evidence_ids human id section status technical]
+        return false unless block.is_a?(Hash)
+        keys = block.keys.sort
+        return false unless keys == %w[evidence_ids human id section status technical] ||
+          keys == %w[decision_kind evidence_ids human id section status technical]
+        if block.key?("decision_kind")
+          return false unless DecisionCatalog.valid?(block["decision_kind"],
+            section: block["section"], status: block["status"])
+        end
         evidence = block.fetch("evidence_ids")
         block.fetch("id").is_a?(String) && block.fetch("id").match?(/\AR-\d+\z/) &&
           SECTIONS.include?(block.fetch("section")) && STATES.include?(block.fetch("status")) &&
@@ -194,7 +201,7 @@ module InvitationDraft
           evidence.all? { |id| id.is_a?(String) && allowed.include?(id) }
       end
 
-      def render(data, ordering, headings)
+      def render(data, ordering, headings, locale:)
         version_label, sections, statuses = headings
         lines = ["# #{data.fetch("title")}", "", "#{version_label}: #{@digest}", ""]
         data.fetch("blocks").each do |block|
@@ -204,6 +211,11 @@ module InvitationDraft
           ordering.each do |label, key|
             lines << "**#{label}**"
             lines << block.fetch(key)
+            lines << ""
+          end
+          if (kind = block["decision_kind"])
+            lines << "**#{DecisionCatalog.heading(locale: locale)}**"
+            DecisionCatalog.options(kind).each { |option| lines << "- #{DecisionCatalog.label(option, locale: locale)}" }
             lines << ""
           end
         end
