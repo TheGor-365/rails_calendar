@@ -33,7 +33,9 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     fill_in "Email address", with: @owner.email
     fill_in "Password", with: PASSWORD
     click_button "Sign in"
+    assert_current_path workspace_path
     visit owner_invitation_composer_path(draft_id: draft.id)
+    assert_current_path owner_invitation_composer_path(draft_id: draft.id)
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     assert_button "Send", disabled: true
     fill_in "Recipient email", with: client.email

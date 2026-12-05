@@ -10,7 +10,13 @@ module OwnerInvitations
         result = if invitation.addressed? && invitation.recipient_user_id != client.id
           :already_claimed
         elsif invitation.claimed_at.present?
-          invitation.claimed_by_user_id == client.id ? invitation.project_intake : :already_claimed
+          if invitation.claimed_by_user_id == client.id
+            intake = invitation.project_intake
+            invitation.approved_document_for_claimed_request!(client: client, intake: intake) if invitation.document_bound?
+            intake
+          else
+            :already_claimed
+          end
         elsif invitation.revoked_at.present?
           :revoked
         elsif invitation.expires_at <= Time.current

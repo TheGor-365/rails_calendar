@@ -1837,6 +1837,98 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
     assert_nil invitation.recipient_read_at
   end
 
+  test "bound invitation keeps exact lineage through claim edit and submit once" do
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic bound request", goal: @seed, locale: "en", state: "ready")
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Synthetic approved proposal", "technical" => "Review form validation.", "evidence_ids" => []
+      }] })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft,
+      recipient_id: @client.id, revision: draft.reload.lock_version, document_number: row.number,
+      package_digest: row.package_digest, client_digest: row.client_digest,
+      project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    login(@client)
+    assert_no_difference "AiSpendEntry.count" do
+      assert_difference "ProjectIntake.count", 1 do
+        post claim_addressed_client_invitation_path(invitation)
+        assert_response :see_other
+      end
+      intake = invitation.reload.project_intake
+      assert_equal @client.id, intake.client_user_id
+      assert_equal @workspace.id, intake.workspace_id
+      refute_includes intake.goal, @seed
+      assert_no_difference "ProjectIntake.count" do
+        post claim_addressed_client_invitation_path(invitation)
+        assert_redirected_to edit_client_request_path(intake)
+      end
+      get edit_client_request_path(intake)
+      assert_response :success
+      assert_equal row.client_document, css_select("[data-approved-client-document]").first.text
+      refute_includes response.body, @seed
+      assert_includes response.headers.fetch("Cache-Control"), "no-store"
+      assert_no_difference "IntakeMessage.count" do
+        post submit_client_request_path(intake)
+        assert_response :unprocessable_entity
+      end
+      patch client_request_path(intake), params: {
+        project_intake: { title: "Synthetic client revision", project_type: "rails_bugfix",
+          goal: "Client requests one revised form with a validation test." },
+        fact_review: { title: "confirmed", project_type: "confirmed", goal: "confirmed" }
+      }
+      assert_redirected_to edit_client_request_path(intake)
+      assert_equal row.id, invitation.reload.invitation_draft_revision_id
+      refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
+      sign_out
+      login(@owner)
+      get project_intake_path(intake)
+      assert_response :not_found
+      sign_out
+      login(@client_b)
+      get edit_client_request_path(intake)
+      assert_response :not_found
+      post submit_client_request_path(intake)
+      assert_response :not_found
+      sign_out
+      login(@client)
+
+      # Corruption is injected only in the disposable test transaction.
+      invitation.update_columns(approved_document_digest: "f" * 64)
+      assert_no_difference ["IntakeMessage.count", "DomainOutboxEvent.count"] do
+        post submit_client_request_path(intake)
+        assert_response :conflict
+        get edit_client_request_path(intake)
+        assert_response :conflict
+      end
+      assert_nil invitation.reload.submitted_at
+      invitation.update_columns(approved_document_digest: row.client_digest)
+      assert_difference "IntakeMessage.count", 2 do
+        post submit_client_request_path(intake)
+        assert_redirected_to client_request_path(intake)
+      end
+      assert_no_difference ["IntakeMessage.count", "ProjectIntake.count", "DomainOutboxEvent.count"] do
+        post submit_client_request_path(intake)
+        assert_redirected_to client_request_path(intake)
+      end
+      assert_equal row.id, invitation.reload.invitation_draft_revision_id
+      assert_equal row.client_digest, invitation.approved_document_digest
+      assert_equal 1, DomainOutboxEvent.where(source_type: "ClientRequestInvitation",
+        source_id: invitation.id, kind: "invitation_submitted").count
+      assert ProjectIntake.submitted_for_owner.exists?(id: intake.id)
+      sign_out
+      login(@owner)
+      get project_intake_path(intake)
+      assert_response :success
+      sign_out
+      login(@owner_b)
+      get project_intake_path(intake)
+      assert_response :not_found
+    end
+  end
+
   private
 
   def proposal

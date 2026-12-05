@@ -6,6 +6,7 @@ class ClientRequestsController < ApplicationController
   before_action :set_owned_request!, only: %i[show review reply edit update submit]
 
   before_action :set_invitation_draft!, only: %i[edit update submit]
+  rescue_from InvitationDraftRevision::IntegrityError, with: :bound_document_conflict
 
   # E2: an owner-authored seed remains suggested until the verified client
   # edits and deliberately submits this one canonical ProjectIntake.
@@ -56,6 +57,7 @@ class ClientRequestsController < ApplicationController
 
     saved = @invitation.with_lock do
       next false if @invitation.reload.submitted_at.present?
+      verify_bound_document!
       @intake.assign_attributes(request_params)
       next false unless @intake.valid? && @intake.goal.length <= 1200
       @intake.save!
@@ -90,6 +92,7 @@ class ClientRequestsController < ApplicationController
 
   def submit
     result = @invitation.with_lock do
+      verify_bound_document!
       if @invitation.submitted_at.present?
         :already
       elsif !ClientRequestInvitation::FACT_KEYS.all? { |key|
@@ -299,7 +302,23 @@ class ClientRequestsController < ApplicationController
     @invitation = ClientRequestInvitation.find_by(project_intake_id: @intake.id,
                                                     claimed_by_user_id: current_user.id)
     return head :not_found unless @invitation
-    head :conflict if @invitation.submitted_at.present? && action_name != "submit"
+    return head :conflict if @invitation.submitted_at.present? && action_name != "submit"
+    verify_bound_document!
+  end
+
+  def verify_bound_document!
+    return unless @invitation.document_bound?
+
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    @approved_document = @invitation.approved_document_for_claimed_request!(
+      client: current_user, intake: @intake.reload)
+  end
+
+  def bound_document_conflict
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    head :conflict
   end
 
   def set_owned_request!

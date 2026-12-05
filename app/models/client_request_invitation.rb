@@ -51,6 +51,17 @@ class ClientRequestInvitation < ApplicationRecord
     row.document_for("client")
   end
 
+  # The original approved document remains a reference, not a client
+  # requirement. Never copy its body into the editable goal or AI context.
+  def approved_document_for_claimed_request!(client:, intake:)
+    unless claimed_at.present? && claimed_by_user_id == client&.id &&
+           project_intake_id == intake&.id && intake&.client_user_id == client&.id &&
+           intake&.workspace_id == workspace_id
+      raise InvitationDraftRevision::IntegrityError, "Claimed request lineage mismatch"
+    end
+    approved_document_for_recipient!(client)
+  end
+
   def addressed?
     recipient_user_id.present?
   end
