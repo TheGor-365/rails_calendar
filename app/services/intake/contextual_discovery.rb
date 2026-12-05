@@ -15,7 +15,7 @@ module Intake
     def initialize(intake:, client:)
       @intake = intake
       @client = client
-      raise ActiveRecord::RecordNotFound unless client&.verified_client? && intake.client_user_id == client.id
+      raise ActiveRecord::RecordNotFound unless client&.verified_client? && intake&.persisted? && intake.client_user_id == client.id
       @invitation = ClientRequestInvitation.find_by!(
         project_intake_id: intake.id, claimed_by_user_id: client.id, recipient_user_id: client.id,
         workspace_id: intake.workspace_id)
@@ -23,6 +23,8 @@ module Intake
     end
 
     def plan
+      @client.reload
+      @invitation.reload
       approved = @invitation.approved_document_for_claimed_request!(client: @client, intake: @intake)
       row = @invitation.invitation_draft_revision
       row.client_presentation_for(approved)
@@ -63,6 +65,9 @@ module Intake
              option_id.is_a?(String) && note.is_a?(String) && note.length <= MAX_NOTE &&
              base_revision.is_a?(Integer) && base_revision >= 0
         raise Invalid, "Invalid answer envelope"
+      end
+      unless (Rails.env.development? || Rails.env.test?) && ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] == "true"
+        raise Invalid, "Local pilot unavailable"
       end
       @invitation.with_lock do
         raise Stale, "Request already submitted" if @invitation.submitted_at.present?

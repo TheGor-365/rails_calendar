@@ -5,6 +5,8 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
   include OwnerServiceCatalogueTestData
 
   setup do
+    @previous_pilot = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
     @owner = make_test_owner("ctx-owner-#{SecureRandom.hex(4)}@example.test")
     @workspace, = approved_profile_for(@owner)
     @client = make_test_client("ctx-client-#{SecureRandom.hex(4)}@example.test")
@@ -28,6 +30,11 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
       project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
     @intake = OwnerInvitations::Claim.call(invitation: @invitation, client: @client)
     @service = Intake::ContextualDiscovery.new(intake: @intake, client: @client)
+  end
+
+  teardown do
+    @previous_pilot.nil? ? ENV.delete("RC_LOCAL_CLIENT_REQUESTS_ENABLED") :
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = @previous_pilot
   end
 
   test "recipient plan preserves source facts and does not invent confirmation or expose owner metadata" do
@@ -92,6 +99,17 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
       assert_raises(Intake::ContextualDiscovery::Invalid) { @service.save!(**args.merge(note: "x" * 201)) }
       assert_raises(Intake::ContextualDiscovery::Stale) { @service.save!(**args.merge(context_digest: "0" * 64)) }
       assert_raises(Intake::ContextualDiscovery::Stale) { @service.save!(**args.merge(base_revision: 1)) }
+    end
+  end
+  test "submitted or corrupted source cannot be changed" do
+    plan = @service.plan
+    args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),
+      option_id: "retain", note: "", base_revision: 0 }
+    assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count", "AiSpendEntry.count"] do
+      @invitation.update_columns(approved_document_digest: "f" * 64)
+      assert_raises(InvitationDraftRevision::IntegrityError) { @service.save!(**args) }
+      @invitation.update_columns(approved_document_digest: @row.client_digest, submitted_at: Time.current)
+      assert_raises(Intake::ContextualDiscovery::Stale) { @service.save!(**args) }
     end
   end
 end
