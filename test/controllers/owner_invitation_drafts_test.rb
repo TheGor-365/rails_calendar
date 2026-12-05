@@ -1068,6 +1068,9 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal row.document_for("client"), data.fetch("documents").fetch("client")
     assert_equal row.document_for("owner"), data.fetch("documents").fetch("owner")
+    assert_equal row.package_digest, data.fetch("presentation").fetch("digest")
+    assert_equal row.package.fetch("title"), data.fetch("presentation").fetch("title")
+    assert_equal row.package.fetch("blocks").map { |block| block.fetch("human") }, data.fetch("presentation").fetch("blocks").map { |block| block.fetch("human") }
     assert_equal "no-store", response.headers["Cache-Control"]
   end
 

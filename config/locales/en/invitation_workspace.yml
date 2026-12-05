@@ -40,6 +40,7 @@ en:
     compose: "Generate documents"
     refresh: "Refresh saved state"
     documents: "Invitation preview"
+    document_source: "Exact document and revision digest"
     version: "Revision"
     client: "Client"
     owner: "Developer"

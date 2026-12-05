@@ -5,7 +5,7 @@ import { requestConfirmation } from "../lib/wa_confirmation"
 // explicit action in this connected screen and a current server authorization.
 // Never resume paid work automatically on connect/reload or retry on failure.
 export default class extends Controller {
-  static values = { url: String, copy: Object, locale: String, catalog: Object }
+  static values = { url: String, copy: Object, locale: String, catalog: Object, providerEnabled: Boolean }
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
     "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditTitle", "selectionEditActions", "selectionCatalogNotice", "recoveryPanel", "recoveryMessage", "restoreRecovery", "discardRecovery", "retryRecovery", "recoveryStatus",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
@@ -726,7 +726,7 @@ export default class extends Controller {
     this.workPanelTarget.hidden = false
     const budget = draft.ai_budget
     this.renderBudget(budget)
-    this.budgetFormTarget.hidden = this.pending()
+    this.budgetFormTarget.hidden = this.pending() || !this.providerEnabledValue
     if (budget.limit_ticks) this.budgetTarget.value = String(Math.round(budget.limit_ticks / 100000000))
     this.syncSelects()
     this.revokeTarget.hidden = !budget.authorized || this.pending()
@@ -734,9 +734,9 @@ export default class extends Controller {
     if (this.pending()) progress += " · " + this.t("pending")
     if ([draft.composition_status, draft.refinement_status].includes("budget_blocked")) progress += " · " + this.t("budget_blocked")
     this.progressTarget.textContent = progress
-    this.discoverTarget.hidden = draft.state !== "draft" || !budget.authorized || this.pending()
-    this.followupTarget.hidden = draft.state !== "ready" || draft.discovery_round !== 1 || !draft.questions.length || !budget.authorized || this.pending()
-    this.composeTarget.hidden = draft.state !== "ready" || !budget.authorized || this.pending()
+    this.discoverTarget.hidden = !this.providerEnabledValue || draft.state !== "draft" || !budget.authorized || this.pending()
+    this.followupTarget.hidden = !this.providerEnabledValue || draft.state !== "ready" || draft.discovery_round !== 1 || !draft.questions.length || !budget.authorized || this.pending()
+    this.composeTarget.hidden = !this.providerEnabledValue || draft.state !== "ready" || !budget.authorized || this.pending()
     this.renderQuestions()
     this.updateEditVisibility()
   }
@@ -933,9 +933,21 @@ export default class extends Controller {
     }
   }
 
-  authorize(event) {
+  async authorize(event) {
     event.preventDefault()
     const limit = Number(this.budgetTarget.value)
+    const draft = this.draft
+    const source = location.href
+    const current = () => this.connected && !this.busy && this.providerEnabledValue &&
+      this.draft === draft && Boolean(draft) && !this.pending() && location.href === source &&
+      Number(this.budgetTarget.value) === limit && [10,20,30,40,50].includes(limit)
+    if (!current()) return
+    const approved = await requestConfirmation(document, {
+      kind: "paid", title: this.t("ai_title"),
+      message: this.t("budget") + ": $" + (limit / 100).toFixed(2) + ". " + this.t("consent"),
+      cancel: this.t("delivery_cancel"), approve: this.t("approve"), isCurrent: current
+    })
+    if (!approved || !current()) return
     this.run(async () => {
       this.setDraft(await this.post("authorize_ai", { limit_cents: limit, paid_consent: true }))
       if (this.draft.state === "draft") await this.generateQuestions("discover")
@@ -1093,13 +1105,45 @@ export default class extends Controller {
     this.run(() => this.loadPreview(number))
   }
 
+  // Render only canonical, server-projected fields as text nodes.
+  // The exact original bytes (including the full digest) remain accessible.
+  renderDocument(target, raw, presentation, audience) {
+    target.replaceChildren()
+    if (!presentation || !Array.isArray(presentation.blocks)) {
+      target.append(this.node("pre", raw, "wa-inv-workspace__doc"))
+      return
+    }
+    target.append(this.node("h4", presentation.title, "wa-inv-workspace__document-title"))
+    for (const block of presentation.blocks) {
+      const card = this.node("section", "", "wa-inv-workspace__requirement")
+      const heading = this.node("div", "", "wa-inv-workspace__requirement-head")
+      heading.append(this.node("h5", block.id + " · " + block.section_label),
+        this.node("span", block.status_label, "wa-inv-workspace__requirement-state"))
+      card.append(heading)
+      const ordered = audience === "owner" ?
+        [[presentation.technical_label, block.technical], [presentation.human_label, block.human]] :
+        [[presentation.human_label, block.human], [presentation.technical_label, block.technical]]
+      for (const [label, value] of ordered) {
+        const group = this.node("div", "", "wa-inv-workspace__document-field")
+        group.append(this.node("strong", label), this.node("p", value, "wa-prose"))
+        card.append(group)
+      }
+      target.append(card)
+    }
+    const source = this.node("details", "", "wa-inv-workspace__info wa-inv-workspace__document-source")
+    const summary = this.node("summary", "")
+    summary.append(this.glyph("file-earmark-text"), this.node("span", this.t("document_source")))
+    source.append(summary, this.node("pre", raw, "wa-inv-workspace__doc"))
+    target.append(source)
+  }
+
   async loadPreview(number) {
     this.clearDelivery()
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("error")
     const result = await this.request(this.path("/revisions/" + number + "/preview"))
     this.currentDocument = result
-    this.clientDocTarget.textContent = result.documents.client
-    this.ownerDocTarget.textContent = result.documents.owner
+    this.renderDocument(this.clientDocTarget, result.documents.client, result.presentation, "client")
+    this.renderDocument(this.ownerDocTarget, result.documents.owner, result.presentation, "owner")
     this.clientDownloadTarget.href = this.urlValue + this.path("/revisions/" + number + "/client")
     this.ownerDownloadTarget.href = this.urlValue + this.path("/revisions/" + number + "/owner")
     this.documentsTarget.hidden = false
@@ -1118,7 +1162,7 @@ export default class extends Controller {
 
   updateEditVisibility() {
     const current = this.currentDocument?.revision
-    this.editFormTarget.hidden = !(current && this.latest && current.number === this.latest.number &&
+    this.editFormTarget.hidden = !(this.providerEnabledValue && current && this.latest && current.number === this.latest.number &&
       current.source_digest === this.sourceDigest && this.draft.ai_budget.authorized && !this.pending())
     this.discardPendingTarget.hidden = !["pending", "candidate"].includes(this.draft.refinement_status) || Boolean(this.candidate)
     this.syncDeliveryControls()
@@ -1169,7 +1213,7 @@ export default class extends Controller {
       this.delivery = result
       this.deliveryIdentityTarget.textContent = result.recipient_email + " · " +
         this.deliveryCategoryTarget.selectedOptions[0].textContent + " · " + this.t("version_prefix") + " " + result.document_number
-      this.deliveryDocumentTarget.textContent = result.client_document
+      this.renderDocument(this.deliveryDocumentTarget, result.client_document, this.currentDocument.presentation, "client")
       this.deliveryReviewTarget.hidden = false
     })
   }
@@ -1236,8 +1280,8 @@ export default class extends Controller {
           this.node("p", this.t("after") + ": " + change.after.human + "\n" + change.after.technical + "\n" + change.after.status, "wa-inv-workspace__diff"))
         this.diffTarget.append(block)
       })
-      this.candidateClientTarget.textContent = candidate.documents.client
-      this.candidateOwnerTarget.textContent = candidate.documents.owner
+      this.renderDocument(this.candidateClientTarget, candidate.documents.client, candidate.presentation, "client")
+      this.renderDocument(this.candidateOwnerTarget, candidate.documents.owner, candidate.presentation, "owner")
     } else {
       this.candidateClientTarget.textContent = ""
       this.candidateOwnerTarget.textContent = ""

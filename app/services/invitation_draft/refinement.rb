@@ -137,7 +137,8 @@ module InvitationDraft
             "candidate_digest" => package.digest, "bound_revision" => @draft.lock_version + 1))
         end
         { base_number: binding.fetch("base_number"), base_digest: binding.fetch("base_digest"),
-          candidate_digest: package.digest, changes: changes, documents: package.documents(locale: @draft.locale) }
+          candidate_digest: package.digest, changes: changes, documents: package.documents(locale: @draft.locale),
+          presentation: package.presentation(locale: @draft.locale) }
       end
     end
 

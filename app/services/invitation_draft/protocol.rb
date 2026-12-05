@@ -154,6 +154,24 @@ module InvitationDraft
         JSON.parse(@payload)
       end
 
+      # Readable projection of the same canonical immutable package.
+      # All free text remains untrusted; the browser renders only text nodes.
+      def presentation(locale:)
+        data = payload
+        revision_label, sections, statuses = DOCUMENT_HEADINGS.fetch(locale.to_s)
+        human_label, technical_label = LABELS.fetch(locale.to_s)
+        {
+          title: data.fetch("title"), digest: digest, revision_label: revision_label,
+          human_label: human_label, technical_label: technical_label,
+          blocks: data.fetch("blocks").map do |block|
+            block.slice("id", "human", "technical").merge(
+              "section_label" => sections.fetch(SECTIONS.index(block.fetch("section"))),
+              "status_label" => statuses.fetch(STATES.index(block.fetch("status")))
+            )
+          end
+        }
+      end
+
       def documents(locale:)
         human_label, technical_label = LABELS.fetch(locale.to_s)
         data = JSON.parse(@payload)

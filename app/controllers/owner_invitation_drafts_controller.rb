@@ -243,9 +243,13 @@ class OwnerInvitationDraftsController < ApplicationController
     return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
     row = @draft.invitation_draft_revisions.find_by(number: number.to_i)
     return head :not_found unless row
-    render json: { revision: row.metadata, blocks: row.package.fetch("blocks").map { |block| block.slice("id", "section", "human", "technical") }, documents: {
-      client: row.document_for("client"), owner: row.document_for("owner") } }
-  rescue InvitationDraftRevision::IntegrityError
+    documents = { "client" => row.document_for("client"), "owner" => row.document_for("owner") }
+    package = InvitationDraft::Protocol::Package.new(row.package, allowed_evidence_ids: row.allowed_evidence_ids)
+    raise InvitationDraftRevision::IntegrityError unless package.digest == row.package_digest &&
+      package.documents(locale: row.locale) == documents
+    render json: { revision: row.metadata, blocks: row.package.fetch("blocks").map { |block| block.slice("id", "section", "human", "technical") },
+      documents: documents, presentation: package.presentation(locale: row.locale) }
+  rescue InvitationDraftRevision::IntegrityError, ArgumentError, KeyError, TypeError
     head :conflict
   end
 

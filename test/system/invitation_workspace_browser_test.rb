@@ -38,6 +38,15 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_current_path owner_invitation_composer_path(draft_id: draft.id)
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     assert_button "Send", disabled: true
+    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 2
+    assert_selector ".wa-inv-workspace__document-source:not([open])", count: 2
+    within("[data-wa-invitation-workspace-target='clientDoc']") do
+      assert_selector "h5", text: "R-1 · Scope"
+      assert_selector ".wa-inv-workspace__requirement-state", text: "Proposed"
+      assert_text "Repair the synthetic form."
+      find("summary", text: "Exact document and revision digest").click
+      assert_selector "pre", text: row.package_digest
+    end
     fill_in "Recipient email", with: client.email
     # White Atlas enhances the native select into a visible combobox.
     # Exercise the real control and assert the canonical value, not a hidden
@@ -374,6 +383,13 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         find("label[for=inv-workspace-budget]").click
         find(".rc-select-menu:not([hidden]) [role=option]", text: "$0.30", exact_text: true).click
         click_button "Authorize and continue"
+        within("dialog.wa-confirm-dialog[open][data-wa-confirm-kind='paid']") do
+          assert_text "$"
+          click_button "Cancel"
+        end
+        assert_empty calls
+        click_button "Authorize and continue"
+        within("dialog.wa-confirm-dialog[open][data-wa-confirm-kind='paid']") { click_button "Authorize and continue" }
         assert_text "Which symptom?"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal [InvitationDraft::Discovery::VERSION], calls
