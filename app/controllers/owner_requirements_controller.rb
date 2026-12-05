@@ -6,6 +6,12 @@ class OwnerRequirementsController < ApplicationController
   before_action :load_intake!
 
   def show
+    if request.format.json? && @intake.client_request_invitation&.document_bound?
+      response.headers["Cache-Control"] = "private, no-store"
+      response.headers["X-Robots-Tag"] = "noindex, nofollow"
+      return render json: Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user)
+    end
+
     @scope_revision = @intake.latest_scope_revision
     @set = @intake.latest_requirement_set
     @history = @intake.intake_requirement_sets.includes(:intake_scope_revision)
@@ -22,6 +28,8 @@ class OwnerRequirementsController < ApplicationController
       [set.version, changes]
     end
     response.headers["Cache-Control"] = "private, no-store"
+  rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordNotFound
+    head :conflict
   end
 
   def create

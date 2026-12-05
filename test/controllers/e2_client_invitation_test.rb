@@ -1930,6 +1930,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       login(@owner)
       get project_intake_path(intake)
       assert_response :not_found
+      get owner_requirements_path(intake, format: :json)
+      assert_response :not_found
       get workspace_path
       assert_response :success
       assert_select "[data-wa-saved-task-surface='workspace'][data-wa-saved-task-revision=?]", claimed_projection
@@ -2039,6 +2041,20 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get project_intake_path(intake)
       assert_response :success
       assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
+      assert_no_difference ["IntakeRequirementSet.count", "IntakeSpecVersion.count", "AiSpendEntry.count", "DomainOutboxEvent.count"] do
+        get owner_requirements_path(intake, format: :json)
+        assert_response :success
+        assert_includes response.headers.fetch("Cache-Control"), "no-store"
+        engineering = JSON.parse(response.body)
+        assert_equal "contextual_engineering_v1", engineering.fetch("version")
+        assert_equal receipt_digest, engineering.fetch("receipt_digest")
+        assert_equal "private_draft", engineering.fetch("state")
+        refute engineering.fetch("approval_ready")
+        assert_equal "Synthetic client revision", engineering.fetch("requirements").first.fetch("client_note")
+        assert_equal "R-1", engineering.fetch("artifacts").first.fetch("source_refs").first.fetch("requirement_id")
+        refute_includes response.body, @seed
+        refute_includes response.body, row.owner_digest
+      end
       assert_no_difference ["IntakeSpecVersion.count", "AiSpendEntry.count"] do
         post draft_spec_admin_project_intake_path(intake)
         assert_response :conflict
