@@ -94,6 +94,7 @@ Rails.application.routes.draw do
     patch :answer, on: :member
     get :revisions, on: :member
     get :delivery_preview, on: :member
+    post :delivery_review, on: :member
     get "revisions/:number/:audience", action: :document, as: :document, on: :member
   end
 

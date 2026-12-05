@@ -120,7 +120,58 @@ class InvitationDraftAddressedDeliveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "signed review binds recipient email and exact document, requires consent and expires" do
+    prepared = nil
+    assert_no_difference ["ClientRequestInvitation.count", "WorkspaceContact.count", "AiSpendEntry.count", "ProjectIntake.count"] do
+      prepared = InvitationDraft::DeliveryReview.prepare(owner: @owner, draft: @draft,
+        recipient_email: @recipient.email, project_type: "rails_bugfix")
+      assert_equal @row.client_document, prepared.fetch(:client_document)
+      assert_equal @recipient.email, prepared.fetch(:recipient_email)
+      assert_equal true, prepared.fetch(:approval_required)
+      token = prepared.fetch(:review_token)
+      assert_raises(InvitationDraftSession::Invalid) { reviewed_delivery(token, approved: false) }
+      assert_raises(InvitationDraftSession::Invalid) { reviewed_delivery(token + "tampered") }
+      @recipient.update!(email: "binding-changed@example.test")
+      assert_raises(InvitationDraftSession::Conflict) { reviewed_delivery(token) }
+      @recipient.update!(email: prepared.fetch(:recipient_email))
+      travel 16.minutes do
+        assert_raises(InvitationDraftSession::Invalid) { reviewed_delivery(token) }
+      end
+    end
+    invitation = nil
+    assert_difference "ClientRequestInvitation.count", 1 do
+      invitation = reviewed_delivery(prepared.fetch(:review_token))
+    end
+    assert_equal @recipient.id, invitation.recipient_user_id
+    assert_equal @row.id, invitation.invitation_draft_revision_id
+    assert_no_difference "ClientRequestInvitation.count" do
+      assert_equal invitation.id, reviewed_delivery(prepared.fetch(:review_token)).id
+    end
+  end
+
+  test "delivery rejects changed approved profile and published catalogue" do
+    @workspace.professional_profile.update!(onboarding_state: "draft")
+    assert_no_difference "ClientRequestInvitation.count" do
+      assert_raises(InvitationDraftSession::Conflict) { deliver }
+    end
+    @workspace.professional_profile.update!(onboarding_state: "approved")
+    cap = @workspace.professional_profile.professional_capabilities.find_by!(domain: "rails")
+    service = OwnerServices::Catalogue.new(workspace: @workspace)
+    offering = service.create_draft!(service_fields(cap))
+    version = offering.latest_version
+    service.approve!(offering: offering, version: version.version, digest: version.digest, confirmed: true)
+    service.publish!(offering: offering, version_id: version.id, digest: version.reload.digest, confirmed: true, owner: @owner)
+    assert_no_difference "ClientRequestInvitation.count" do
+      assert_raises(InvitationDraftSession::Conflict) { deliver }
+    end
+  end
+
   private
+
+  def reviewed_delivery(token, approved: true)
+    InvitationDraft::DeliveryReview.deliver!(owner: @owner, draft: @draft,
+      review_token: token, share_approved: approved)
+  end
 
   def deliver(**changes)
     InvitationDraft::AddressedDelivery.call(**@arguments.merge(changes))

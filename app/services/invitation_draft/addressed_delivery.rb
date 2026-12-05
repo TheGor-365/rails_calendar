@@ -1,10 +1,12 @@
+require "digest"
+
 module InvitationDraft
   # Internal transactional issuance for the local pilot. No HTTP action calls
   # this yet: the exact recipient/document consent UI and recipient view must
   # be implemented and reviewed before enabling delivery.
   class AddressedDelivery
     def self.call(owner:, draft:, recipient_id:, revision:, document_number:,
-                  package_digest:, client_digest:, project_type:, delivery_key:, share_approved:)
+                  package_digest:, client_digest:, project_type:, delivery_key:, share_approved:, recipient_email_digest: nil)
       unless (Rails.env.development? || Rails.env.test?) &&
              ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] == "true" &&
              owner&.role == "owner" && draft.workspace.owner_user_id == owner.id &&
@@ -27,6 +29,9 @@ module InvitationDraft
           end
           recipient = User.lock.find_by(id: recipient_id, role: "client")
           raise InvitationDraftSession::Invalid, "Recipient unavailable" unless recipient&.verified_client?
+          if recipient_email_digest && Digest::SHA256.hexdigest(recipient.email) != recipient_email_digest
+            raise InvitationDraftSession::Conflict
+          end
 
           existing = workspace.client_request_invitations.find_by(delivery_key: delivery_key)
           if existing
@@ -45,6 +50,11 @@ module InvitationDraft
             raise InvitationDraftSession::Invalid, "Recipient unavailable"
           end
 
+          # Profile edits/approvals use this row lock; publication changes use
+          # the workspace lock (also held here). Approved source rows are immutable.
+          profile = workspace.professional_profile
+          raise InvitationDraftSession::Conflict unless profile
+          profile.lock!
           preview = DeliveryPreview.call(owner: owner, draft: draft)
           unless preview.values_at(:draft_revision, :document_number, :package_digest, :client_digest) ==
                  [revision, document_number, package_digest, client_digest]

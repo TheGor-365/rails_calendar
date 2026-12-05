@@ -61,6 +61,46 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "addressed review is owner scoped, rate limited and does not send" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: "f" * 32, title: "Synthetic recipient review", goal: "Review the recipient and document",
+      locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Repair the form.", "technical" => "Review validation.", "evidence_ids" => []
+      }] })
+    path = delivery_review_owner_invitation_draft_path(draft)
+    input = { recipient_email: @client.email, project_type: "rails_bugfix" }
+    assert_no_difference ["ClientRequestInvitation.count", "WorkspaceContact.count", "AiSpendEntry.count",
+      "ProjectIntake.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      post path, params: input, as: :json
+      assert_response :unauthorized
+      login(@other)
+      post path, params: input, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@owner)
+      post path, params: input, as: :json
+      assert_response :success
+      assert_equal row.client_document, data.fetch("client_document")
+      assert_equal @client.email, data.fetch("recipient_email")
+      assert data.fetch("review_token").present?
+      refute data.key?("owner_document")
+      assert_equal "no-store", response.headers["Cache-Control"]
+      post path, params: input.merge(recipient_email: "missing@example.test"), as: :json
+      assert_response :unprocessable_entity
+      8.times do
+        post path, params: input, as: :json
+        assert_response :success
+      end
+      post path, params: input, as: :json
+      assert_response :too_many_requests
+    end
+  end
+
   test "calendar projects canonical saved drafts at their local creation and latest update, never recovery" do
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
     category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
