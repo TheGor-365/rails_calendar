@@ -43,12 +43,16 @@ class ClientRequestInvitation < ApplicationRecord
            !%i[expired revoked].include?(state)
       raise ActiveRecord::RecordNotFound
     end
-    row = invitation_draft_revision
-    unless row && row.invitation_draft_session.workspace_id == workspace_id &&
-           row.client_digest == approved_document_digest
-      raise InvitationDraftRevision::IntegrityError, "Delivery binding integrity check failed"
+    bound_client_document!
+  end
+
+  # Owner receipt/export is scoped separately from recipient access and works
+  # for historical expired/revoked receipts. No client draft or private AI body.
+  def approved_document_for_owner!(owner)
+    unless document_bound? && owner&.role == "owner" && owner.id == workspace.owner_user_id
+      raise ActiveRecord::RecordNotFound
     end
-    row.document_for("client")
+    bound_client_document!
   end
 
   # The original approved document remains a reference, not a client
@@ -156,6 +160,15 @@ class ClientRequestInvitation < ApplicationRecord
 
 
   private
+
+  def bound_client_document!
+    row = invitation_draft_revision
+    unless row && row.invitation_draft_session.workspace_id == workspace_id &&
+           row.client_digest == approved_document_digest
+      raise InvitationDraftRevision::IntegrityError, "Delivery binding integrity check failed"
+    end
+    row.document_for("client")
+  end
 
   def document_binding_is_scoped
     unless document_bound?

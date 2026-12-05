@@ -35,11 +35,14 @@ class OwnerArtifactsController < ApplicationController
     when "invitation"
       invitation = workspace.client_request_invitations.find_by(id: id)
       return head :not_found unless invitation
+      approved_document = invitation.document_bound? ? invitation.approved_document_for_owner!(current_user) : invitation.approved_client_preview
       { type: "invitation", id: invitation.id, created_at: invitation.created_at.iso8601,
         title: invitation.seed_title, status: invitation.state.to_s, author: current_user.email,
         source: "owner invitation", content: {
           project_type: invitation.seed_project_type, goal: invitation.seed_goal,
-          approved_client_preview: invitation.approved_client_preview,
+          approved_client_preview: approved_document,
+          document_number: invitation.invitation_draft_revision&.number,
+          client_digest: invitation.approved_document_digest,
           brief_selections: invitation.brief_selections, brief_decisions: invitation.brief_decisions,
           brief_notes: invitation.brief_notes,
           linked_intake_id: (invitation.project_intake_id if invitation.submitted_at.present?),
@@ -91,6 +94,8 @@ class OwnerArtifactsController < ApplicationController
     response.headers["X-Content-Type-Options"] = "nosniff"
     send_data JSON.pretty_generate(payload), type: "text/plain; charset=utf-8",
       disposition: "attachment", filename: "rails-calendar-#{kind}-#{id}.txt"
+  rescue InvitationDraftRevision::IntegrityError
+    head :conflict
   end
 
   private
@@ -114,9 +119,19 @@ class OwnerArtifactsController < ApplicationController
   def collection
     records = []
     workspace.client_request_invitations.includes(:project_intake).order(id: :desc).limit(100).each do |item|
+      preview = item.seed_goal
+      if item.document_bound?
+        begin
+          preview = item.approved_document_for_owner!(current_user)
+        rescue InvitationDraftRevision::IntegrityError
+          # Preserve the receipt link; the detail/export fail closed.
+          preview = ""
+        end
+      end
       records << { kind: "invitation", id: item.id, title: item.seed_title,
-        summary: item.seed_goal, source: "owner invitation", status: item.state.to_s,
-        created_at: item.created_at, path: owner_invitation_path(item), preview: item.seed_goal }
+        summary: preview.truncate(260), source: "owner invitation", status: item.state.to_s,
+        created_at: item.created_at, path: owner_invitation_path(item), preview: preview,
+        composer_draft_id: item.document_bound? ? item.invitation_draft_revision.invitation_draft_session_id : nil }
     end
     owner_ai_entries.order(id: :desc).limit(100).each do |entry|
         result = entry.result.is_a?(Hash) ? entry.result : {}

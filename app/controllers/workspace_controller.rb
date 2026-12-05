@@ -5,8 +5,8 @@ class WorkspaceController < ApplicationController
   def home
     @upcoming = Consultation.where("end_time > ?", Time.current).order(:start_time, :id).limit(5)
     @upcoming_count = Consultation.where("end_time > ?", Time.current).count
-    owned = ProjectIntake.where(workspace_id: current_user.owner_workspace&.id)
-    owned = owned.or(ProjectIntake.where(workspace_id: nil)) if User.where(role: "owner").count == 1
+    owned = ProjectIntake.submitted_for_owner.where(workspace_id: current_user.owner_workspace&.id)
+    owned = owned.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil)) if User.where(role: "owner").count == 1
     @intake_count = owned.count
     @review_count = owned.where(status: "draft_spec").count
     @recent_intakes = owned.order(created_at: :desc, id: :desc).limit(5)

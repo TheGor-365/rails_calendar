@@ -12,9 +12,15 @@
               <%= link_to rc_icon_label("download", t("e2_handoff.export")),
                   owner_invitation_path(invite, format: :json), class: "rc-action rc-action--quiet rc-action--small" %>
               <% if invite.claimed_at.nil? && (invite.revoked_at.present? || invite.expires_at <= Time.current) %>
-                <%= link_to rc_icon_label("copy", t("e2_handoff.reuse_as_new")),
-                    owner_invitations_path(from_invitation_id: invite.id),
-                    class: "rc-action rc-action--quiet rc-action--small" %>
+                <% if invite.document_bound? %>
+                  <%= link_to rc_icon_label("file-earmark-text", t("invitation_workspace.documents")),
+                      owner_invitation_composer_path(draft_id: invite.invitation_draft_revision.invitation_draft_session_id),
+                      class: "rc-action rc-action--quiet" %>
+                <% else %>
+                  <%= link_to rc_icon_label("copy", t("e2_handoff.reuse_as_new")),
+                      owner_invitations_path(from_invitation_id: invite.id),
+                      class: "rc-action rc-action--quiet rc-action--small" %>
+                <% end %>
               <% end %>
             </div>
             <% if invite.claimed_at.nil? && invite.revoked_at.nil? && invite.expires_at.future? %>

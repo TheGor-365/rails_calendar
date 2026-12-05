@@ -16,6 +16,9 @@ class OwnerInvitationsController < ApplicationController
     if source_id.match?(/\A[1-9]\d*\z/)
       source = @workspace.client_request_invitations.find_by(id: source_id)
       return head :not_found unless source
+      if source.document_bound?
+        return redirect_to owner_invitation_composer_path(draft_id: source.invitation_draft_revision.invitation_draft_session_id)
+      end
 
       @reused_ai_entry = source.owner_ai_entry if source.owner_ai_entry&.status == "settled" &&
         source.owner_ai_entry.result.is_a?(Hash) &&
@@ -115,7 +118,8 @@ class OwnerInvitationsController < ApplicationController
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     @owner_ai_result = @invitation.owner_ai_entry&.result if
       @invitation.owner_ai_entry&.status == "settled"
-    @recent_ai_drafts = owner_invitation_ai_entries.limit(8).to_a.select do |entry|
+    @approved_document = @invitation.approved_document_for_owner!(current_user) if @invitation.document_bound?
+    @recent_ai_drafts = (@invitation.document_bound? ? [] : owner_invitation_ai_entries.limit(8).to_a).select do |entry|
       entry.result.is_a?(Hash) && OwnerAi::PageActionRegistry.allowed?(:invitation, entry.result["purpose"])
     end
 
@@ -136,10 +140,17 @@ class OwnerInvitationsController < ApplicationController
           owner_notes: @invitation.brief_notes,
           ai_draft: @owner_ai_result&.slice("heading", "draft", "questions", "cautions", "next_step")
         }
+        if @invitation.document_bound?
+          payload[:approved_client_preview] = @approved_document
+          payload[:document_number] = @invitation.invitation_draft_revision.number
+          payload[:client_digest] = @invitation.approved_document_digest
+        end
         send_data JSON.pretty_generate(payload), filename: "rails-calendar-invitation-#{@invitation.id}.json",
           type: "application/json", disposition: "attachment"
       end
     end
+  rescue InvitationDraftRevision::IntegrityError
+    head :conflict
   end
 
   def attach_ai_draft

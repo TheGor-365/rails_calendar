@@ -133,7 +133,11 @@
               <div class="wa-requests__actions">
                 <%= link_to rc_icon_label("eye", t("artifact_library.open")), item[:path], class: "rc-action rc-action--primary" %>
                 <% if item[:kind] == "invitation" %>
-                  <%= link_to rc_icon_label("arrow-repeat", t("e2_handoff.reuse_as_new")), owner_invitations_path(from_invitation_id: item[:id]), class: "rc-action rc-action--soft" %>
+                  <% if item[:composer_draft_id] %>
+                    <%= link_to rc_icon_label("file-earmark-text", t("invitation_workspace.documents")), owner_invitation_composer_path(draft_id: item[:composer_draft_id]), class: "rc-action rc-action--soft" %>
+                  <% else %>
+                    <%= link_to rc_icon_label("arrow-repeat", t("e2_handoff.reuse_as_new")), owner_invitations_path(from_invitation_id: item[:id]), class: "rc-action rc-action--soft" %>
+                  <% end %>
                 <% end %>
                 <%= link_to rc_icon_label("file-earmark-arrow-down", t("artifact_library.export")), export_owner_artifact_path(kind: item[:kind], id: item[:id]), class: "rc-action rc-action--quiet" %>
               </div>

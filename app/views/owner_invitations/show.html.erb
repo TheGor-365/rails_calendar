@@ -8,9 +8,15 @@
   <% banner_actions = capture do %>
     <%= link_to rc_icon_label("arrow-left", t("e2_handoff.back")), owner_invitations_path,
                   class: "rc-action rc-action--quiet" %>
+    <% if @invitation.document_bound? %>
+      <%= link_to rc_icon_label("file-earmark-text", t("invitation_workspace.documents")),
+                  owner_invitation_composer_path(draft_id: @invitation.invitation_draft_revision.invitation_draft_session_id),
+                  class: "rc-action rc-action--quiet" %>
+    <% else %>
       <%= link_to rc_icon_label("copy", t("e2_handoff.reuse_as_new")),
                   owner_invitations_path(from_invitation_id: @invitation.id),
                   class: "rc-action rc-action--quiet" %>
+    <% end %>
   <% end %>
   <%= render "shared/wa_banner", variant: :detail, icon: "send", path: t("e2.owner_eyebrow") + " / " + @invitation.id.to_s, title: @invitation.seed_title, extra_class: "wa-invite-hero mb-4", metadata: banner_metadata, actions: banner_actions %>
 
@@ -25,8 +31,8 @@
       <h2><%= t("e2_handoff.client_view_heading") %></h2>
     </div>
     <p class="rc-hint"><%= t("e2_handoff.client_view_hint") %></p>
-    <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: @invitation.approved_client_preview, services: @invitation.published_versions.map(&:title), live: false %>
-    <% if @invitation.approved_client_preview.blank? %><p class="rc-hint"><%= t("e2_handoff.not_shared") %></p><% end %>
+    <%= render "shared/invitation_public_preview", title: @invitation.seed_title, category: rc_intake_type(@invitation.seed_project_type), text: (@invitation.document_bound? ? @approved_document : @invitation.approved_client_preview), services: @invitation.published_versions.map(&:title), live: false %>
+    <% if !@invitation.document_bound? && @invitation.approved_client_preview.blank? %><p class="rc-hint"><%= t("e2_handoff.not_shared") %></p><% end %>
     <p class="rc-hint"><%= t("e2.not_agreement") %></p>
   </section>
 

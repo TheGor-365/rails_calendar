@@ -1886,6 +1886,37 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       login(@owner)
       get project_intake_path(intake)
       assert_response :not_found
+      get workspace_path
+      assert_response :success
+      assert_select "a[href=?]", project_intake_path(intake), count: 0
+      assert_select ".ws-hub-metric strong" do |metrics|
+        assert_equal "0", metrics[1].text
+      end
+      refute_includes response.body, "Synthetic client revision"
+      get owner_invitation_path(invitation)
+      assert_response :success
+      assert_equal row.client_document, css_select(".wa-e2-entry__summary p").first.text
+      assert_select "a[href=?]", owner_invitation_composer_path(draft_id: draft.id), minimum: 1
+      get owner_invitation_path(invitation, format: :json)
+      assert_response :success
+      receipt = JSON.parse(response.body)
+      assert_equal row.client_document, receipt.fetch("approved_client_preview")
+      assert_equal row.client_digest, receipt.fetch("client_digest")
+      refute_includes response.body, "Synthetic client revision"
+      get export_owner_artifact_path(kind: "invitation", id: invitation.id)
+      assert_response :success
+      artifact = JSON.parse(response.body)
+      assert_equal row.client_document, artifact.dig("content", "approved_client_preview")
+      assert_nil artifact.dig("content", "linked_intake_id")
+      get owner_artifacts_path(kind: "invitation")
+      assert_response :success
+      assert_includes response.body, "Synthetic approved proposal"
+      refute_includes response.body, "Synthetic client revision"
+      get workspace_badges_path(participant: @owner.id, requests: "owner"), as: :json
+      assert_response :success
+      payload = JSON.parse(response.body)
+      assert_equal 0, payload.dig("badges", "owner_requests", "count")
+      refute_includes payload.dig("requests", "html"), "Synthetic client revision"
       sign_out
       login(@client_b)
       get edit_client_request_path(intake)
@@ -1920,11 +1951,45 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert ProjectIntake.submitted_for_owner.exists?(id: intake.id)
       sign_out
       login(@owner)
+      get workspace_path
+      assert_response :success
+      assert_select "a[href=?]", project_intake_path(intake), minimum: 1
+      assert_select ".ws-hub-metric strong" do |metrics|
+        assert_equal "1", metrics[1].text
+      end
+      assert_includes response.body, "Synthetic client revision"
+      get workspace_badges_path(participant: @owner.id, requests: "owner"), as: :json
+      assert_response :success
+      payload = JSON.parse(response.body)
+      assert_equal 1, payload.dig("badges", "owner_requests", "count")
+      assert_includes payload.dig("requests", "html"), "Synthetic client revision"
+      get owner_notifications_path(filter: "all")
+      assert_response :success
+      event = @workspace.activity_events.find_by!(subject_type: "ClientRequestInvitation",
+        subject_id: invitation.id, kind: "invitation_submitted")
+      assert_select "[data-owner-notification-id=?]", event.id.to_s, count: 1
+      get owner_activity_events_path(kind: "invitation_submitted")
+      assert_response :success
+      assert_select "a[href=?]", owner_invitation_path(invitation), minimum: 1
+      items = Calendar::OwnerActivity.between(workspace: @workspace,
+        from: invitation.created_at.beginning_of_day, through: Time.current.end_of_day + 1.second)
+      assert_equal 1, items.count { |item| item[:subject_id] == invitation.id &&
+        item[:subject_type] == "ClientRequestInvitation" && item[:status] == "invitation_submitted" }
+      get export_owner_artifact_path(kind: "invitation", id: invitation.id)
+      assert_equal intake.id, JSON.parse(response.body).dig("content", "linked_intake_id")
       get project_intake_path(intake)
       assert_response :success
       sign_out
-      login(@owner_b)
+      # A separate synthetic network participant, not a rate-limit bypass in app code.
+      # Five logins on the default IP already exercised the normal limiter.
+      post account_session_path, params: { email: @owner_b.email, password: PASSWORD },
+        env: { "REMOTE_ADDR" => "192.0.2.21" }
+      assert_redirected_to workspace_path
       get project_intake_path(intake)
+      assert_response :not_found
+      get owner_invitation_path(invitation)
+      assert_response :not_found
+      get export_owner_artifact_path(kind: "invitation", id: invitation.id)
       assert_response :not_found
     end
   end
