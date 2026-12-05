@@ -191,9 +191,59 @@ export default class extends Controller {
   // Existing polling detects a committed change. Fetch only the current
   // authorized page and replace read-only results, never the filter forms.
   // A busy/focused/open region is retried on the next existing refresh.
+  // Workspace already uses canonical read-only sections. Keep their outer
+  // nodes, banner, onboarding, consultation panel and dock untouched.
+  async refreshWorkspace(root, participant, controller) {
+    const href = location.href
+    const requestUrl = new URL(href)
+    requestUrl.hash = ""
+    const selectors = [
+      ".ws-hub-metric:nth-child(2)", ".ws-hub-metric:nth-child(3)",
+      "[aria-labelledby='owner-invitation-drafts-heading']",
+      "[aria-labelledby='ws-outgoing']", "[aria-labelledby='ws-intakes']"
+    ]
+    const regions = selectors.map(selector => root.querySelector(selector))
+    if (regions.some(region => !region)) return
+    const safe = () => this.connected && !controller.signal.aborted && !this.submitting &&
+      this.activePage() && !this.embeddedBusy() && root.isConnected && location.href === href &&
+      root.dataset.waSavedTaskParticipant === participant &&
+      !document.querySelector("dialog[open]") &&
+      regions.every(region => region.isConnected && root.contains(region) &&
+        !region.contains(document.activeElement) && !region.querySelector("details[open], [aria-busy='true'], [popover]:popover-open"))
+    if (!safe()) return
+    const response = await fetch(requestUrl, {
+      credentials: "same-origin", cache: "no-store",
+      headers: { Accept: "text/html" }, signal: controller.signal
+    })
+    if (!this.connected || controller.signal.aborted || !root.isConnected || location.href !== href) return
+    if ([401, 403, 404].includes(response.status) || response.redirected) {
+      this.clearBadges()
+      return
+    }
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return
+    const fresh = new DOMParser().parseFromString(await response.text(), "text/html")
+    if (!safe()) return
+    const next = fresh.querySelector("[data-wa-saved-task-surface='workspace']")
+    if (!next || next.dataset.waSavedTaskParticipant !== participant) {
+      this.clearBadges()
+      return
+    }
+    const replacements = selectors.map(selector => next.querySelector(selector))
+    const revision = next.dataset.waSavedTaskRevision
+    if (!revision || replacements.some(region => !region)) return
+    const offset = { left: window.scrollX, top: window.scrollY }
+    regions.forEach((region, index) => {
+      const replacement = replacements[index]
+      if (!region.isEqualNode(replacement)) region.replaceChildren(...replacement.childNodes)
+    })
+    window.scrollTo({ ...offset, behavior: "instant" })
+    root.dataset.waSavedTaskRevision = revision
+  }
+
   async refreshSavedTasks(root, participant, controller) {
     const surface = root.dataset.waSavedTaskSurface
     if (surface?.startsWith("calendar-")) return this.refreshCalendar(root, participant, controller)
+    if (surface === "workspace") return this.refreshWorkspace(root, participant, controller)
     const library = surface === "library"
     if (!library && surface !== "journal") return
     const selector = library ? ".wa-requests__records" : "#activity-results"

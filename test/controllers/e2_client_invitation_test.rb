@@ -1898,6 +1898,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :not_found
       get workspace_path
       assert_response :success
+      assert_select "[data-wa-saved-task-surface='workspace'][data-wa-saved-task-revision=?]", claimed_projection
       assert_select "a[href=?]", project_intake_path(intake), count: 0
       assert_select ".ws-hub-metric strong" do |metrics|
         assert_equal "0", metrics[1].text
@@ -1968,6 +1969,7 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       login(@owner)
       get workspace_path
       assert_response :success
+      assert_select "[data-wa-saved-task-surface='workspace'][data-wa-saved-task-revision=?]", submitted_projection
       assert_select "a[href=?]", project_intake_path(intake), minimum: 1
       assert_select ".ws-hub-metric strong" do |metrics|
         assert_equal "1", metrics[1].text

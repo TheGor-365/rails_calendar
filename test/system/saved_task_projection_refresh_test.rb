@@ -20,6 +20,60 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = @old_pilot
   end
 
+  test "workspace refreshes saved records and bound invitation transitions without replacing navigation" do
+    approved_profile_for(@owner)
+    first = create_task("Synthetic workspace first")
+    visit workspace_path
+    assert_selector "[data-wa-saved-task-surface='workspace']"
+    assert_selector "[data-invitation-draft-id='#{first.id}']"
+    page.execute_script(<<~JS)
+      window.__workspaceDrafts = document.querySelector("[aria-labelledby='owner-invitation-drafts-heading']");
+      window.__workspaceOutgoing = document.querySelector("[aria-labelledby='ws-outgoing']");
+      window.__workspaceUpcoming = document.querySelector("[aria-labelledby='ws-upcoming']");
+      window.__workspaceBanner = document.querySelector(".ws-hub-header");
+      document.querySelector("[data-invitation-draft-id] a").focus();
+    JS
+    second = create_task("Synthetic workspace second")
+    page.execute_script("window.dispatchEvent(new Event('wa:saved-task-committed'))")
+    assert_selector "[data-wa-badge='owner_activity']", text: "2", exact_text: true, wait: 10
+    assert_no_selector "[data-invitation-draft-id='#{second.id}']", wait: 0
+    refresh_calendar
+    assert_selector "[data-invitation-draft-id='#{second.id}']", wait: 10
+
+    recipient = make_test_client("workspace-refresh-recipient@example.test")
+    draft = @workspace.invitation_draft_sessions.create!(creation_key: SecureRandom.hex(16),
+      title: "Synthetic workspace delivery", goal: "Private synthetic source", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Review a synthetic form.", "technical" => "Check validation.", "evidence_ids" => []
+      }] })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft,
+      recipient_id: recipient.id, revision: draft.reload.lock_version, document_number: row.number,
+      package_digest: row.package_digest, client_digest: row.client_digest,
+      project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    refresh_calendar
+    assert_selector "[aria-labelledby='ws-outgoing'] a[href='#{owner_invitation_path(invitation)}']", wait: 10
+    prior_revision = find("[data-wa-saved-task-surface='workspace']")["data-wa-saved-task-revision"]
+    intake = OwnerInvitations::Claim.call(invitation: invitation, client: recipient)
+    assert_kind_of ProjectIntake, intake
+    intake.update!(title: "Unsubmitted synthetic private client edit")
+    refresh_calendar
+    assert_selector "[data-wa-saved-task-surface='workspace']:not([data-wa-saved-task-revision='#{prior_revision}'])", wait: 10
+    assert_no_selector "a[href='#{project_intake_path(intake)}']", wait: 0
+    assert_no_text "Unsubmitted synthetic private client edit"
+    assert_equal "0", all(".ws-hub-metric strong")[1].text
+    assert_current_path workspace_path
+    assert page.evaluate_script(<<~JS)
+      document.querySelector("[aria-labelledby='owner-invitation-drafts-heading']") === window.__workspaceDrafts &&
+      document.querySelector("[aria-labelledby='ws-outgoing']") === window.__workspaceOutgoing &&
+      document.querySelector("[aria-labelledby='ws-upcoming']") === window.__workspaceUpcoming &&
+      document.querySelector(".ws-hub-header") === window.__workspaceBanner
+    JS
+  end
+
   test "library and journal refresh authorized results without replacing filters" do
     first = create_task("Synthetic refresh first")
     visit owner_artifacts_path(kind: "invitation_draft", q: "Synthetic refresh")
