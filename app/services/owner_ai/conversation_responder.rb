@@ -60,19 +60,11 @@ module OwnerAi
         assistant_message.state == "pending"
       raise Unavailable, "Grok disabled" unless OwnerIntelligence::Grok.enabled?
 
-      profile = @workspace.professional_profile
+      context = ApprovedProfileContext.new(workspace: @workspace)
+      profile = context.profile
       raise Unavailable, "Owner profile missing" unless profile
-      snapshot = profile.approved_snapshot if profile.onboarding_state == "approved" &&
-        profile.professional_capability_corrections.none?
-      public_facts = if snapshot&.payload.is_a?(Hash)
-        {
-          "headline" => snapshot.payload["headline"],
-          "public_summary" => snapshot.payload["public_summary_draft"].presence ||
-            snapshot.payload["public_summary"]
-        }.compact
-      else
-        {}
-      end
+      snapshot = context.snapshot
+      public_facts = context.public_facts
 
       history = conversation.owner_ai_messages
         .where(state: "settled", role: %w[owner assistant])

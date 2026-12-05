@@ -36,17 +36,16 @@ module OwnerAi
 
     def initialize(workspace:)
       @workspace = workspace
-      @profile = workspace.professional_profile
     end
 
     def generate!(operation:, brief:, parent: nil, include_catalogue: false)
       definition = OperationRegistry.fetch(operation)
       raise Unavailable, "Operation not permitted" unless definition
       raise Unavailable, "AI is disabled" unless OwnerIntelligence::Grok.enabled?
-      snapshot = @profile&.approved_snapshot
-      raise Unavailable, "Approved owner profile required" unless
-        snapshot && @profile.onboarding_state == "approved" &&
-        @profile.professional_capability_corrections.none?
+      context = ApprovedProfileContext.new(workspace: @workspace)
+      @profile = context.profile
+      snapshot = context.snapshot
+      raise Unavailable, "Approved owner profile required" unless snapshot
 
       text = brief.to_s.strip
       raise Unavailable, "Brief must be 12-1200 characters" unless text.length.between?(12, 1200)
@@ -61,18 +60,7 @@ module OwnerAi
         turn = parent.result.fetch("turn", 1).to_i + 1
         raise Unavailable, "Start a new draft after four turns" unless turn.between?(2, 4)
       end
-      # Approved profile compiler stores the owner-approved shareable public
-      # summary as public_summary_draft. Composer previously looked for the
-      # legacy public_summary key and silently omitted this owner-approved fact.
-      source = if snapshot.payload.is_a?(Hash)
-        {
-          "headline" => snapshot.payload["headline"],
-          "public_summary" => snapshot.payload["public_summary_draft"].presence ||
-            snapshot.payload["public_summary"]
-        }.compact
-      else
-        {}
-      end
+      source = context.public_facts
       payload = JSON.generate(
         "purpose" => operation.to_s,
         "task" => text,

@@ -175,6 +175,43 @@ class OwnerAiAssistantTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "both owner AI contours read current approved public facts without cached profile or private fields" do
+    cached_workspace = Workspace.find(@workspace.id)
+    cached_profile = cached_workspace.professional_profile
+    assert_equal "approved", cached_profile.onboarding_state
+    composer = OwnerAi::Composer.new(workspace: cached_workspace)
+
+    assert_no_difference("AiSpendEntry.count") do
+      assert_equal 1, OwnerAi::ApprovedProfileContext.new(workspace: cached_workspace).snapshot.version
+
+      # A separate instance represents a change committed by another request.
+      @profile.professional_context_snapshots.create!(
+        version: 2, digest: Digest::SHA256.hexdigest("current-public-facts-v2"),
+        payload: { "headline" => "Current fictional headline",
+                   "public_summary_draft" => "Current approved fictional summary",
+                   "private_summary" => "OWNER_PRIVATE_NOT_IN_AI_CONTEXT" },
+        approved_at: Time.current
+      )
+      context = OwnerAi::ApprovedProfileContext.new(workspace: cached_workspace)
+      assert_equal 2, context.snapshot.version
+      assert_equal({ "headline" => "Current fictional headline",
+                     "public_summary" => "Current approved fictional summary" }, context.public_facts)
+      refute_includes JSON.generate(context.public_facts), "OWNER_PRIVATE_NOT_IN_AI_CONTEXT"
+      refute_equal @foreign_profile.id, context.profile.id
+
+      @profile.update!(onboarding_state: "draft")
+      assert_equal "approved", cached_profile.onboarding_state
+      revoked = OwnerAi::ApprovedProfileContext.new(workspace: cached_workspace)
+      assert_nil revoked.snapshot
+      assert_empty revoked.public_facts
+      OwnerIntelligence::Grok.stub(:enabled?, true) do
+        assert_raises(OwnerAi::Composer::Unavailable) do
+          composer.generate!(operation: "service_copy", brief: "Draft a fictional Rails service")
+        end
+      end
+    end
+  end
+
   test "catalogue context excludes drafts foreign services private fields and stale snapshots" do
     catalogue = OwnerServices::Catalogue.new(workspace: @workspace)
     offering = catalogue.create_draft!(service_fields(@profile.professional_capabilities.first, title: "Public synthetic Rails service"))

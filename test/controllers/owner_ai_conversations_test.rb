@@ -237,6 +237,13 @@ class OwnerAiConversationsTest < ActionDispatch::IntegrationTest
 
     patch rename_owner_ai_conversation_path(thread), params: { title: "Manual Rails troubleshooting" }
     assert_redirected_to owner_ai_conversation_path(thread)
+    profile.professional_context_snapshots.create!(
+      version: 3, digest: Digest::SHA256.hexdigest("chat-approved-public-v3"),
+      approved_at: Time.current,
+      payload: { "headline" => "Updated synthetic Rails owner",
+                 "public_summary_draft" => "Updated approved technical scope",
+                 "private_summary" => "NEW_PRIVATE_FACT_NOT_SENT" }
+    )
     question2 = { request_id: SecureRandom.uuid, intent: "ai", paid_consent: "1",
                   body: "The fictional bug only happens after Turbo navigation. Refine the plan." }
     OwnerIntelligence::Grok.stub(:enabled?, true) do
@@ -255,6 +262,9 @@ class OwnerAiConversationsTest < ActionDispatch::IntegrationTest
     assert_equal 2, sent.size
     assert_equal "Manual Rails troubleshooting", thread.reload.title
     followup = JSON.parse(sent.last.fetch("input").last.fetch("content"))
+    assert_equal 3, followup.fetch("approved_profile_version")
+    assert_equal "Updated approved technical scope", followup.fetch("approved_public_facts").fetch("public_summary")
+    refute_includes JSON.generate(followup.fetch("approved_public_facts")), "NEW_PRIVATE_FACT_NOT_SENT"
     assert_equal 2, followup.fetch("previous_turns").size
     assert_includes followup.fetch("previous_turns").last.fetch("text"), "Inspect sanitized logs"
     assert_equal 4, thread.owner_ai_messages.count
