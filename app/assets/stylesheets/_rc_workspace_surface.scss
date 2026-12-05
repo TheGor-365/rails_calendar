@@ -651,9 +651,9 @@ body.app-shell {
 }
 
 
-// AI4.5b Composer: canonical document anatomy and compact controls.
+// AI4.5b: shared canonical document anatomy (owner and recipient).
 // Existing White Atlas tokens; no dock/global changes.
-.wa-inv-workspace {
+.wa-inv-workspace, .wa-client-document {
   .wa-inv-workspace__document-card {
     display: flex; flex-direction: column; min-width: 0; gap: .85rem;
     padding: 1rem; border: 1px solid var(--ws-border); border-radius: 14px;
@@ -667,7 +667,7 @@ body.app-shell {
     border: 1px solid var(--ws-border); border-radius: 12px; background: var(--ws-paper);
   }
   .wa-inv-workspace__requirement-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; min-width: 0; }
-  .wa-inv-workspace__requirement-head h5 { margin: 0; font-size: .88rem; font-weight: 780; overflow-wrap: anywhere; }
+  .wa-inv-workspace__requirement-head h4, .wa-inv-workspace__requirement-head h5 { margin: 0; font-size: .88rem; font-weight: 780; overflow-wrap: anywhere; }
   .wa-inv-workspace__requirement-state {
     font-size: .75rem; font-weight: 700; color: var(--ws-teal-deep);
     border-radius: 8px; background: var(--ws-teal-wash); padding: .25rem .5rem; overflow-wrap: anywhere;
@@ -712,3 +712,16 @@ body.app-shell {
     .wa-inv-workspace__info > summary::after, .wa-inv-workspace__compact-input { transition: none; }
   }
 }
+
+.wa-client-document {
+  margin-top: 1rem; padding: 1rem; min-width: 0;
+  background: var(--ws-canvas); border: 1px solid var(--ws-border); border-radius: 14px;
+}
+.wa-client-document__header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: .85rem; }
+.wa-client-document__header h3 { display: flex; gap: .55rem; align-items: center; font-size: .95rem; font-weight: 800; margin: 0; }
+.wa-client-document .wa-inv-workspace__doc { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; color: var(--ws-ink); }
+.wa-e2-entry__proposal > h2 { overflow-wrap: anywhere; }
+.wa-e2-entry__guidance { display: grid; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1rem; }
+.wa-e2-entry__guidance li { display: flex; align-items: start; gap: .6rem; color: var(--ws-ink); font-size: .87rem; line-height: 1.55; }
+.wa-e2-entry__guidance .bi { color: var(--ws-teal); flex: 0 0 auto; }
+@media (max-width: 600px) { .wa-client-document { padding: .75rem; } }

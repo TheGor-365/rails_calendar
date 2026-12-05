@@ -356,6 +356,17 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     assert_raises(ActiveRecord::RecordNotFound) do
       OwnerAi::TaskContext.read(owner: @other, draft_id: draft.id)
     end
+    assert_no_difference ["AiSpendEntry.count", "ProjectIntake.count", "ClientRequestInvitation.count"] do
+      get addressed_client_invitation_path(invitation)
+      assert_response :success
+      assert_select ".wa-client-document .wa-inv-workspace__requirement", count: 1
+      assert_select ".wa-client-document .wa-prose", text: "Private synthetic client document."
+      assert_select ".wa-client-document details:not([open]) pre", count: 1
+      assert_select ".wa-e2-entry__guidance li", count: 3
+      refute_includes response.body, draft.goal
+      refute_includes response.body, row.owner_digest
+      refute_includes response.body, invitation.token_digest
+    end
     post claim_addressed_client_invitation_path(invitation)
     assert_response :see_other
     intake = invitation.reload.project_intake
