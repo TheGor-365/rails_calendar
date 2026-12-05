@@ -2039,6 +2039,10 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get project_intake_path(intake)
       assert_response :success
       assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
+      assert_no_difference ["IntakeSpecVersion.count", "AiSpendEntry.count"] do
+        post draft_spec_admin_project_intake_path(intake)
+        assert_response :conflict
+      end
       sign_out
       # A separate synthetic network participant, not a rate-limit bypass in app code.
       # Five logins on the default IP already exercised the normal limiter.

@@ -24,6 +24,9 @@ module Admin
     end
 
     def draft_spec
+      # A contextual receipt is not a client-authored goal. The legacy
+      # template/provider must not interpret it as the agreed requirements.
+      return head :conflict if contextual_spec_pending?
       return head :conflict if @intake.client_message_count.zero?
 
       content, source = Intake::Grok.new(@intake).draft_spec
@@ -140,6 +143,19 @@ module Admin
     end
 
     private
+
+    def contextual_spec_pending?
+      invitation = @intake.client_request_invitation
+      return false unless invitation&.document_bound?
+
+      prefix = Intake::ContextualDiscovery::PREFIX
+      typed = @intake.intake_answers.where("left(question_key, ?) = ?", prefix.length, prefix).exists?
+      # Preserve the already-submitted legacy bound flow, but fail closed on
+      # an incomplete/corrupt typed receipt even if its answer rows are absent.
+      typed || !ClientRequestInvitation::FACT_KEYS.all? { |key|
+        %w[confirmed unknown].include?(invitation.fact_state(key))
+      }
+    end
 
     def next_work_day(date)
       day = date

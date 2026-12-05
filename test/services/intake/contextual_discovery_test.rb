@@ -134,6 +134,39 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
     assert_raises(Intake::ContextualDiscovery::Stale) { @service.review }
   end
 
+  test "submitted contextual candidates retain block and answer lineage without inventing scope or criteria" do
+    plan = @service.plan
+    decisions = %w[retain delegate retain_exclusion]
+    plan.fetch("questions").zip(decisions).each do |item, option|
+      @service.save!(context_digest: plan.fetch("digest"), question_id: item.fetch("id"),
+        option_id: option, note: option == "delegate" ? "Check staging access." : "", base_revision: 0)
+    end
+    assert_raises(ActiveRecord::RecordNotFound) do
+      Intake::RequirementCandidates.from_submitted_context(intake: @intake, owner: @owner)
+    end
+    @invitation.update!(submitted_at: Time.current)
+    @intake.reload
+    assert_raises(ActiveRecord::RecordNotFound) do
+      Intake::RequirementCandidates.from_submitted_context(intake: @intake, owner: @foreign)
+    end
+    assert_no_difference ["IntakeScopeRevision.count", "IntakeRequirementSet.count",
+                          "IntakeSpecVersion.count", "AiSpendEntry.count", "ActivityEvent.count"] do
+      projection = Intake::RequirementCandidates.from_submitted_context(intake: @intake, owner: @owner)
+      assert_equal Intake::ContextualDiscovery.receipt_digest(@service.review), projection.fetch("receipt_digest")
+      assert_equal projection, Intake::RequirementCandidates.from_submitted_context(intake: @intake, owner: @owner)
+      rows = projection.fetch("requirements")
+      assert_equal %w[R-1 R-2 R-3], rows.pluck("id")
+      assert_equal %w[suggested unknown excluded], rows.pluck("status")
+      assert_equal decisions, rows.pluck("client_decision")
+      assert_equal "Check staging access.", rows.second.fetch("client_note")
+      assert_equal "One booking per available slot.", rows.first.fetch("statement")
+      assert rows.all? { |row| row.fetch("acceptance_criteria").empty? }
+      assert rows.all? { |row| row.dig("source", "answer_revision") == 1 && row.dig("source", "revision_id") == @row.id }
+      refute_includes projection.to_json, @draft.goal
+      refute_includes projection.to_json, @row.owner_digest
+    end
+  end
+
   test "submitted or corrupted source cannot be changed" do
     plan = @service.plan
     args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),

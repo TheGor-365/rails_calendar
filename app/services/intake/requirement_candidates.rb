@@ -5,6 +5,46 @@ module Intake
   class RequirementCandidates
     MAX_ROWS = 12
 
+    # V2.4 typed candidate projection, not a persisted legacy scope revision.
+    # Only submitted, recipient-authored decisions are eligible. Preserve the
+    # invitation block IDs and answer revisions instead of flattening to the
+    # twelve legacy text sections or inventing acceptance tests.
+    def self.from_submitted_context(intake:, owner:)
+      review = ContextualDiscovery.submitted_for_owner(intake: intake, owner: owner)
+      unless review.fetch("question_count").positive? &&
+             review.fetch("answered_count") == review.fetch("question_count")
+        raise ContextualDiscovery::Invalid, "Incomplete contextual submission"
+      end
+
+      rows = review.fetch("questions").map do |item|
+        answer = item.fetch("answer")
+        decision = answer.fetch("option_id")
+        status = case decision
+        when "retain" then "suggested"
+        when "exclude", "retain_exclusion" then "excluded"
+        when "unknown", "delegate", "clarify", "reconsider" then "unknown"
+        else raise ContextualDiscovery::Invalid, "Unsupported decision"
+        end
+        {
+          "id" => item.dig("source", "block_id"),
+          "source" => item.fetch("source").merge(
+            "type" => "contextual_answer", "question_id" => item.fetch("id"),
+            "answer_revision" => answer.fetch("revision"), "author_role" => "client"),
+          "statement" => item.fetch("text"),
+          "status" => status,
+          "client_decision" => decision,
+          "client_note" => answer.fetch("note"),
+          "acceptance_criteria" => []
+        }
+      end
+      {
+        "version" => "contextual_candidates_v1",
+        "receipt_digest" => ContextualDiscovery.receipt_digest(review),
+        "project_type" => review.fetch("project_type"),
+        "requirements" => rows
+      }
+    end
+
     def initialize(scope_revision:, previous_sets: [])
       @scope_revision = scope_revision
       @previous_sets = previous_sets
