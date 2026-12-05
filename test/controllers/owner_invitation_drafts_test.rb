@@ -147,6 +147,74 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "task context review binds exact scoped metadata purpose brief profile and expiry without spending" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: "7" * 32, title: "PRIVATE_TASK_TITLE", goal: "PRIVATE_OWNER_GOAL", locale: "en")
+    foreign = @other.owner_workspace.invitation_draft_sessions.create!(
+      creation_key: "6" * 32, title: "Foreign task", goal: "Foreign private goal", locale: "en")
+    path = task_context_review_owner_invitation_draft_path(draft)
+    brief = "Outline a fictional next step using saved task metadata."
+    input = { operation: "plan_outline", brief: brief }
+    post path, params: input, as: :json
+    assert_response :unauthorized
+    login(@owner)
+    assert_no_difference ["AiSpendEntry.count", "InvitationDraftSession.count",
+      "ClientRequestInvitation.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      post path, params: input, as: :json
+      assert_response :success
+      assert_equal "no-store", response.headers["Cache-Control"]
+      assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
+      review = data
+      assert_equal "not_authorized", review.fetch("provider_sharing")
+      assert_equal 1, review.fetch("approved_profile_version")
+      preview = review.fetch("provider_preview")
+      assert_equal %w[latest_document_number more_receipts receipts task_revision task_state version], preview.keys.sort
+      refute_includes JSON.generate(preview), draft.title
+      refute_includes JSON.generate(preview), draft.goal
+      args = { owner: @owner, draft_id: draft.id, operation: "plan_outline", brief: brief,
+        review_token: review.fetch("review_token"), share_approved: true, paid_consent: true }
+      assert_equal preview, OwnerAi::TaskContextReview.authorize!(**args)
+
+      [{ share_approved: false }, { share_approved: "true" }, { paid_consent: false },
+       { owner: @other }, { owner: @client }, { draft_id: foreign.id },
+       { operation: "service_copy" }, { review_token: args.fetch(:review_token) + "tampered" }].each do |change|
+        assert_raises(InvitationDraftSession::Invalid) do
+          OwnerAi::TaskContextReview.authorize!(**args.merge(change))
+        end
+      end
+      assert_raises(InvitationDraftSession::Conflict) do
+        OwnerAi::TaskContextReview.authorize!(**args.merge(brief: "Changed fictional task plan"))
+      end
+      travel 11.minutes do
+        assert_raises(InvitationDraftSession::Invalid) do
+          OwnerAi::TaskContextReview.authorize!(**args)
+        end
+      end
+      draft.update!(goal: "Changed owner goal")
+      assert_raises(InvitationDraftSession::Conflict) do
+        OwnerAi::TaskContextReview.authorize!(**args)
+      end
+      post path, params: input, as: :json
+      assert_response :success
+      fresh = args.merge(review_token: data.fetch("review_token"))
+      assert_equal data.fetch("provider_preview"), OwnerAi::TaskContextReview.authorize!(**fresh)
+      @profile.update!(onboarding_state: "draft")
+      assert_raises(InvitationDraftSession::Conflict) do
+        OwnerAi::TaskContextReview.authorize!(**fresh)
+      end
+      post task_context_review_owner_invitation_draft_path(foreign), params: input, as: :json
+      assert_response :not_found
+      post path, params: input.merge(operation: "service_copy"), as: :json
+      assert_response :unprocessable_entity
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      post path, params: input, as: :json
+      assert_response :not_found
+      assert_raises(InvitationDraftSession::Invalid) do
+        OwnerAi::TaskContextReview.authorize!(**fresh)
+      end
+    end
+  end
+
   test "local owner task context reads canonical receipt states without private client edits or provider spend" do
     draft = @workspace.invitation_draft_sessions.create!(
       creation_key: "9" * 32, title: "Private synthetic task title",

@@ -95,6 +95,7 @@ Rails.application.routes.draw do
     get :revisions, on: :member
     get :delivery_preview, on: :member
     post :delivery_review, on: :member
+    post :task_context_review, on: :member
     post :deliver, on: :member
     get "revisions/:number/:audience", action: :document, as: :document, on: :member
   end

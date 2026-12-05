@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show delivery_preview delivery_review deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show delivery_preview delivery_review task_context_review deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -24,6 +24,16 @@ class OwnerInvitationDraftsController < ApplicationController
     end
     render json: InvitationDraft::DeliveryReview.prepare(owner: current_user, draft: @draft,
       recipient_email: params[:recipient_email], project_type: params[:project_type])
+  end
+
+  def task_context_review
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if SignupRateWindow.blocked?(purpose: "owner_ai_task_review",
+        identifier: current_user.id.to_s, seconds: 60, limit: 10)
+      return head :too_many_requests
+    end
+    render json: OwnerAi::TaskContextReview.prepare(owner: current_user, draft_id: @draft.id,
+      operation: params[:operation], brief: params[:brief])
   end
 
   def deliver
