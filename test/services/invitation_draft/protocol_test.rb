@@ -49,9 +49,11 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
         assert_includes body, InvitationDraft::DecisionCatalog.label("single_booking", locale: locale)
         assert_includes body, InvitationDraft::DecisionCatalog.label("multiple_seats", locale: locale)
       end
-      InvitationDraft::DecisionCatalog.options("booking_capacity_v1").each do |option|
-        assert_equal InvitationDraft::DecisionCatalog.label(option, locale: locale),
-          I18n.t("contextual_intake.options.#{option}", locale: locale)
+      InvitationDraft::DecisionCatalog::KINDS.each_key do |kind|
+        InvitationDraft::DecisionCatalog.options(kind).each do |option|
+          assert_equal InvitationDraft::DecisionCatalog.label(option, locale: locale),
+            I18n.t("contextual_intake.options.#{option}", locale: locale)
+        end
       end
     end
     assert_raises(ArgumentError) do

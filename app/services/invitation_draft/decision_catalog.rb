@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module InvitationDraft
   # Immutable v1 vocabulary for explicitly approved unresolved decision blocks.
   # Never infer a decision kind from arbitrary prose or an owner's private goal.
