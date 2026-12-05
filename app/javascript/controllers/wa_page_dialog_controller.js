@@ -16,10 +16,20 @@ const MODAL_AREAS = [
   ["calendar", /^\/calendar\/hour\/?$/],
   ["calendar", /^\/consultations(?:\/(?:new|\d+(?:\/edit)?))?\/?$/],
   ["intakes", /^\/admin\/project_intakes(?:\/\d+(?:\/edit_spec)?)?\/?$/],
-  ["invitations", /^\/workspace\/invitations(?:\/\d+)?\/?$/]
+  ["invitations", /^\/workspace\/invitations(?:\/\d+)?\/?$/],
+  ["task-plan", /^\/workspace\/invitation-drafts\/\d+\/task_(?:plan_page|context_review|plan_result|plan)(?:\.html)?\/?$/]
 ]
 
 const areaFor = path => MODAL_AREAS.find(([, pattern]) => pattern.test(path))?.[0]
+// Primary roots must never become nested pages. Existing explicitly embedded
+// cabinet workflows retain their established dual-use destinations.
+const primaryPath = path => /^\/(?:workspace(?:\/cabinet|\/invitation-composer)?|client(?:\/cabinet|\/calendar\/day)?|calendar\/day|services|sign_in|admin\/login)?\/?$/.test(path)
+const canonicalSearch = url => {
+  const params = new URLSearchParams(url.search)
+  for (const key of [...params.keys()]) if (key.startsWith("utm_")) params.delete(key)
+  params.sort()
+  return params.toString()
+}
 
 // Explicit authenticated download endpoints. Leave their normal browser behavior
 // intact so Content-Disposition and Rails authorization remain authoritative.
@@ -36,7 +46,7 @@ const isDownload = path => DOWNLOAD_PATHS.some(pattern => pattern.test(path))
 function sameParentDestination(url, parentHref) {
   if (!parentHref) return false
   const parent = new URL(parentHref)
-  return url.pathname === parent.pathname && url.search === parent.search
+  return url.pathname === parent.pathname && canonicalSearch(url) === canonicalSearch(parent)
 }
 
 function eligibleLink(link, event) {
@@ -53,6 +63,7 @@ function intentFor(url, currentHref, parentHref, explicitModal = false, download
   if (url.href === current.href || (url.pathname === current.pathname &&
       url.search === current.search && url.hash)) return "LOCAL_ACTION"
   if (sameParentDestination(url, parentHref)) return "CLOSE_TO_PARENT"
+  if (primaryPath(url.pathname)) return "NAVIGATE_PARENT"
   const destinationArea = areaFor(url.pathname)
   const currentArea = areaFor(current.pathname)
   if (destinationArea && currentArea === destinationArea) return "LOCAL_WORKFLOW"
@@ -132,7 +143,7 @@ export default class extends Controller {
     if (!link?.hasAttribute("data-wa-page-dialog") || link.hasAttribute("download") ||
         !eligibleLink(link, event) || this.dialogTarget.open) return
     const url = new URL(link.href, location.href)
-    if (url.origin !== location.origin || !areaFor(url.pathname)) return
+    if (url.origin !== location.origin || primaryPath(url.pathname) || !areaFor(url.pathname)) return
 
     event.preventDefault()
     this.opener = link
@@ -235,7 +246,7 @@ export default class extends Controller {
     if (!this.pendingForms.has(form) || this.pendingForms.size !== 1 ||
         !response?.succeeded || !response.redirected || !response.isHTML || event.defaultPrevented) return
     const url = response.location
-    if (url.origin !== location.origin || !areaFor(url.pathname)) return
+    if (url.origin !== location.origin || primaryPath(url.pathname) || !areaFor(url.pathname)) return
     this.clearMutationRedirect()
     this.mutationRedirect = { form, href: url.href }
     // submit-end can precede the asynchronous HTML read and before-visit.
@@ -396,7 +407,7 @@ export default class extends Controller {
     if (!areaFor(url.pathname)) {
       // Only recognized top-level GET destinations can escape after a server
       // redirect. Unknown URLs may be mutation endpoints rendering errors.
-      const topLevel = /^\/(?:sign_in|admin\/login|workspace|workspace\/cabinet|client|client\/cabinet|calendar\/day|services)?\/?$/.test(url.pathname)
+      const topLevel = primaryPath(url.pathname)
       if (source) delete this.pageTarget.dataset.waMutationSource
       if (topLevel) this.close(() => window.location.assign(url.href))
       return

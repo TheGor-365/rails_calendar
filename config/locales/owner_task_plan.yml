@@ -47,7 +47,9 @@
         "conflict": "The reviewed context changed. Review the current information again.",
         "unprocessable_entity": "Review the input and give both explicit consents.",
         "service_unavailable": "AI request unavailable. Check history and the task budget; do not automatically retry an uncertain attempt."
-      }
+      },
+      "share_warning": "The reviewed information is shared with the AI provider only after explicit confirmation.",
+      "pay_warning": "The paid request uses the existing task budget. Actual charges may exceed the reservation."
     }
   },
   "ru": {
@@ -98,7 +100,9 @@
         "conflict": "Проверенный контекст изменился. Проверьте актуальные данные заново.",
         "unprocessable_entity": "Проверьте ввод и подтвердите оба согласия.",
         "service_unavailable": "AI-запрос недоступен. Проверьте историю и бюджет; не повторяйте автоматически неопределённую попытку."
-      }
+      },
+      "share_warning": "Проверенная информация передаётся AI-провайдеру только после явного подтверждения.",
+      "pay_warning": "Платный запрос использует бюджет задачи. Фактическое списание может превысить резерв."
     }
   },
   "hy": {
@@ -149,7 +153,9 @@
         "conflict": "Համատեքստը փոխվել է։ Կրկին ստուգեք ընթացիկ տվյալները։",
         "unprocessable_entity": "Ստուգեք մուտքագրված տվյալները և հաստատեք երկու համաձայնությունները։",
         "service_unavailable": "AI հարցումն անհասանելի է։ Ստուգեք պատմությունը և բյուջեն, անորոշ փորձը ինքնաբերաբար մի կրկնեք։"
-      }
+      },
+      "share_warning": "Ստուգված տվյալները փոխանցվում են AI մատակարարին միայն հստակ հաստատումից հետո։",
+      "pay_warning": "Վճարովի հարցումն օգտագործում է առաջադրանքի բյուջեն։ Փաստացի գանձումը կարող է գերազանցել պահուստը։"
     }
   },
   "es": {
@@ -200,7 +206,9 @@
         "conflict": "El contexto revisado ha cambiado. Revise los datos actuales.",
         "unprocessable_entity": "Revise los datos y confirme ambos consentimientos.",
         "service_unavailable": "Solicitud de IA no disponible. Revise el historial y el presupuesto; no repita automáticamente un intento incierto."
-      }
+      },
+      "share_warning": "La información revisada se comparte con el proveedor de IA solo tras la confirmación explícita.",
+      "pay_warning": "La solicitud de pago usa el presupuesto de la tarea. El cargo real puede superar la reserva."
     }
   }
 }

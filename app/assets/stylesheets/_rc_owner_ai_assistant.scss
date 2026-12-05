@@ -1331,3 +1331,31 @@
   border-color: #b7ddd5;
   color: var(--ws-teal-deep);
 }
+
+// Task-plan modal: use White Atlas surfaces, type, icon tiles and motion.
+.wa-task-plan { min-width: 0; }
+.wa-task-plan__panel { padding: clamp(.85rem, 2vw, 1.5rem); min-width: 0; }
+.wa-task-plan .wa-ai-page__heading h2 { overflow-wrap: anywhere; }
+.wa-task-plan textarea.wa-compact-input[data-controller~="wa-autogrow"] {
+  min-height: 2.8rem; max-height: 35dvh; resize: none;
+  font-size: .88rem; transition: height .2s var(--ws-easing);
+}
+.wa-task-plan__grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }
+.wa-task-plan__card {
+  min-width: 0; padding: 1rem; border: 1px solid var(--ws-border);
+  border-radius: 14px; background: var(--ws-canvas); box-shadow: var(--ws-shadow);
+}
+.wa-task-plan__card--wide { grid-column: 1 / -1; }
+.wa-task-plan__card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 800; margin: 0 0 .75rem; color: var(--ws-teal-deep); }
+.wa-task-plan__card small { display: block; font-size: .75rem; font-weight: 700; color: var(--ws-muted); }
+.wa-task-plan__card p { font-size: .88rem; line-height: 1.6; overflow-wrap: anywhere; margin: .25rem 0 .75rem; }
+.wa-task-plan__card p:last-child { margin-bottom: 0; }
+.wa-task-plan__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.wa-task-plan__footer { display: grid; gap: .75rem; border-top: 1px solid var(--ws-border); margin-top: 1rem; padding-top: 1rem; }
+.wa-task-plan__info { min-width: 0; }
+.wa-task-plan__info summary { display: inline-flex; list-style: none; min-width: 44px; min-height: 44px; justify-content: center; }
+.wa-task-plan__info summary::-webkit-details-marker { display: none; }
+.wa-task-plan__info > div { padding: .8rem 0 0; color: var(--ws-muted); font-size: .77rem; line-height: 1.6; overflow-wrap: anywhere; }
+.wa-task-plan__info p { margin: 0 0 .45rem; }
+@media (max-width: 767.98px) { .wa-task-plan__grid { grid-template-columns: minmax(0,1fr); } }
+@media (prefers-reduced-motion: reduce) { .wa-task-plan textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; } }

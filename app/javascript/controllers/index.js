@@ -101,3 +101,6 @@ application.register("wa-badges", WaBadgesController)
 
 import WaInvitationWorkspaceController from "./wa_invitation_workspace_controller"
 application.register("wa-invitation-workspace", WaInvitationWorkspaceController)
+
+import WaTaskPlanController from "./wa_task_plan_controller"
+application.register("wa-task-plan", WaTaskPlanController)

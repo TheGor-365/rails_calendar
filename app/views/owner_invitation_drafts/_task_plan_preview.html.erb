@@ -1,0 +1,51 @@
+<section class="surface-panel wa-task-plan__panel mb-3" id="task-plan-preview" aria-labelledby="task-plan-preview-heading">
+  <div class="wa-ai-page__heading">
+    <span class="wa-ai-page__icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+    <h2 id="task-plan-preview-heading"><%= t("task_plan.preview") %></h2>
+  </div>
+  <div class="wa-task-plan__grid">
+    <article class="wa-task-plan__card wa-task-plan__card--wide">
+      <h3><%= rc_icon_label("chat-left-text", t("task_plan.brief")) %></h3>
+      <p><%= @brief %></p>
+    </article>
+    <article class="wa-task-plan__card">
+      <h3><%= rc_icon_label("person-vcard", t("task_plan.profile_version")) %> <span class="rc-status-pill">v<%= @review.fetch("approved_profile_version") %></span></h3>
+      <% @review.fetch("approved_public_facts").each do |key, value| %>
+        <small><%= t("task_plan.facts.#{key}") %></small><p><%= value %></p>
+      <% end %>
+    </article>
+    <% metadata = @review.fetch("provider_preview") %>
+    <article class="wa-task-plan__card">
+      <h3><%= rc_icon_label("clipboard-check", t("task_plan.revision")) %> <span class="rc-status-pill">v<%= metadata.fetch("task_revision") %></span></h3>
+      <small><%= t("task_plan.state") %></small><p><%= t("invitation_workspace.state_#{metadata.fetch("task_state")}") %></p>
+      <small><%= t("task_plan.document_version") %></small><p><%= metadata["latest_document_number"] || t("task_plan.none") %></p>
+      <h3><%= rc_icon_label("envelope-check", t("task_plan.receipts")) %></h3>
+      <% if metadata.fetch("receipts").empty? %><p class="rc-hint"><%= t("task_plan.none") %></p><% else %>
+        <div class="wa-record-list"><% metadata.fetch("receipts").each do |receipt| %>
+          <div class="wa-record-row wa-record-row--static"><span class="wa-record-row__icon"><i class="bi bi-envelope" aria-hidden="true"></i></span><span class="wa-record-row__title"><%= t("task_plan.document_version") %> <%= receipt.fetch("document_number") %></span><span class="wa-record-row__meta"><%= t("task_plan.receipt_states.#{receipt.fetch("state")}") %></span></div>
+        <% end %></div>
+      <% end %>
+      <% if metadata.fetch("more_receipts") %><p class="rc-hint"><%= t("task_plan.more_receipts") %></p><% end %>
+    </article>
+  </div>
+  <div class="wa-task-plan__footer">
+    <%= form_with url: task_plan_owner_invitation_draft_path(@draft, format: :html), method: :post, data: { turbo: false, action: "submit->wa-task-plan#paid", task_plan_message: [t("task_plan.share"), t("task_plan.pay"), t("task_plan.budget_remaining", amount: format("$%.2f", @plan_budget.fetch(:remaining_ticks).to_f / AiSpendLedger::USD_TICKS))].join(" ") }, class: "wa-task-plan__actions", id: "task-plan-confirm" do %>
+      <%= hidden_field_tag :review_token, @review.fetch("review_token") %>
+      <%= hidden_field_tag :brief, @brief %>
+      <%= hidden_field_tag :share_approved, "0" %>
+      <%= hidden_field_tag :paid_consent, "0" %>
+      <%= button_tag type: "submit", class: "rc-action rc-action--primary", disabled: !@plan_ready, aria: { describedby: "task-plan-policy" } do %><%= rc_icon_label("stars", t("task_plan.generate")) %><% end %>
+      <%= link_to t("task_plan.cancel"), task_plan_page_owner_invitation_draft_path(@draft, format: :html), class: "rc-action rc-action--quiet", data: { action: "click->wa-task-plan#cancel" } %>
+    <% end %>
+    <details class="wa-task-plan__info" data-controller="wa-accordion">
+      <summary class="rc-action rc-action--quiet" aria-label="<%= t("task_plan.preview") %>" data-action="click->wa-accordion#toggle"><i class="bi bi-info-circle" aria-hidden="true"></i></summary>
+      <div id="task-plan-policy" data-wa-accordion-target="content">
+        <p><%= t("task_plan.preview_hint") %></p>
+        <p><%= t("task_plan.share_warning") %></p>
+        <p><%= t("task_plan.pay_warning") %></p>
+        <p><%= t("task_plan.budget_remaining", amount: format("$%.2f", @plan_budget.fetch(:remaining_ticks).to_f / AiSpendLedger::USD_TICKS)) %></p>
+        <% unless @plan_ready %><p><%= t("task_plan.unavailable") %></p><% end %>
+      </div>
+    </details>
+  </div>
+</section>
