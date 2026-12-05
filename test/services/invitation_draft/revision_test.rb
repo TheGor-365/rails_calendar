@@ -93,6 +93,40 @@ class InvitationDraftRevisionTest < ActiveSupport::TestCase
     end
   end
 
+  test "delivery preview is exact owner-scoped latest pair without approval or writes" do
+    row = persist
+    version = @draft.reload.lock_version
+    assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count",
+      "ProjectIntake.count", "InvitationDraftRevision.count", "ActivityEvent.count"] do
+      preview = InvitationDraft::DeliveryPreview.call(owner: @owner, draft: @draft)
+      assert_equal({ draft_id: @draft.id, draft_revision: version,
+        document_number: row.number, package_digest: row.package_digest,
+        client_digest: row.client_digest, locale: row.locale,
+        client_document: row.client_document, approval_required: true }, preview)
+      assert_equal version, @draft.reload.lock_version
+      other = make_test_owner("delivery-foreign@example.test")
+      assert_raises(InvitationDraftSession::Invalid) do
+        InvitationDraft::DeliveryPreview.call(owner: other, draft: @draft)
+      end
+    end
+  end
+
+  test "delivery preview rejects missing package and stale source or context" do
+    assert_raises(InvitationDraftSession::Conflict) do
+      InvitationDraft::DeliveryPreview.call(owner: @owner, draft: @draft)
+    end
+    persist
+    @draft.update!(goal: "Changed scope after composition")
+    assert_raises(InvitationDraftSession::Conflict) do
+      InvitationDraft::DeliveryPreview.call(owner: @owner, draft: @draft)
+    end
+    persist
+    approved_profile_for(@owner, version: 2)
+    assert_raises(InvitationDraftSession::Conflict) do
+      InvitationDraft::DeliveryPreview.call(owner: @owner, draft: @draft)
+    end
+  end
+
   private
 
   def persist(payload: @payload, context: @context, revision: @draft.reload.lock_version)

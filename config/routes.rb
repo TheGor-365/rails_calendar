@@ -93,6 +93,7 @@ Rails.application.routes.draw do
     delete :discard_selection_checkpoint, on: :member
     patch :answer, on: :member
     get :revisions, on: :member
+    get :delivery_preview, on: :member
     get "revisions/:number/:audience", action: :document, as: :document, on: :member
   end
 

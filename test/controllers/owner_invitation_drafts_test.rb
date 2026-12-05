@@ -21,6 +21,46 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     ENV["XAI_API_KEY"] = @previous_key
   end
 
+  test "delivery preview is pilot and owner scoped and does not issue invitations" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: "e" * 32, title: "Synthetic delivery preview",
+      goal: "Inspect the exact approved document", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Repair the form.", "technical" => "Review form validation.",
+        "evidence_ids" => [context.evidence_ids.first]
+      }] })
+    path = delivery_preview_owner_invitation_draft_path(draft)
+    assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count", "ProjectIntake.count",
+      "InvitationDraftRevision.count", "ActivityEvent.count"] do
+      get path, as: :json
+      assert_response :unauthorized
+      login(@owner)
+      get path, as: :json
+      assert_response :success
+      assert_equal "no-store", response.headers["Cache-Control"]
+      assert_equal row.client_document, data.fetch("client_document")
+      assert_equal row.package_digest, data.fetch("package_digest")
+      assert_equal true, data.fetch("approval_required")
+      refute data.key?("owner_document")
+      refute data.key?("context_digest")
+      delete sign_out_path
+      login(@other)
+      get path, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      get path, as: :json
+      assert_response :unauthorized
+      ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "false"
+      get path, as: :json
+      assert_response :not_found
+    end
+  end
+
   test "calendar projects canonical saved drafts at their local creation and latest update, never recovery" do
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
     category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }
