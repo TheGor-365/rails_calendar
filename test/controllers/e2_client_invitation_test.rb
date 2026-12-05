@@ -2051,6 +2051,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         assert_equal "contextual_engineering_v1", engineering.fetch("version")
         assert_equal receipt_digest, engineering.fetch("receipt_digest")
         assert_equal "private_draft", engineering.fetch("state")
+        assert_equal "unsaved", engineering.fetch("source_state")
+        assert_nil engineering.fetch("saved_requirement_id")
+        assert_nil engineering.fetch("saved_requirement_version")
         refute engineering.fetch("approval_ready")
         assert_equal "Synthetic client revision", engineering.fetch("requirements").first.fetch("client_note")
         assert_equal "R-1", engineering.fetch("artifacts").first.fetch("source_refs").first.fetch("requirement_id")
@@ -2081,6 +2084,11 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         end
       end
       assert_equal receipt_digest, saved.reload.receipt_digest
+      require Rails.root.join("db/migrate/20261206120000_add_contextual_source_to_intake_requirement_sets").to_s
+      assert_raises(ActiveRecord::IrreversibleMigration) do
+        AddContextualSourceToIntakeRequirementSets.new.migrate(:down)
+      end
+      assert_equal receipt_digest, saved.reload.receipt_digest
       dry_run = DomainOutbox::RequirementSetBackfillDryRun.preview(owner: @owner)
       assert_operator dry_run.fetch(:already_indexed), :>=, 1
       assert_equal 0, dry_run.fetch(:ineligible_sources)
@@ -2098,7 +2106,36 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "input[name=receipt_digest]", count: 0
       get owner_requirements_path(intake, format: :json)
-      assert_equal saved.version, JSON.parse(response.body).fetch("saved_requirement_version")
+      persisted_engineering = JSON.parse(response.body)
+      assert_equal saved.version, persisted_engineering.fetch("saved_requirement_version")
+      assert_equal saved.id, persisted_engineering.fetch("saved_requirement_id")
+      assert_equal "saved", persisted_engineering.fetch("source_state")
+      assert_equal saved.requirements, persisted_engineering.fetch("requirements")
+      assert_equal engineering.fetch("artifacts"), persisted_engineering.fetch("artifacts")
+      assert_raises(ActiveRecord::RecordNotFound) do
+        Intake::ContextualEngineeringDraft.from_saved_set(intake: intake, owner: @owner_b,
+          set_id: saved.id, version: saved.version)
+      end
+      assert_raises(ActiveRecord::RecordNotFound) do
+        Intake::ContextualEngineeringDraft.from_saved_set(intake: intake, owner: @owner,
+          set_id: saved.id, version: saved.version + 1)
+      end
+      # Deliberate disposable-fixture corruption; the immutable model does not
+      # permit ordinary edits. A stale set cannot be used as engineering source.
+      IntakeRequirementSet.where(id: saved.id).update_all(receipt_digest: "f" * 64)
+      assert_raises(Intake::ContextualDiscovery::Stale) do
+        Intake::ContextualEngineeringDraft.from_saved_set(intake: intake, owner: @owner,
+          set_id: saved.id, version: saved.version)
+      end
+      get owner_requirements_path(intake, format: :json)
+      assert_response :success
+      stale_engineering = JSON.parse(response.body)
+      assert_equal "stale", stale_engineering.fetch("source_state")
+      assert_nil stale_engineering.fetch("saved_requirement_version")
+      get export_owner_artifact_path(kind: "requirements", id: saved.id)
+      assert_response :conflict
+      IntakeRequirementSet.where(id: saved.id).update_all(receipt_digest: receipt_digest)
+      saved.reload
       get export_owner_artifact_path(kind: "requirements", id: saved.id)
       assert_response :success
       assert_equal saved.requirements, JSON.parse(response.body).fetch("content")

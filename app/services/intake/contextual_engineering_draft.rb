@@ -27,6 +27,25 @@ module Intake
       compile(projection: projection, intake_id: intake.id, workspace_id: intake.workspace_id)
     end
 
+    # Use the canonical saved requirement version when preparing engineering
+    # work. A historical or corrupted snapshot is not a current source.
+    def self.from_saved_set(intake:, owner:, set_id:, version:)
+      raise ActiveRecord::RecordNotFound unless owner&.role == "owner" &&
+        intake.workspace&.owner_user_id == owner.id
+      set = intake.intake_requirement_sets.find_by!(id: set_id, version: version)
+      unless intake.latest_requirement_set&.id == set.id && set.contextual? && set.contextual_source_current?
+        raise ContextualDiscovery::Stale, "Saved requirements no longer match current source"
+      end
+      compile(projection: {
+        "version" => "contextual_candidates_v1",
+        "receipt_digest" => set.receipt_digest,
+        "project_type" => set.client_request_invitation.seed_project_type,
+        "requirements" => set.requirements
+      }, intake_id: intake.id, workspace_id: intake.workspace_id).merge(
+        "source_state" => "saved", "saved_requirement_id" => set.id,
+        "saved_requirement_version" => set.version)
+    end
+
     # Internal pure compiler. Only server-derived projections may reach this
     # method in a controller. Canonical key ordering also survives JSONB round trips.
     def self.compile(projection:, intake_id:, workspace_id:)

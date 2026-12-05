@@ -9,11 +9,18 @@ class OwnerRequirementsController < ApplicationController
     if @intake.client_request_invitation&.document_bound? && (request.format.json? || contextual_request?)
       response.headers["Cache-Control"] = "private, no-store"
       response.headers["X-Robots-Tag"] = "noindex, nofollow"
-      @engineering = Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user)
       @set = @intake.latest_requirement_set
       @current_set = @set&.contextual? && @set.contextual_source_current?
+      @engineering = if @current_set
+        Intake::ContextualEngineeringDraft.from_saved_set(intake: @intake, owner: current_user,
+          set_id: @set.id, version: @set.version)
+      else
+        Intake::ContextualEngineeringDraft.for_owner(intake: @intake, owner: current_user).merge(
+          "source_state" => @set&.contextual? ? "stale" : "unsaved",
+          "saved_requirement_id" => nil, "saved_requirement_version" => nil)
+      end
       if request.format.json?
-        return render json: @engineering.merge("saved_requirement_version" => @current_set ? @set.version : nil)
+        return render json: @engineering
       end
       @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
       return render :contextual

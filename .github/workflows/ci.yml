@@ -165,6 +165,9 @@ jobs:
             puts "PG18_NEW_DATABASE_MIGRATIONS_PASS"
           '
 
+      - name: Rehearse contextual requirement migration down and up on isolated PG18
+        run: bin/rails runner test/scripts/contextual_requirement_migration_rehearsal.rb
+
       - name: Verify concurrent task plan transactions on isolated PG18
         run: bin/rails runner test/scripts/owner_task_plan_concurrency.rb
 
