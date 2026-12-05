@@ -552,6 +552,7 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 /* Owner contextual review shares the existing native choice cards and record
    rows. Narrow dialog content must wrap without modifying the mobile dock. */
 .wa-owner-contextual-review .rc-action { white-space: normal; max-width: 100%; }
+.wa-owner-contextual-review #owner_review_note { min-height: 44px; }
 .wa-owner-contextual-review [data-owner-review-active] { min-width: 0; overflow-wrap: anywhere; }
 .wa-owner-contextual-review [data-owner-review-row][aria-current="true"] {
   border-color: var(--ws-teal); background: var(--ws-teal-wash);
