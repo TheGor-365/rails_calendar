@@ -333,7 +333,8 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       assert_operator bounds["page"], :<=, bounds["viewport"] + 1
     end
     assert_no_selector "#contextual-decisions .wa-client-form__section-head .rc-hint"
-    assert_no_selector ".wa-client-document .wa-inv-workspace__document-field > strong"
+    assert_no_selector ".wa-client-document .wa-inv-workspace__requirement > .wa-inv-workspace__document-field:nth-child(2) > strong"
+    assert_selector ".wa-client-document .wa-inv-workspace__document-field > strong", text: "Decision options", exact_text: true
     assert_no_text I18n.t("e2.owner_seed_warning")
     assert_selector ".wa-contextual-note > i.bi-chat-left-text"
     assert_selector "#note[rows='1'][maxlength='200'][data-wa-autogrow-smooth-value='true']"
