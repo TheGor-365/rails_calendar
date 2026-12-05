@@ -19,7 +19,8 @@
         <strong><%= t("owner_ai_assistant.full_page") %></strong>
       </span>
     <% end %>
-    <%= form_with url: create_owner_ai_draft_path, method: :post, class: "wa-ai-dock__form" do %>
+    <%= form_with url: create_owner_ai_draft_path, method: :post, class: "wa-ai-dock__form", data: { action: "submit->wa-ai-dock#confirmPaid", wa_ai_dock_consent: t("owner_ai_assistant.consent") } do %>
+      <%= hidden_field_tag :paid_consent, "0", id: "wa-dock-paid-consent" %>
       <fieldset class="rc-field wa-ai-dock__operations">
         <legend class="rc-field-label"><%= t("owner_ai_assistant.operation") %></legend>
         <div class="wa-ai-dock__operation-grid">
@@ -38,16 +39,15 @@
               rows: 3, minlength: 12, maxlength: 1200, required: true,
               placeholder: t("owner_ai_assistant.placeholder") %>
       </div>
-      <label class="wa-ai-dock__consent wa-ai-dock__consent--compact">
-        <%= check_box_tag :paid_consent, "1", false, required: true %>
-        <span><%= t("owner_ai_assistant.consent_short") %></span>
-      </label>
       <details class="wa-ai-dock__cost-details">
         <summary><%= t("owner_ai_assistant.cost_more") %></summary>
         <p><%= t("owner_ai_assistant.consent") %></p>
       </details>
-      <%= button_tag type: "submit", class: "rc-action rc-action--primary wa-ai-dock__submit" do %>
+      <%= button_tag type: "submit", disabled: true, class: "rc-action rc-action--primary wa-ai-dock__submit", data: { wa_ai_dock_available: OwnerIntelligence::Grok.enabled? } do %>
         <%= rc_icon_label("stars", t("owner_ai_assistant.generate")) %>
+      <% end %>
+      <% unless OwnerIntelligence::Grok.enabled? %>
+        <p class="rc-hint mb-0" role="status"><%= t("owner_ai_assistant.disabled") %></p>
       <% end %>
     <% end %>
     <details class="wa-ai-dock__find">

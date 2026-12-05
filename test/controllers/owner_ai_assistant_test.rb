@@ -30,6 +30,9 @@ class OwnerAiAssistantTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "#owner-ai-assistant"
       assert_select "#owner-ai-dock"
+      assert_select "#owner-ai-dock input[type=checkbox][name=paid_consent]", count: 0
+      assert_select "#wa-dock-paid-consent[type=hidden][value='0']", count: 1
+      assert_select "#owner-ai-dock button.wa-ai-dock__submit[disabled]", count: 1
       assert_select "summary[aria-label]"
       assert_select "form[action=?]", create_owner_ai_draft_path,
                   count: OwnerIntelligence::Grok.enabled? ? 2 : 1

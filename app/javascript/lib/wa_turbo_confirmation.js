@@ -1,5 +1,14 @@
 import { requestConfirmation } from "./wa_confirmation"
 
+export function paidConfirmationCopy(doc) {
+  return {
+    en: ["Confirm paid AI request", "Cancel", "Authorize paid request"],
+    ru: ["Подтвердите платный запрос ИИ", "Отмена", "Разрешить платный запрос"],
+    hy: ["Հաստատեք վճարովի ԱԲ հարցումը", "Չեղարկել", "Թույլատրել վճարովի հարցումը"],
+    es: ["Confirmar solicitud de IA de pago", "Cancelar", "Autorizar solicitud de pago"]
+  }[doc.documentElement.lang] || ["Confirm paid AI request", "Cancel", "Authorize paid request"]
+}
+
 // Turbo 8.0.23 awaits config.forms.confirm(message, form, submitter).
 // Unmigrated sites retain the native confirmation until individually reviewed.
 export function installTurboConfirmation(turbo) {
@@ -44,12 +53,7 @@ export function installTurboConfirmation(turbo) {
       hy: ["Հաստատեք արխիվացումը", "Չեղարկել", "Արխիվացնել"],
       es: ["Confirmar archivo", "Cancelar", "Archivar"]
     }[doc.documentElement.lang] || ["Confirm archive", "Cancel", "Archive"]
-    const paid = {
-      en: ["Confirm paid AI request", "Cancel", "Authorize paid request"],
-      ru: ["Подтвердите платный запрос ИИ", "Отмена", "Разрешить платный запрос"],
-      hy: ["Հաստատեք վճարովի ԱԲ հարցումը", "Չեղարկել", "Թույլատրել վճարովի հարցումը"],
-      es: ["Confirmar solicitud de IA de pago", "Cancelar", "Autorizar solicitud de pago"]
-    }[doc.documentElement.lang] || ["Confirm paid AI request", "Cancel", "Authorize paid request"]
+    const paid = paidConfirmationCopy(doc)
     const copy = kind === "paid" ? paid : kind === "bulk" ? bulk : kind === "archive" ? archive : removal
     try {
       const approved = await requestConfirmation(doc, {

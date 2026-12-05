@@ -19,7 +19,8 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     find("#owner-ai-dock > summary").click
     assert_selector ".wa-ai-dock__panel", visible: true
     assert_selector "textarea#wa-dock-brief", visible: true
-    assert_selector "input[name=paid_consent]", visible: true
+    assert_no_selector "#owner-ai-dock input[name=paid_consent][type=checkbox]", visible: :all
+    assert_selector "#wa-dock-paid-consent[type=hidden][value='0']", visible: :all
     find("#owner-ai-dock > summary").send_keys(:escape)
     assert_no_selector ".wa-ai-dock__panel", visible: true
     find("#owner-ai-dock > summary").click
@@ -164,6 +165,65 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
       assert_equal 1, payloads.length
       assert_includes payloads.first, ["paid_consent", "1"]
       assert_includes payloads.first, ["brief", "Changed synthetic paid request"]
+      assert_equal 0, AiSpendEntry.count
+    end
+  end
+
+  test "floating paid action requires branded confirmation and fails closed on cancel or changed brief" do
+    owner = make_test_owner("ai-dock-paid-confirm-browser@example.test")
+    approved_profile_for(owner)
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+
+    OwnerIntelligence::Grok.stub(:enabled?, false) do
+      visit owner_cabinet_path
+      find("#owner-ai-dock > summary").click
+      assert_selector "#owner-ai-dock .wa-ai-dock__submit[disabled]"
+    end
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      visit owner_cabinet_path
+      find("#owner-ai-dock > summary").click
+      assert_no_selector "#owner-ai-dock input[type=checkbox][name=paid_consent]", visible: :all
+      assert_selector "#owner-ai-dock .wa-ai-dock__submit:not([disabled])"
+      fill_in "wa-dock-brief", with: "Synthetic floating paid request"
+      page.execute_script(<<~JS)
+        window.waDockPaidTest = [];
+        document.addEventListener("turbo:before-fetch-request", event => {
+          const form = event.target;
+          if (!(form instanceof HTMLFormElement) || !form.matches(".wa-ai-dock__form")) return;
+          event.preventDefault();
+          window.waDockPaidTest.push(Array.from(event.detail.fetchOptions.body.entries()));
+          form.dataset.waDockPaidIntercepted = String(window.waDockPaidTest.length);
+        });
+      JS
+      button = "#owner-ai-dock .wa-ai-dock__submit"
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='paid']"
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      assert_equal [], page.evaluate_script("window.waDockPaidTest")
+      assert_selector "#owner-ai-dock[open]"
+      assert_equal "0", page.evaluate_script("document.getElementById('wa-dock-paid-consent').value")
+
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      page.execute_script("document.getElementById('wa-dock-brief').value = 'Changed synthetic floating request'")
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+      assert_equal [], page.evaluate_script("window.waDockPaidTest")
+
+      find(button).click
+      assert_selector "dialog.wa-confirm-dialog[open]"
+      find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_selector "form[data-wa-dock-paid-intercepted='1']"
+      payloads = page.evaluate_script("window.waDockPaidTest")
+      assert_equal 1, payloads.length
+      assert_includes payloads.first, ["paid_consent", "1"]
+      assert_includes payloads.first, ["brief", "Changed synthetic floating request"]
+      assert_equal "0", page.evaluate_script("document.getElementById('wa-dock-paid-consent').value")
       assert_equal 0, AiSpendEntry.count
     end
   end
