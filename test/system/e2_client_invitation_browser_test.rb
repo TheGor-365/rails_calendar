@@ -243,6 +243,52 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_current_path admin_project_intakes_path(view: "outgoing")
   end
 
+  test "recipient reads structured approved document and exact source on narrow screens" do
+    owner = make_test_owner("document-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("document-client-#{SecureRandom.hex(4)}@example.test")
+    draft = workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic client document", goal: "Private owner goal not for recipient", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: owner, workspace: workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [{ "id" => "R-1", "section" => "scope",
+        "status" => "proposed", "human" => "Repair a fictional form.", "technical" => "Review Rails validation.", "evidence_ids" => [] }] })
+    review = InvitationDraft::DeliveryReview.prepare(owner: owner, draft: draft, recipient_email: client.email, project_type: "rails_bugfix")
+    invite = InvitationDraft::DeliveryReview.deliver!(owner: owner, draft: draft, review_token: review.fetch(:review_token), share_approved: true)
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    visit addressed_client_invitations_path
+    selector = "[data-client-invitation-id='#{invite.id}'] button.wa-record-row"
+    assert_selector "#{selector} .wa-unread-count", text: "1"
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    find(selector).click
+    assert_current_path addressed_client_invitation_path(invite)
+    assert_selector ".wa-client-document .wa-inv-workspace__requirement", count: 1
+    assert_text "Repair a fictional form."
+    assert_no_text draft.goal
+    assert_no_text row.owner_digest
+    assert_selector ".wa-client-document details:not([open])"
+    find(".wa-client-document summary").click
+    assert_selector ".wa-client-document details[open] pre", text: row.package_digest
+    assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document pre').textContent")
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    assert invite.reload.recipient_read_at
+    assert_nil invite.project_intake_id
+    assert_equal 0, draft.ai_spend_entries.count
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
   test "client request lists update invitation and draft transitions without navigation" do
     owner = make_test_owner("lists-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)

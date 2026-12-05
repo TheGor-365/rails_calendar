@@ -1,33 +1,40 @@
-  <section class="surface-panel p-3 p-sm-4 mt-3">
-    <h2 class="h5"><%= t("addressed_invitation.incoming") %></h2>
+  <section class="surface-panel wa-record-section mt-3">
+    <div class="wa-record-section__head"><div class="wa-record-section__heading"><span class="wa-record-row__icon"><i class="bi bi-envelope-paper" aria-hidden="true"></i></span><h2><%= t("addressed_invitation.incoming") %></h2></div></div>
     <% if invitations.empty? %>
       <p class="rc-hint"><%= t("addressed_invitation.empty") %></p>
     <% end %>
-    <ul class="rc-record-list">
+    <ul class="wa-record-list">
       <% invitations.each do |invite| %>
-        <li class="rc-record" data-client-invitation-id="<%= invite.id %>">
-          <strong><%= invite.seed_title %></strong>
-          <% if invite.unread_for_recipient? %><span class="wa-unread-count">1</span><% end %>
-          <p class="rc-hint"><%= t("e2.state_#{invite.state}") %> · <%= l(invite.created_at, format: :short) %></p>
-          <%= button_to t("addressed_invitation.open"), read_addressed_client_invitation_path(invite),
-                method: :post, class: "rc-action rc-action--primary rc-action--small" %>
+        <li data-client-invitation-id="<%= invite.id %>">
+          <%= button_to read_addressed_client_invitation_path(invite), method: :post, class: "wa-record-row", form: { class: "m-0" } do %>
+            <span class="wa-record-row__icon"><i class="bi bi-envelope-paper" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= invite.seed_title %><% if invite.unread_for_recipient? %> <span class="wa-unread-count">1</span><% end %></span>
+            <span class="wa-record-row__meta"><span class="wa-record-row__state"><%= t("e2.state_#{invite.state}") %></span><time datetime="<%= invite.created_at.iso8601 %>"><%= l(invite.created_at, format: :short) %></time></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i><span class="visually-hidden"><%= t("addressed_invitation.open") %></span>
+          <% end %>
         </li>
       <% end %>
     </ul>
-    <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-action rc-action--quiet" %>
-    <%= link_to t("notifications.title"), client_notifications_path, class: "rc-action rc-action--quiet" %>
-    <%= link_to t("client_requests.new_action"), new_client_request_path, class: "rc-action rc-action--quiet" %>
-    <%= link_to t("nav.calendar"), client_calendar_path, class: "rc-action rc-action--quiet" %>
+    <div class="wa-record-section__footer">
+      <%= link_to t("workspace_contacts.title"), workspace_contacts_path, class: "rc-action rc-action--quiet" %>
+      <%= link_to t("notifications.title"), client_notifications_path, class: "rc-action rc-action--quiet" %>
+      <%= link_to t("client_requests.new_action"), new_client_request_path, class: "rc-action rc-action--quiet" %>
+      <%= link_to t("nav.calendar"), client_calendar_path, class: "rc-action rc-action--quiet" %>
+    </div>
   </section>
-  <section class="surface-panel p-3 p-sm-4 mt-3" id="client-outgoing-requests">
-    <h2 class="h5"><%= t("client_requests.list_title") %></h2>
+  <section class="surface-panel wa-record-section mt-3" id="client-outgoing-requests">
+    <div class="wa-record-section__head"><div class="wa-record-section__heading"><span class="wa-record-row__icon"><i class="bi bi-inboxes" aria-hidden="true"></i></span><h2><%= t("client_requests.list_title") %></h2></div></div>
     <% if requests.empty? %><p class="rc-hint"><%= t("client_requests.empty") %></p><% end %>
-    <ul class="rc-record-list">
+    <ul class="wa-record-list">
       <% requests.each do |item| %>
         <% draft = item.client_request_invitation && item.client_request_invitation.submitted_at.nil? %>
-        <li class="rc-record" data-client-request-id="<%= item.id %>">
-          <%= link_to item.title, draft ? edit_client_request_path(item) : client_request_path(item), class: "rc-text-link" %>
-          <p class="rc-hint"><%= draft ? t("e2_resume.draft") : rc_intake_status(item.status) %></p>
+        <li data-client-request-id="<%= item.id %>">
+          <%= link_to (draft ? edit_client_request_path(item) : client_request_path(item)), class: "wa-record-row" do %>
+            <span class="wa-record-row__icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= item.title %></span>
+            <span class="wa-record-row__meta"><span class="wa-record-row__state"><%= draft ? t("e2_resume.draft") : rc_intake_status(item.status) %></span></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
         </li>
       <% end %>
     </ul>
