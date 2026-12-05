@@ -296,7 +296,7 @@ class ClientRequestsController < ApplicationController
     end
     contextual_service.save!(context_digest: params[:context_digest],
       question_id: params[:question_id], option_id: params[:option_id], option_ids: params[:option_ids],
-      note: params[:note], base_revision: raw_revision.to_i)
+      note: params[:note], base_revision: raw_revision.to_i, dependency_digest: params[:dependency_digest])
     redirect_to edit_client_request_path(@intake, anchor: "contextual-decisions"),
       notice: I18n.t("e2.saved_notice"), status: :see_other
   rescue Intake::ContextualDiscovery::Stale

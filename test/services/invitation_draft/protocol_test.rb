@@ -74,4 +74,23 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
       InvitationDraft::Protocol::Package.new(payload.merge("blocks" => [block.merge("section" => "exclusions")]), allowed_evidence_ids: [])
     end
   end
+  test "conditional seat limit requires an earlier typed capacity parent and binds condition into both documents" do
+    parent = { "id" => "R-1", "section" => "functions", "status" => "unknown",
+      "human" => "How many bookings per slot?", "technical" => "Clarify capacity.",
+      "evidence_ids" => [], "decision_kind" => "booking_capacity_v1" }
+    child = parent.merge("id" => "R-2", "human" => "How is the limit determined?",
+      "decision_kind" => "booking_seat_limit_v1", "depends_on" => "R-1")
+    build = ->(blocks) { InvitationDraft::Protocol::Package.new({ "title" => "Booking", "blocks" => blocks }, allowed_evidence_ids: []) }
+    package = build.call([parent, child])
+    %w[en ru es hy].each do |locale|
+      hint = InvitationDraft::DecisionCatalog.conditional_hint("R-1", locale: locale)
+      assert_equal hint, package.presentation(locale: locale).fetch(:blocks).last.fetch("decision_hint")
+      package.documents(locale: locale).each_value { |body| assert_includes body, hint }
+    end
+    [[child], [child, parent], [parent, child.except("depends_on")],
+     [parent, child.merge("depends_on" => "R-2")], [parent, child, child.merge("id" => "R-3")],
+     [parent.merge("depends_on" => "R-2"), child]].each do |blocks|
+      assert_raises(ArgumentError) { build.call(blocks) }
+    end
+  end
 end

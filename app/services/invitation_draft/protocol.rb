@@ -39,12 +39,13 @@ module InvitationDraft
           type: "array", minItems: 1, maxItems: 24,
           items: {
             type: "object", additionalProperties: false,
-            required: %w[id section status human technical evidence_ids decision_kind],
+            required: %w[id section status human technical evidence_ids decision_kind depends_on],
             properties: {
               id: { type: "string", pattern: "^R-[0-9]+$" },
               section: { type: "string", enum: SECTIONS },
               status: { type: "string", enum: STATES },
               decision_kind: { anyOf: [{ type: "string", enum: DecisionCatalog::KINDS.keys }, { type: "null" }] },
+              depends_on: { anyOf: [{ type: "string", pattern: "^R-[0-9]+$" }, { type: "null" }] },
               human: { type: "string", minLength: 1, maxLength: 1000 },
               technical: { type: "string", minLength: 1, maxLength: 1000 },
               evidence_ids: { type: "array", maxItems: 8, uniqueItems: true,
@@ -73,7 +74,10 @@ module InvitationDraft
       Supported kinds: booking_capacity_v1 (functions), business_timezone_v1 (dependencies),
       booking_confirmation_v1 (functions), staging_access_v1 (dependencies), and
       reproduction_evidence_v1 (dependencies or risks), and booking_acceptance_v1 (acceptance,
-      multiple relevant booking scenarios). Otherwise return decision_kind null.
+      multiple relevant booking scenarios). For an unresolved seat-limit follow-up use
+      booking_seat_limit_v1 (functions) and depends_on the earlier booking_capacity_v1 block ID.
+      It applies only after several bookings per slot are chosen. At most one follow-up per parent.
+      Otherwise return depends_on null; for unsupported kinds return decision_kind null.
       Do not add these booking questions to unrelated tasks or ask a known fact again.
       Option labels are supplied by the server, not by you; do not invent option IDs.
       Each proposed requirement has a stable ID, one status, and paired plain-language
@@ -139,8 +143,8 @@ module InvitationDraft
     def self.normalize_provider_package(result)
       return result unless result.is_a?(Hash) && result["blocks"].is_a?(Array)
       result.merge("blocks" => result["blocks"].map do |block|
-        block.is_a?(Hash) && block.key?("decision_kind") && block["decision_kind"].nil? ?
-          block.except("decision_kind") : block
+        next block unless block.is_a?(Hash)
+        block.reject { |key, value| %w[decision_kind depends_on].include?(key) && value.nil? }
       end)
     end
 
@@ -159,7 +163,7 @@ module InvitationDraft
           raise ArgumentError, "invalid blocks"
         end
         unless blocks.all? { |b| valid_block?(b, allowed_evidence_ids) } &&
-               blocks.map { |b| b.fetch("id") }.uniq.size == blocks.size
+               blocks.map { |b| b.fetch("id") }.uniq.size == blocks.size && valid_dependencies?(blocks)
           raise ArgumentError, "invalid blocks or evidence"
         end
         # Canonicalize key order; block order remains part of the revision.
@@ -191,7 +195,9 @@ module InvitationDraft
             if (kind = block["decision_kind"])
               projected["decision_label"] = DecisionCatalog.heading(locale: locale)
               projected["decision_options"] = DecisionCatalog.options(kind).map { |option| DecisionCatalog.label(option, locale: locale) }
-              if DecisionCatalog.mode(kind) == "multiple"
+              if block["depends_on"]
+                projected["decision_hint"] = DecisionCatalog.conditional_hint(block.fetch("depends_on"), locale: locale)
+              elsif DecisionCatalog.mode(kind) == "multiple"
                 projected["decision_hint"] = DecisionCatalog.multiple_hint(locale: locale)
               end
             end
@@ -216,7 +222,8 @@ module InvitationDraft
         return false unless block.is_a?(Hash)
         keys = block.keys.sort
         return false unless keys == %w[evidence_ids human id section status technical] ||
-          keys == %w[decision_kind evidence_ids human id section status technical]
+          keys == %w[decision_kind evidence_ids human id section status technical] ||
+          keys == %w[decision_kind depends_on evidence_ids human id section status technical]
         if block.key?("decision_kind")
           return false unless DecisionCatalog.valid?(block["decision_kind"],
             section: block["section"], status: block["status"])
@@ -227,6 +234,24 @@ module InvitationDraft
           Protocol.text?(block.fetch("human"), 1000) && Protocol.text?(block.fetch("technical"), 1000) &&
           evidence.is_a?(Array) && evidence.size <= 8 && evidence.uniq == evidence &&
           evidence.all? { |id| id.is_a?(String) && allowed.include?(id) }
+      end
+
+      # A bounded directed edge to an earlier approved capacity block. No cycles,
+      # arbitrary dependency predicates, dangling links or duplicate children.
+      def valid_dependencies?(blocks)
+        parents = {}
+        children = []
+        blocks.all? do |block|
+          parent_id = block["depends_on"]
+          if block["decision_kind"] == "booking_seat_limit_v1"
+            return false unless parent_id.is_a?(String) && parents[parent_id] == "booking_capacity_v1" && !children.include?(parent_id)
+            children << parent_id
+          elsif block.key?("depends_on")
+            return false
+          end
+          parents[block.fetch("id")] = block["decision_kind"]
+          true
+        end
       end
 
       def render(data, ordering, headings, locale:)
@@ -244,6 +269,7 @@ module InvitationDraft
           if (kind = block["decision_kind"])
             lines << "**#{DecisionCatalog.heading(locale: locale)}**"
             lines << DecisionCatalog.multiple_hint(locale: locale) if DecisionCatalog.mode(kind) == "multiple"
+            lines << DecisionCatalog.conditional_hint(block.fetch("depends_on"), locale: locale) if block["depends_on"]
             DecisionCatalog.options(kind).each { |option| lines << "- #{DecisionCatalog.label(option, locale: locale)}" }
             lines << ""
           end

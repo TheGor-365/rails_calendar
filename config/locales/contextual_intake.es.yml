@@ -37,6 +37,8 @@ es:
       invalid_booking: "Los datos inválidos muestran un error claro"
       occupied_slot: "Se rechaza una franja no disponible"
       concurrent_booking: "Las solicitudes simultáneas respetan la capacidad acordada"
+      fixed_capacity: "Capacidad fija igual para cada franja (indica el número si lo sabes)"
+      variable_capacity: "La capacidad varía según la franja o el servicio"
     states:
       known: "Conocido en la propuesta"
       proposed: "Propuesto por el especialista"

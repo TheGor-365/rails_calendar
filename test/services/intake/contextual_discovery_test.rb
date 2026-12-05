@@ -280,6 +280,67 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
     assert_equal 3, requirement.dig("source", "answer_revision")
   end
 
+  test "conditional capacity followup activates, invalidates only its own answer and preserves revision history" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Fictional booking capacity",
+      goal: "Private owner hypothesis", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    blocks = [
+      { "id" => "R-1", "section" => "functions", "status" => "unknown", "human" => "How many bookings per slot?",
+        "technical" => "Clarify capacity.", "evidence_ids" => [], "decision_kind" => "booking_capacity_v1" },
+      { "id" => "R-2", "section" => "functions", "status" => "unknown", "human" => "How is capacity determined?",
+        "technical" => "Confirm limit.", "evidence_ids" => [], "decision_kind" => "booking_seat_limit_v1", "depends_on" => "R-1" },
+      { "id" => "R-3", "section" => "exclusions", "status" => "excluded", "human" => "No online payment.",
+        "technical" => "No payment integration.", "evidence_ids" => [] }
+    ]
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => blocks })
+    invite = InvitationDraft::AddressedDelivery.call(owner: @owner, draft: draft, recipient_id: @client.id,
+      revision: draft.reload.lock_version, document_number: row.number, package_digest: row.package_digest,
+      client_digest: row.client_digest, project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    intake = OwnerInvitations::Claim.call(invitation: invite, client: @client)
+    service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
+    plan = service.plan
+    parent, child, unrelated = plan.fetch("questions")
+    args = { context_digest: plan.fetch("digest"), note: "", base_revision: 0 }
+    assert_equal %w[R-1 R-3], service.review.fetch("questions").map { |q| q.dig("source", "block_id") }
+    assert_raises(Intake::ContextualDiscovery::Stale) { service.save!(**args, question_id: child.fetch("id"), option_id: "fixed_capacity") }
+    service.save!(**args, question_id: unrelated.fetch("id"), option_id: "retain_exclusion")
+    service.save!(**args, question_id: parent.fetch("id"), option_id: "multiple_seats")
+    active = service.review
+    assert_equal 3, active.fetch("question_count")
+    dependent = active.fetch("questions").second
+    token = dependent.fetch("dependency_digest")
+    assert_raises(Intake::ContextualDiscovery::Stale) { service.save!(**args, question_id: child.fetch("id"), option_id: "fixed_capacity") }
+    answer = service.save!(**args.merge(note: "4"), question_id: child.fetch("id"), option_id: "fixed_capacity", dependency_digest: token)
+    assert_equal 3, service.review.fetch("answered_count")
+    original_unrelated = service.review.fetch("questions").last
+    service.save!(**args.merge(base_revision: 1), question_id: parent.fetch("id"), option_id: "single_booking")
+    assert_equal 2, service.review.fetch("question_count")
+    assert_equal 2, service.review.fetch("answered_count")
+    service.save!(**args.merge(base_revision: 2), question_id: parent.fetch("id"), option_id: "multiple_seats")
+    updated = service.review
+    assert_equal original_unrelated, updated.fetch("questions").last
+    assert_equal 2, updated.fetch("answered_count")
+    dependent = updated.fetch("questions").second
+    assert_nil dependent.fetch("answer")
+    assert_equal 1, dependent.fetch("base_revision")
+    refute_equal token, dependent.fetch("dependency_digest")
+    assert_raises(Intake::ContextualDiscovery::Stale) do
+      service.save!(**args.merge(base_revision: 1), question_id: child.fetch("id"), option_id: "fixed_capacity", dependency_digest: token)
+    end
+    assert_equal "4", answer.intake_answer_revisions.find_by!(revision: 1).snapshot.fetch("comment")
+    service.save!(**args.merge(base_revision: 1, note: "4"), question_id: child.fetch("id"),
+      option_id: "fixed_capacity", dependency_digest: dependent.fetch("dependency_digest"))
+    assert_equal 2, answer.reload.revision
+    assert_equal 3, service.review.fetch("answered_count")
+    invite.update!(submitted_at: Time.current)
+    projection = Intake::RequirementCandidates.from_submitted_context(intake: intake.reload, owner: @owner)
+    assert_equal %w[R-1 R-2 R-3], projection.fetch("requirements").pluck("id")
+    assert_equal dependent.fetch("dependency_digest"), projection.fetch("requirements").second.dig("source", "dependency_digest")
+    assert_equal "unknown", projection.fetch("requirements").second.fetch("status")
+  end
+
   test "submitted or corrupted source cannot be changed" do
     plan = @service.plan
     args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),

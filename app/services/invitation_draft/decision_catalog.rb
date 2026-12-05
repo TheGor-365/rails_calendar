@@ -18,7 +18,9 @@ module InvitationDraft
       "reproduction_evidence_v1" => { sections: %w[dependencies risks], options: %w[reproduction_available reproduction_unavailable],
         impacts: %w[diagnosis verification estimate] },
       "booking_acceptance_v1" => { sections: %w[acceptance], options: %w[valid_booking invalid_booking occupied_slot concurrent_booking],
-        impacts: %w[acceptance verification estimate], mode: "multiple" }
+        impacts: %w[acceptance verification estimate], mode: "multiple" },
+      "booking_seat_limit_v1" => { sections: %w[functions], options: %w[fixed_capacity variable_capacity],
+        impacts: %w[capacity concurrency acceptance estimate] }
     }.transform_values { |entry| entry.transform_values(&:freeze).freeze }.freeze
 
     LABELS = {
@@ -36,12 +38,20 @@ module InvitationDraft
       "invalid_booking" => ["Invalid input shows a clear error","При некорректном вводе отображается понятная ошибка","Los datos inválidos muestran un error claro","Սխալ տվյալների դեպքում ցուցադրվում է հասկանալի սխալ"],
       "occupied_slot" => ["Unavailable slot is rejected","Недоступный интервал отклоняется","Se rechaza una franja no disponible","Անհասանելի ժամային միջակայքը մերժվում է"],
       "concurrent_booking" => ["Simultaneous requests respect the agreed capacity","Одновременные запросы соблюдают согласованную вместимость","Las solicitudes simultáneas respetan la capacidad acordada","Միաժամանակյա հարցումները պահպանում են համաձայնեցված տարողությունը"],
+      "fixed_capacity" => ["Same fixed capacity for every slot (specify the number if known)","Одинаковый фиксированный лимит для всех интервалов (укажите число, если известно)","Capacidad fija igual para cada franja (indica el número si lo sabes)","Նույն հաստատուն տարողությունը բոլոր միջակայքերի համար (նշեք թիվը, եթե հայտնի է)"],
+      "variable_capacity" => ["Capacity varies by slot or service","Лимит зависит от интервала или услуги","La capacidad varía según la franja o el servicio","Տարողությունը կախված է միջակայքից կամ ծառայությունից"],
       "unknown" => ["Not sure yet","Пока не знаю","Aún no lo sé","Դեռ չգիտեմ"],
       "delegate" => ["Let the specialist propose a solution","Поручить специалисту предложить решение","Que el especialista proponga una solución","Թող մասնագետը լուծում առաջարկի"]
     }.transform_values { |labels| labels.map(&:freeze).freeze }.freeze
     HEADINGS = ["Decision options", "Варианты решения", "Opciones de decisión", "Որոշման տարբերակներ"].freeze
 
     MULTIPLE_HINTS = ["Select all applicable scenarios, or only Not sure / Delegate.","Выберите все применимые сценарии либо только «Не знаю» / «Делегировать».","Selecciona todos los escenarios aplicables o solo No lo sé / Delegar.","Ընտրեք բոլոր կիրառելի սցենարները կամ միայն «Չգիտեմ» / «Պատվիրակել»։"].freeze
+
+    CONDITIONAL_HINTS = ["Shown only if several bookings per slot are selected in","Показывается только при выборе нескольких записей на интервал в","Solo se muestra si se eligen varias reservas por franja en","Ցուցադրվում է միայն մի քանի ամրագրում ընտրելու դեպքում՝"].freeze
+
+    def self.conditional_hint(parent_id, locale:)
+      "#{CONDITIONAL_HINTS.fetch(LOCALES.index(locale.to_s))} #{parent_id}."
+    end
 
     def self.mode(kind)
       KINDS.fetch(kind).fetch(:mode, "single")

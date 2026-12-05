@@ -41,6 +41,7 @@ module Intake
         if (kind = block["decision_kind"])
           source["decision_kind"] = kind
           options = InvitationDraft::DecisionCatalog.options(kind)
+          source["depends_on"] = block.fetch("depends_on") if block.key?("depends_on")
         end
         {
           "id" => PREFIX + Digest::SHA256.hexdigest(block.fetch("id"))[0, 32],
@@ -66,9 +67,22 @@ module Intake
       questions = current_plan.fetch("questions")
       answers = @intake.intake_answers.where(question_key: questions.map { |q| q.fetch("id") })
         .includes(:intake_answer_revisions).index_by(&:question_key)
-      items = questions.map do |item|
+      items = []
+      questions.each do |item|
+        dependency_digest = nil
+        if (parent_id = item.dig("source", "depends_on"))
+          parent = items.find { |q| q.dig("source", "block_id") == parent_id }
+          next unless parent&.dig("answer", "option_id") == "multiple_seats"
+          dependency_digest = Digest::SHA256.hexdigest(JSON.generate([
+            current_plan.fetch("digest"), parent.fetch("id"), parent.fetch("answer")
+          ]))
+          item = item.merge("dependency_digest" => dependency_digest)
+        end
         answer = answers[item.fetch("id")]
-        next item.merge("answer" => nil) unless answer
+        unless answer
+          items << item.merge("answer" => nil)
+          next
+        end
 
         revision = answer.intake_answer_revisions.find { |row| row.revision == answer.revision }
         snapshot = revision&.snapshot
@@ -81,9 +95,15 @@ module Intake
           raise Stale, "Saved answer does not match current context"
         end
 
+        if dependency_digest && snapshot["dependency_digest"] != dependency_digest
+          # Old answer remains in the revision ledger, but must be explicitly
+          # reviewed again under the new parent revision. No deletion or write on GET.
+          items << item.merge("answer" => nil, "base_revision" => answer.revision)
+          next
+        end
         choice = item.fetch("mode") == "multiple" ?
           { "option_ids" => answer.selected_options } : { "option_id" => answer.selected_options.first }
-        item.merge("answer" => choice.merge("note" => answer.comment.to_s, "revision" => answer.revision))
+        items << item.merge("answer" => choice.merge("note" => answer.comment.to_s, "revision" => answer.revision))
       end
       current_plan.merge("questions" => items,
                          "answered_count" => items.count { |item| item["answer"].present? },
@@ -124,7 +144,7 @@ module Intake
     # One explicit choice; no mutation on GET, no spend, no implicit agreement.
     # The invitation lock serializes decisions with the existing submit action.
     # The intake lock serializes answer revision writes with legacy owner quiz.
-    def save!(context_digest:, question_id:, option_id: nil, option_ids: nil, note:, base_revision:)
+    def save!(context_digest:, question_id:, option_id: nil, option_ids: nil, note:, base_revision:, dependency_digest: nil)
       unless context_digest.is_a?(String) && question_id.is_a?(String) &&
              note.is_a?(String) && note.length <= MAX_NOTE &&
              base_revision.is_a?(Integer) && base_revision >= 0
@@ -138,7 +158,11 @@ module Intake
         @intake.with_lock do
           current_plan = plan
           raise Stale, "Context has changed" unless current_plan.fetch("digest") == context_digest
-          item = current_plan.fetch("questions").find { |q| q.fetch("id") == question_id }
+          # Active question set is derived from verified persisted parent answers.
+          # A stale/hidden child cannot be saved, even with a valid base plan digest.
+          item = review.fetch("questions").find { |q| q.fetch("id") == question_id }
+          raise Invalid, "Unknown question" unless current_plan.fetch("questions").any? { |q| q.fetch("id") == question_id }
+          raise Stale, "Dependency changed" unless item && item["dependency_digest"] == dependency_digest
           values = if item && item.fetch("mode") == "multiple"
             option_ids if option_id.nil?
           elsif option_ids.nil? && option_id.is_a?(String)
@@ -148,7 +172,8 @@ module Intake
           answer = @intake.intake_answers.find_or_initialize_by(question_key: question_id)
           attributes = { selected_options: self.class.canonical_selection(item, values), other_text: "", unsure: false, comment: note.strip }
           unchanged = answer.persisted? && answer.selected_options == attributes[:selected_options] &&
-            answer.other_text.to_s == "" && !answer.unsure? && answer.comment.to_s == attributes[:comment]
+            answer.other_text.to_s == "" && !answer.unsure? && answer.comment.to_s == attributes[:comment] &&
+            (!dependency_digest || item["answer"].present?)
           # Exact immediate replay is idempotent, not a second revision.
           if unchanged && [answer.revision, answer.revision - 1].include?(base_revision)
             next answer
@@ -157,9 +182,10 @@ module Intake
           answer.assign_attributes(attributes)
           answer.revision += 1
           answer.save!
-          answer.intake_answer_revisions.create!(revision: answer.revision,
-            snapshot: answer.snapshot.merge("context_digest" => context_digest,
-              "plan_version" => VERSION, "source" => item.fetch("source"), "author_role" => "client"))
+          snapshot = answer.snapshot.merge("context_digest" => context_digest,
+            "plan_version" => VERSION, "source" => item.fetch("source"), "author_role" => "client")
+          snapshot["dependency_digest"] = dependency_digest if dependency_digest
+          answer.intake_answer_revisions.create!(revision: answer.revision, snapshot: snapshot)
           answer
         end
       end

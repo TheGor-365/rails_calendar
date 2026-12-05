@@ -21,7 +21,8 @@
     <%= form_with url: client_request_path(@intake), method: :patch, class: "rc-form mt-3", id: "contextual-decision-form" do %>
       <%= hidden_field_tag :context_digest, @contextual_review.fetch("digest") %>
       <%= hidden_field_tag :question_id, item.fetch("id") %>
-      <%= hidden_field_tag :base_revision, answer.fetch("revision", 0) %>
+      <%= hidden_field_tag :base_revision, answer.fetch("revision", item.fetch("base_revision", 0)) %>
+      <% if item["dependency_digest"] %><%= hidden_field_tag :dependency_digest, item.fetch("dependency_digest") %><% end %>
       <fieldset class="wa-inv-workspace__requirement">
         <legend class="h6 text-break"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></legend>
         <p class="rc-hint"><%= t("contextual_intake.states.#{item.dig("source", "status")}") %></p>

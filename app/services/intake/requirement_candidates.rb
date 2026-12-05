@@ -51,6 +51,7 @@ module Intake
         end
         if kind
           row["impact_keys"] = InvitationDraft::DecisionCatalog.impacts(kind)
+          row["source"]["dependency_digest"] = item.fetch("dependency_digest") if item.key?("dependency_digest")
           # Item-level digest permits selective invalidation without coupling
           # unrelated requirements to a global receipt digest.
           row["decision_digest"] = Digest::SHA256.hexdigest(JSON.generate(row))
