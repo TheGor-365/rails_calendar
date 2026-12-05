@@ -13,6 +13,9 @@
     <span><%= t("contextual_intake.progress") %></span>
     <strong><%= @contextual_review.fetch("answered_count") %> / <%= @contextual_review.fetch("question_count") %></strong>
   </div>
+  <% if @contextual_review.fetch("question_count").zero? %>
+    <p class="rc-notice rc-notice--neutral"><%= t("contextual_intake.empty") %></p>
+  <% end %>
   <% if @active_question %>
     <% item = @active_question; answer = item["answer"] || {} %>
     <%= form_with url: client_request_path(@intake), method: :patch, class: "rc-form mt-3", id: "contextual-decision-form" do %>
@@ -46,7 +49,9 @@
         <% @contextual_review.fetch("questions").each do |item| %>
           <%= link_to edit_client_request_path(@intake, question_id: item.fetch("id"), anchor: "contextual-decisions"), class: "wa-record-row", data: { contextual_question: item.fetch("id") } do %>
             <span class="wa-record-row__icon"><i class="bi bi-<%= item["answer"] ? "check2" : "circle" %>" aria-hidden="true"></i></span>
-            <span class="wa-record-row__title"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %></span>
+            <span class="wa-record-row__title"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %>
+              <% if item.dig("answer", "note").present? %><small class="d-block rc-muted text-break"><%= item.dig("answer", "note") %></small><% end %>
+            </span>
             <span class="wa-record-row__meta"><%= item["answer"] ? t("contextual_intake.options.#{item.dig("answer", "option_id")}") : t("contextual_intake.unanswered") %></span>
             <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
           <% end %>

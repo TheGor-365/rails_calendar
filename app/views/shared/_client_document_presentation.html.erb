@@ -15,10 +15,17 @@
           <strong><%= presentation.fetch(:human_label) %></strong>
           <p class="wa-prose"><%= block.fetch("human") %></p>
         </div>
-        <div class="wa-inv-workspace__document-field">
-          <strong><%= presentation.fetch(:technical_label) %></strong>
-          <p class="wa-prose"><%= block.fetch("technical") %></p>
-        </div>
+        <% if local_assigns[:human_first] %>
+          <details class="wa-inv-workspace__info" data-controller="wa-accordion">
+            <summary data-action="click->wa-accordion#toggle"><%= presentation.fetch(:technical_label) %></summary>
+            <div data-wa-accordion-target="content"><p class="wa-prose"><%= block.fetch("technical") %></p></div>
+          </details>
+        <% else %>
+          <div class="wa-inv-workspace__document-field">
+            <strong><%= presentation.fetch(:technical_label) %></strong>
+            <p class="wa-prose"><%= block.fetch("technical") %></p>
+          </div>
+        <% end %>
       </section>
     <% end %>
     <details class="wa-inv-workspace__info wa-inv-workspace__document-source" data-controller="wa-accordion">

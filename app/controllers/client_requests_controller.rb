@@ -346,6 +346,7 @@ class ClientRequestsController < ApplicationController
     @spec = @intake.published_spec
     @milestones = @spec ? @intake.project_milestones.where(intake_spec_version_id: @spec.id).order(:position) : []
     if @invitation&.document_bound? && @invitation.submitted_at.present?
+      verify_bound_document!
       @submitted_context = contextual_service.review
     end
     @message_total = @intake.intake_messages.count

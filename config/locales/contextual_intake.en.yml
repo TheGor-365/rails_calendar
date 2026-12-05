@@ -13,6 +13,7 @@ en:
     incomplete: "Save every decision and review the current version before sending."
     invalid: "Choose a valid option and keep the note within 200 characters."
     stale: "The saved context changed. Review the current version before continuing."
+    empty: "The approved proposal has no reviewable items. Ask the specialist to clarify it."
     options:
       retain: "Keep this requirement"
       clarify: "Needs clarification"

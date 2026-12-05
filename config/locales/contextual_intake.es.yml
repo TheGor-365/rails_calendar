@@ -13,6 +13,7 @@ es:
     incomplete: "Guarda todas las decisiones y revisa la versión actual antes de enviar."
     invalid: "Elige una opción válida y limita la nota a 200 caracteres."
     stale: "El contexto guardado ha cambiado. Revisa la versión actual antes de continuar."
+    empty: "La propuesta aprobada no tiene puntos para revisar. Pide al especialista que la aclare."
     options:
       retain: "Mantener este requisito"
       clarify: "Necesita aclaración"

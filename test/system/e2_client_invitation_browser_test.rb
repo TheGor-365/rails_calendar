@@ -293,6 +293,67 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1440, 900)
   end
 
+  test "bound recipient saves contextual choices and submits the same reviewed revision" do
+    owner = make_test_owner("ctx-browser-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("ctx-browser-client-#{SecureRandom.hex(4)}@example.test")
+    draft = workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Fictional booking repair",
+      goal: "Private owner hypothesis", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: owner, workspace: workspace, allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context,
+      payload: { "title" => draft.title, "blocks" => [
+        { "id" => "R-1", "section" => "functions", "status" => "proposed",
+          "human" => "One booking per slot.", "technical" => "Inspect concurrency.", "evidence_ids" => [] },
+        { "id" => "R-2", "section" => "dependencies", "status" => "unknown",
+          "human" => "Staging access is not yet known.", "technical" => "Check permissions.", "evidence_ids" => [] }
+      ] })
+    invitation = InvitationDraft::AddressedDelivery.call(owner: owner, draft: draft,
+      recipient_id: client.id, revision: draft.reload.lock_version, document_number: row.number,
+      package_digest: row.package_digest, client_digest: row.client_digest,
+      project_type: "rails_bugfix", delivery_key: SecureRandom.hex(16), share_approved: true)
+    intake = OwnerInvitations::Claim.call(invitation: invitation, client: client)
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    visit edit_client_request_path(intake)
+    assert_selector "[data-contextual-progress] strong", text: "0 / 2"
+    assert_no_selector "textarea[name='project_intake[goal]']"
+    assert_no_selector "#contextual-decision-form input[type=radio]:checked"
+    assert_no_selector "form[action='#{submit_client_request_path(intake)}']"
+    assert_no_text draft.goal
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+    choose "option_id_retain"
+    fill_in "note", with: "Duplicates with concurrent requests"
+    click_button I18n.t("e2.save_draft")
+    assert_selector "[data-contextual-progress] strong", text: "1 / 2", wait: 10
+    assert_selector "#contextual-decision-form legend", text: "Staging access"
+    choose "option_id_delegate"
+    click_button I18n.t("e2.save_draft")
+    assert_selector "[data-contextual-progress] strong", text: "2 / 2", wait: 10
+    assert_text "Duplicates with concurrent requests"
+    assert_text I18n.t("contextual_intake.options.delegate")
+    assert_nil invitation.reload.submitted_at
+    refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
+    visit edit_client_request_path(intake)
+    assert_selector "[data-contextual-progress] strong", text: "2 / 2"
+    click_button I18n.t("e2.submit_action")
+    assert_current_path client_request_path(intake), wait: 10
+    assert_selector "[data-submitted-contextual-decisions]", text: "Duplicates with concurrent requests"
+    assert_text I18n.t("contextual_intake.options.delegate")
+    assert invitation.reload.submitted_at
+    assert_equal 2, intake.intake_answers.count
+    assert_equal 0, AiSpendEntry.count
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
   test "client request lists update invitation and draft transitions without navigation" do
     owner = make_test_owner("lists-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)

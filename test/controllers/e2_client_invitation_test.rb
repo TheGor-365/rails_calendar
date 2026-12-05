@@ -1909,6 +1909,11 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_select "[data-contextual-progress] strong", text: "1 / 1"
       assert_select "input[name=review_digest]", count: 1
       receipt_digest = Intake::ContextualDiscovery.receipt_digest(service.review)
+      assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count"] do
+        patch client_request_path(intake), params: { context_digest: plan.fetch("digest"), question_id: question.fetch("id"),
+          option_id: "retain", note: "Stale overwrite", base_revision: "0" }
+        assert_response :conflict
+      end
       get edit_client_request_path(intake, question_id: question.fetch("id"))
       assert_select "input[name=option_id][value=delegate][checked]", count: 1
       assert_select "textarea[name=note]", text: "Synthetic client revision"
@@ -1962,6 +1967,9 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       login(@client_b)
       get edit_client_request_path(intake)
       assert_response :not_found
+      patch client_request_path(intake), params: { context_digest: plan.fetch("digest"), question_id: question.fetch("id"),
+        option_id: "retain", note: "", base_revision: "1" }
+      assert_response :not_found
       post submit_client_request_path(intake)
       assert_response :not_found
       sign_out
@@ -1982,6 +1990,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
         assert_redirected_to client_request_path(intake)
       end
       get client_request_path(intake)
+      assert_response :success
+      assert_includes response.headers.fetch("Cache-Control"), "no-store"
       assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
       submitted_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
       refute_equal claimed_projection, submitted_projection

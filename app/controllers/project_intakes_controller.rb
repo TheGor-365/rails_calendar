@@ -126,6 +126,8 @@ class ProjectIntakesController < ApplicationController
 
   def prepare_show
     if owner_signed_in? && @intake.client_request_invitation&.document_bound?
+      response.headers["Cache-Control"] = "private, no-store"
+      response.headers["X-Robots-Tag"] = "noindex, nofollow"
       begin
         @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
       rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordNotFound
