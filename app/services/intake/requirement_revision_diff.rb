@@ -20,13 +20,20 @@ module Intake
       before = (@previous&.requirements || []).index_by { |row| row.fetch("id") }
       after = @current.requirements.index_by { |row| row.fetch("id") }
 
+      fields_to_compare = if @current.contextual? || @previous&.contextual?
+        FIELDS + %w[client_decision client_decisions client_note impact_keys decision_digest owner_review]
+      else
+        FIELDS
+      end
+
       (before.keys | after.keys).sort_by { |id| id.split("-").last.to_i }.filter_map do |id|
         old_row = before[id]
         new_row = after[id]
         next if old_row == new_row
 
         kind = old_row.nil? ? :added : new_row.nil? ? :removed : :changed
-        fields = kind == :changed ? FIELDS.select { |field| old_row[field] != new_row[field] } : FIELDS
+        fields = kind == :changed ? fields_to_compare.select { |field| old_row[field] != new_row[field] } :
+          fields_to_compare.select { |field| (old_row || new_row).key?(field) }
 
         {
           id: id,

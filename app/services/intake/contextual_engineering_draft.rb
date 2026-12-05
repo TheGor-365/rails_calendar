@@ -63,7 +63,8 @@ module Intake
         # Untyped scope/exclusion/unknown rows have no proven narrower dependency.
         # Conservatively bind them to every unit rather than claim false freshness.
         relevant = rows.select { |row| key == "requirements" || !row.key?("impact_keys") || row.fetch("impact_keys").include?(key) }
-        unresolved = relevant.select { |row| row.fetch("status") == "unknown" }.pluck("id")
+        unresolved = relevant.select { |row| row.fetch("status") == "unknown" ||
+          row.dig("owner_review", "disposition") == "needs_clarification" }.pluck("id")
         refs = relevant.map do |row|
           { "requirement_id" => row.fetch("id"), "question_id" => row.fetch("source").fetch("question_id"),
             "answer_revision" => row.fetch("source").fetch("answer_revision"),

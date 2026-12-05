@@ -44,8 +44,14 @@ class IntakeRequirementSet < ApplicationRecord
       receipt_digest.to_s.match?(/\A[0-9a-f]{64}\z/)
     projection = Intake::RequirementCandidates.from_submitted_context(
       intake: project_intake, owner: project_intake.workspace&.owner_user)
-    projection.fetch("receipt_digest") == receipt_digest &&
-      projection.fetch("requirements") == requirements
+    return false unless projection.fetch("receipt_digest") == receipt_digest &&
+      requirements.is_a?(Array) && requirements.all? { |row| row.is_a?(Hash) } &&
+      projection.fetch("requirements") == requirements.map { |row| row.except("owner_review") }
+
+    requirements.all? do |row|
+      !row.key?("owner_review") || Intake::ContextualOwnerReview.valid_annotation?(
+        row["owner_review"], row: row, owner_id: project_intake.workspace.owner_user_id, version: version)
+    end
   rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordNotFound
     false
   end
@@ -54,7 +60,7 @@ class IntakeRequirementSet < ApplicationRecord
 
   def requirements_integrity
     if contextual?
-      errors.add(:requirements, "must match the submitted contextual receipt") unless contextual_source_current?
+      errors.add(:requirements, "must match the submitted contextual receipt") unless contextual_source_current? && contextual_review_lineage_valid?
       return
     end
     unless intake_scope_revision_id.present? && receipt_digest.nil? &&
@@ -67,6 +73,29 @@ class IntakeRequirementSet < ApplicationRecord
            requirements.pluck("id").uniq.length == requirements.length
       errors.add(:requirements, "must be traceable candidate requirements")
     end
+  end
+
+  # Only one newly authored annotation per version; unchanged annotations
+  # must retain their exact previous provenance.
+  def contextual_review_lineage_valid?
+    return false unless version.is_a?(Integer) && version.positive?
+    previous = project_intake.intake_requirement_sets.order(version: :desc).first
+    return false unless version == (previous&.version || 0) + 1
+    previous_rows = if previous&.contextual? && previous.receipt_digest == receipt_digest &&
+        previous.client_request_invitation_id == client_request_invitation_id
+      previous.requirements.index_by { |row| row.fetch("id") }
+    else
+      {}
+    end
+    changed = 0
+    valid = requirements.all? do |row|
+      prior = previous_rows.dig(row.fetch("id"), "owner_review")
+      annotation = row["owner_review"]
+      next true if annotation == prior
+      changed += 1
+      annotation.is_a?(Hash) && annotation["requirement_version"] == version
+    end
+    valid && changed <= 1 && (changed.zero? || previous_rows.any?)
   end
 
   def self.valid_row?(row, revision_id)

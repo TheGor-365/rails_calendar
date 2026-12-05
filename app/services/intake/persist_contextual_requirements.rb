@@ -19,7 +19,7 @@ module Intake
           end
           previous = intake.latest_requirement_set
           if previous&.contextual? && previous.client_request_invitation_id == invitation.id &&
-             previous.receipt_digest == receipt_digest && previous.requirements == projection.fetch("requirements")
+             previous.receipt_digest == receipt_digest && previous.contextual_source_current?
             next previous
           end
           intake.intake_requirement_sets.create!(

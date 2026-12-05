@@ -2140,6 +2140,50 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       get export_owner_artifact_path(kind: "requirements", id: saved.id)
       assert_response :success
       assert_equal saved.requirements, JSON.parse(response.body).fetch("content")
+      review_params = { receipt_digest: receipt_digest, base_version: saved.version,
+        review: { requirement_id: "R-1", disposition: "needs_clarification", note: "Synthetic technical question" } }
+      assert_no_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"] do
+        patch owner_requirements_path(intake, format: :json), params: review_params.deep_merge(
+          review: { disposition: "ready_for_technical_review" })
+        assert_response :unprocessable_entity
+        patch owner_requirements_path(intake, format: :json), params: review_params.deep_merge(
+          review: { statement: "Unauthorized client rewrite" })
+        assert_response :unprocessable_entity
+      end
+      assert_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"], 1 do
+        patch owner_requirements_path(intake, format: :json), params: review_params
+        assert_response :success
+      end
+      reviewed = intake.latest_requirement_set
+      assert_equal saved.version + 1, reviewed.version
+      assert reviewed.contextual_source_current?
+      assert_equal saved.requirements.first, reviewed.requirements.first.except("owner_review")
+      assert_equal "owner", reviewed.requirements.first.dig("owner_review", "author_role")
+      assert_equal @owner.id, reviewed.requirements.first.dig("owner_review", "author_user_id")
+      assert_equal reviewed.version, reviewed.requirements.first.dig("owner_review", "requirement_version")
+      assert_nil saved.reload.requirements.first["owner_review"]
+      assert_equal ["owner_review"], Intake::RequirementRevisionDiff.new(previous: saved, current: reviewed).changes.first.fetch(:fields)
+      assert_no_difference ["IntakeRequirementSet.count", "DomainOutboxEvent.count"] do
+        patch owner_requirements_path(intake, format: :json), params: review_params
+        assert_response :success
+        assert_equal reviewed.id, JSON.parse(response.body).fetch("id")
+        patch owner_requirements_path(intake, format: :json), params: review_params.deep_merge(review: { note: "Stale edit" })
+        assert_response :conflict
+        post owner_requirements_path(intake, format: :json), params: { receipt_digest: receipt_digest }
+        assert_response :success
+        assert_equal reviewed.id, JSON.parse(response.body).fetch("id")
+      end
+      assert_raises(Intake::ContextualDiscovery::Stale) do
+        Intake::ContextualEngineeringDraft.from_saved_set(intake: intake, owner: @owner,
+          set_id: saved.id, version: saved.version)
+      end
+      get owner_requirements_path(intake, format: :json)
+      assert_response :success
+      current_engineering = JSON.parse(response.body)
+      assert_equal reviewed.version, current_engineering.fetch("saved_requirement_version")
+      assert_equal ["owner_review"], current_engineering.fetch("requirement_history").first.fetch("changes").first.fetch("fields")
+      assert_equal "stale", Intake::ContextualEngineeringDraft.changes(
+        previous: persisted_engineering, current: current_engineering).fetch("requirements")
       assert_no_difference ["IntakeSpecVersion.count", "AiSpendEntry.count"] do
         post draft_spec_admin_project_intake_path(intake)
         assert_response :conflict
@@ -2161,6 +2205,8 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       post owner_requirements_path(intake, format: :json), params: { receipt_digest: receipt_digest }
       assert_response :not_found
       get export_owner_artifact_path(kind: "requirements", id: saved.id)
+      assert_response :not_found
+      patch owner_requirements_path(intake, format: :json), params: review_params
       assert_response :not_found
     end
   end
