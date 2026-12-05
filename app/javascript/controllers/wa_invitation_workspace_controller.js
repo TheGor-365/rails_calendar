@@ -12,7 +12,7 @@ export default class extends Controller {
     "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
     "clientDownload", "ownerDownload", "editForm", "blocks", "instruction", "candidatePanel",
-    "diff", "candidateClient", "candidateOwner", "discardPending"]
+    "diff", "candidateClient", "candidateOwner", "discardPending", "deliveryPanel", "deliveryForm", "deliveryEmail", "deliveryCategory", "deliveryReview", "deliveryIdentity", "deliveryDocument", "deliveryConsent", "deliverySend", "deliveryStatus", "deliveryReceipt"]
 
   connect() {
     this.connected = true
@@ -160,6 +160,7 @@ export default class extends Controller {
         this.syncQuestionControls()
         this.syncSelection()
         this.syncSelects()
+        this.syncDeliveryControls()
       }
     }
   }
@@ -696,6 +697,7 @@ export default class extends Controller {
   }
 
   setDraft(draft) {
+    this.clearDelivery()
     this.draft = draft
     this.setSelectionEditing(false)
     this.recoveryKnown = false
@@ -1037,6 +1039,10 @@ export default class extends Controller {
   }
 
   resetDocuments() {
+    this.clearDelivery()
+    this.deliveryPanelTarget.hidden = true
+    this.deliveryEmailTarget.value = ""
+    this.deliveryCategoryTarget.value = ""
     this.currentDocument = null
     this.candidate = null
     this.latest = null
@@ -1076,6 +1082,7 @@ export default class extends Controller {
   }
 
   async loadPreview(number) {
+    this.clearDelivery()
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("error")
     const result = await this.request(this.path("/revisions/" + number + "/preview"))
     this.currentDocument = result
@@ -1102,6 +1109,85 @@ export default class extends Controller {
     this.editFormTarget.hidden = !(current && this.latest && current.number === this.latest.number &&
       current.source_digest === this.sourceDigest && this.draft.ai_budget.authorized && !this.pending())
     this.discardPendingTarget.hidden = !["pending", "candidate"].includes(this.draft.refinement_status) || Boolean(this.candidate)
+    this.syncDeliveryControls()
+  }
+
+  deliveryReady() {
+    const current = this.currentDocument?.revision
+    return Boolean(this.draft?.state === "ready" && current && this.latest &&
+      current.number === this.latest.number && current.source_digest === this.sourceDigest &&
+      !this.pending() && !this.selectionEditing && !this.hasUnsavedAnswers())
+  }
+
+  clearDelivery() {
+    this.delivery = null
+    this.deliveryReviewTarget.hidden = true
+    this.deliveryIdentityTarget.textContent = ""
+    this.deliveryDocumentTarget.textContent = ""
+    this.deliveryConsentTarget.checked = false
+    this.deliverySendTarget.disabled = true
+    this.deliveryStatusTarget.textContent = ""
+    this.deliveryReceiptTarget.hidden = true
+    this.deliveryReceiptTarget.removeAttribute("href")
+  }
+
+  syncDeliveryControls() {
+    const ready = this.deliveryReady()
+    this.deliveryPanelTarget.hidden = !ready
+    this.deliverySendTarget.disabled = !ready || this.busy || !this.delivery ||
+      !this.deliveryConsentTarget.checked
+  }
+
+  prepareDelivery(event) {
+    event.preventDefault()
+    if (this.busy || !this.deliveryReady()) return
+    this.clearDelivery()
+    this.run(async () => {
+      const result = await this.post("delivery_review", {
+        recipient_email: this.deliveryEmailTarget.value.trim(),
+        project_type: this.deliveryCategoryTarget.value
+      })
+      const current = this.currentDocument.revision
+      if (result.draft_id !== this.draft.id || result.draft_revision !== this.draft.revision ||
+          result.document_number !== current.number || result.package_digest !== current.package_digest ||
+          result.client_digest !== current.client_digest || result.client_document !== this.currentDocument.documents.client ||
+          result.project_type !== this.deliveryCategoryTarget.value ||
+          result.recipient_email !== this.deliveryEmailTarget.value.trim().toLowerCase() ||
+          typeof result.review_token !== "string") throw new Error("conflict")
+      this.delivery = result
+      this.deliveryIdentityTarget.textContent = result.recipient_email + " · " +
+        this.deliveryCategoryTarget.selectedOptions[0].textContent + " · " + this.t("version_prefix") + " " + result.document_number
+      this.deliveryDocumentTarget.textContent = result.client_document
+      this.deliveryReviewTarget.hidden = false
+    })
+  }
+
+  async sendDelivery() {
+    const review = this.delivery
+    const current = () => this.connected && !this.busy && this.deliveryReady() &&
+      this.delivery === review && Boolean(review) && this.deliveryConsentTarget.checked
+    if (!current()) return
+    const approved = await requestConfirmation(document, {
+      kind: "bulk",
+      title: this.t("delivery_heading"),
+      message: this.t("delivery_confirm") + " " + this.deliveryIdentityTarget.textContent,
+      cancel: this.t("delivery_cancel"), approve: this.t("send"), isCurrent: current
+    })
+    if (!approved || !current()) return
+    this.run(async () => {
+      // Keep the same token on an uncertain network response. Never retry
+      // automatically; another explicit confirmation replays the same key.
+      const result = await this.post("deliver", { review_token: review.review_token, share_approved: true })
+      if (!Number.isSafeInteger(result.invitation_id) || result.invitation_id < 1 ||
+          typeof result.redirect_url !== "string" || !result.redirect_url.startsWith("/") ||
+          result.redirect_url.startsWith("//")) throw new Error("error")
+      const url = new URL(result.redirect_url, location.origin)
+      if (url.origin !== location.origin) throw new Error("error")
+      this.clearDelivery()
+      this.deliveryStatusTarget.textContent = this.t("delivery_done")
+      this.deliveryReceiptTarget.href = url.href
+      this.deliveryReceiptTarget.hidden = false
+    })
   }
 
   refine(event) {

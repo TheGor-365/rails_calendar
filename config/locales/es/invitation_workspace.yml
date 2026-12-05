@@ -1,5 +1,16 @@
 es:
   invitation_workspace:
+    delivery_heading: "Invitación dirigida"
+    delivery_hint: "Solo la cuenta verificada recibe el documento revisado en la aplicación. No se envía correo. La revisión caduca en 15 minutos."
+    delivery_email: "Correo del destinatario"
+    delivery_category: "Categoría de solicitud"
+    delivery_choose: "Elige una categoría"
+    delivery_review: "Revisar destinatario y documento"
+    delivery_consent: "Autorizo compartir este documento exacto con este destinatario. No es un contrato."
+    delivery_confirm: "¿Crear la invitación para el destinatario y la versión mostrados?"
+    delivery_cancel: "Cancelar"
+    delivery_done: "Invitación creada. No se ha enviado correo."
+    delivery_receipt: "Abrir invitación"
     selection_leave_warning: "Los cambios no guardados de la tarea se perderán al salir de la página. ¿Salir sin guardar?"
     selection_edit: "Editar tarea"
     selection_save: "Guardar cambios"

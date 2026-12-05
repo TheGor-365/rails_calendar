@@ -18,6 +18,54 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     ENV["XAI_API_KEY"] = @previous_key
   end
 
+  test "composer reviews exact recipient document and sends only after branded confirmation" do
+    client = make_test_client("composer-recipient@example.test")
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic addressed delivery", goal: "Review a synthetic form", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Repair the synthetic form.", "technical" => "Review validation.", "evidence_ids" => []
+      }] })
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    visit owner_invitation_composer_path(draft_id: draft.id)
+    assert_selector ".wa-inv-workspace[aria-busy='false']"
+    assert_button "Send", disabled: true
+    fill_in "Recipient email", with: client.email
+    find("#inv-delivery-category").find("option[value='rails_bugfix']").select_option
+    assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count"] do
+      click_button "Review recipient and document"
+      assert_selector "[data-wa-invitation-workspace-target='deliveryDocument']", text: "Repair the synthetic form."
+      assert_button "Send", disabled: true
+      check "I approve sharing this exact client document with this recipient. This is not a contract."
+      click_button "Send"
+      within("dialog.wa-confirm-dialog[open]") { click_button "Cancel" }
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+    end
+    assert_no_difference "AiSpendEntry.count" do
+      assert_difference "ClientRequestInvitation.count", 1 do
+        click_button "Send"
+        within("dialog.wa-confirm-dialog[open]") { click_button "Send" }
+        assert_link "Open invitation"
+      end
+    end
+    invitation = @workspace.client_request_invitations.find_by!(invitation_draft_revision_id: row.id)
+    assert_equal client.id, invitation.recipient_user_id
+    assert_button "Send", disabled: true
+    [390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 932)
+      bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
+      assert_operator bounds["page"], :<=, bounds["viewport"] + 1
+    end
+  ensure
+    page.driver.browser.manage.window.resize_to(1440, 900)
+  end
+
   test "single page prepares and refines a document pair, reloads without paid requests" do
     calls = []
     inputs = []

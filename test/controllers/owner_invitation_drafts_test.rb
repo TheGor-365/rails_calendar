@@ -101,6 +101,52 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "explicit signed delivery creates one receipt and rejects unauthorized or changed approval" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: "b" * 32, title: "Synthetic exact delivery", goal: "Review before sending", locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace,
+      allow_private_classifications: true)
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version,
+      context: context, payload: { "title" => draft.title, "blocks" => [{
+        "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Repair the form.", "technical" => "Review validation.", "evidence_ids" => []
+      }] })
+    login(@owner)
+    post delivery_review_owner_invitation_draft_path(draft), params: {
+      recipient_email: @client.email, project_type: "rails_bugfix" }, as: :json
+    assert_response :success
+    token = data.fetch("review_token")
+    path = deliver_owner_invitation_draft_path(draft)
+    assert_no_difference ["ClientRequestInvitation.count", "AiSpendEntry.count", "ProjectIntake.count"] do
+      post path, params: { review_token: token, share_approved: false }, as: :json
+      assert_response :unprocessable_entity
+      post path, params: { review_token: token + "tampered", share_approved: true }, as: :json
+      assert_response :unprocessable_entity
+      delete sign_out_path
+      login(@other)
+      post path, params: { review_token: token, share_approved: true }, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@owner)
+    end
+    assert_no_difference ["AiSpendEntry.count", "ProjectIntake.count"] do
+      assert_difference "ClientRequestInvitation.count", 1 do
+        post path, params: { review_token: token, share_approved: true }, as: :json
+        assert_response :created
+      end
+      invitation = @workspace.client_request_invitations.find(data.fetch("invitation_id"))
+      assert_equal row.id, invitation.invitation_draft_revision_id
+      assert_equal @client.id, invitation.recipient_user_id
+      assert_equal owner_invitation_path(invitation), data.fetch("redirect_url")
+      refute data.key?("url")
+      assert_no_difference ["ClientRequestInvitation.count", "DomainOutboxEvent.count"] do
+        post path, params: { review_token: token, share_approved: true }, as: :json
+        assert_response :created
+        assert_equal invitation.id, data.fetch("invitation_id")
+      end
+    end
+  end
+
   test "calendar projects canonical saved drafts at their local creation and latest update, never recovery" do
     catalog = InvitationDraft::Selection.new(owner: @owner, workspace: @workspace).catalog(locale: "en")
     category = catalog.fetch(:categories).find { |row| row.fetch(:label) == "Ruby on Rails" }

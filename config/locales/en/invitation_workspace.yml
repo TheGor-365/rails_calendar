@@ -1,5 +1,16 @@
 en:
   invitation_workspace:
+    delivery_heading: "Addressed invitation"
+    delivery_hint: "Only the verified account receives the reviewed document in the application. No email is sent. Review expires after 15 minutes."
+    delivery_email: "Recipient email"
+    delivery_category: "Request category"
+    delivery_choose: "Choose a category"
+    delivery_review: "Review recipient and document"
+    delivery_consent: "I approve sharing this exact client document with this recipient. This is not a contract."
+    delivery_confirm: "Create the invitation for the displayed recipient and revision?"
+    delivery_cancel: "Cancel"
+    delivery_done: "Invitation created. No email was sent."
+    delivery_receipt: "Open invitation"
     selection_leave_warning: "Unsaved task changes will be lost if you leave this page. Leave without saving?"
     selection_edit: "Edit task"
     selection_save: "Save changes"

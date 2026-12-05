@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show delivery_preview delivery_review update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show delivery_preview delivery_review deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -24,6 +24,17 @@ class OwnerInvitationDraftsController < ApplicationController
     end
     render json: InvitationDraft::DeliveryReview.prepare(owner: current_user, draft: @draft,
       recipient_email: params[:recipient_email], project_type: params[:project_type])
+  end
+
+  def deliver
+    return invalid unless params[:share_approved] == true
+    if SignupRateWindow.blocked?(purpose: "addressed_invite_owner",
+        identifier: current_user.id.to_s, seconds: 60, limit: 10)
+      return head :too_many_requests
+    end
+    invitation = InvitationDraft::DeliveryReview.deliver!(owner: current_user, draft: @draft,
+      review_token: params[:review_token], share_approved: true)
+    render json: { invitation_id: invitation.id, redirect_url: owner_invitation_path(invitation) }, status: :created
   end
 
   def history

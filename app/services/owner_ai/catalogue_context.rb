@@ -12,7 +12,8 @@ module OwnerAi
     end
 
     def entries
-      profile = @workspace.professional_profile
+      # Do not trust a cached association after workspace/profile row locking.
+      profile = ProfessionalProfile.find_by(workspace_id: @workspace.id)
       snapshot = profile&.approved_snapshot
       return [] unless snapshot && profile.onboarding_state == "approved" &&
         profile.professional_capability_corrections.none?

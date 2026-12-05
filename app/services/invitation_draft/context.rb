@@ -14,7 +14,7 @@ module InvitationDraft
              workspace.owner_user_id == owner.id
         raise Unavailable, "Owner workspace required"
       end
-      @profile = workspace.professional_profile
+      @profile = ProfessionalProfile.find_by(workspace_id: workspace.id)
       @snapshot = @profile&.approved_snapshot
       unless @snapshot && @profile.onboarding_state == "approved" &&
              @profile.professional_capability_corrections.none?
