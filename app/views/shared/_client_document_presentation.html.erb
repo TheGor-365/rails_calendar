@@ -12,7 +12,7 @@
           <span class="wa-inv-workspace__requirement-state"><%= block.fetch("status_label") %></span>
         </div>
         <div class="wa-inv-workspace__document-field">
-          <strong><%= presentation.fetch(:human_label) %></strong>
+          <% unless local_assigns[:hide_human_label] %><strong><%= presentation.fetch(:human_label) %></strong><% end %>
           <p class="wa-prose"><%= block.fetch("human") %></p>
         </div>
         <% if local_assigns[:human_first] %>

@@ -545,8 +545,25 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
 :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
 .wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
+.wa-client-form #contextual-decisions .wa-contextual-choice { background: var(--ws-soft); }
+.wa-client-form #contextual-decisions .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); }
+.wa-client-form #contextual-decisions .wa-scope__progress { justify-content: flex-end; }
+.wa-client-form #contextual-decisions .wa-contextual-note { position: relative; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-note > i {
+  position: absolute; inset-inline-start: .8rem; top: .72rem;
+  color: var(--ws-teal-deep); line-height: 1.4; pointer-events: none;
+}
+.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] {
+  display: block; width: 100%; min-height: 44px; max-height: 35vh; max-height: 35dvh;
+  padding: .65rem .8rem; padding-inline-start: 2.55rem;
+  font-size: .88rem; line-height: 1.4; resize: vertical;
+  transition: height .2s var(--ws-easing), background .18s var(--ws-easing),
+              border-color .18s var(--ws-easing), box-shadow .18s var(--ws-easing);
+}
+.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"][style*="height:"] { resize: none; }
 @media (prefers-reduced-motion: reduce) {
-  :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice { transition: none; }
+  :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice,
+  .wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; }
 }
 
 /* Owner contextual review shares the existing native choice cards and record

@@ -1886,7 +1886,13 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       end
       assert_select "#contextual-decision-form input[type=radio][checked]", count: 0
       assert_select "textarea[name='project_intake[goal]']", count: 0
-      assert_select "textarea[name='note'][maxlength='200']", count: 1
+      assert_select "textarea[name='note'][maxlength='200'][rows='1'][data-wa-autogrow-smooth-value='true']", count: 1
+      assert_select ".wa-contextual-note > i.bi-chat-left-text[aria-hidden='true']", count: 1
+      assert_select "[data-contextual-progress] .visually-hidden", count: 1
+      assert_select "#contextual-decisions .wa-client-form__section-head .rc-hint", count: 0
+      assert_select ".wa-client-document .wa-inv-workspace__document-field > strong", count: 0
+      refute_includes response.body, I18n.t("e2.owner_seed_warning")
+      assert_equal row.client_document, css_select("[data-approved-client-document]").first.text
       service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
       plan = service.plan
       question = plan.fetch("questions").first

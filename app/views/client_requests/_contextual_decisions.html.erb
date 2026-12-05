@@ -3,14 +3,13 @@
     <span class="wa-client-form__icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
     <div>
       <h2><%= t("contextual_intake.title") %></h2>
-      <p class="rc-hint"><%= t("contextual_intake.hint") %></p>
     </div>
   </div>
   <% if @intake.errors.any? %>
     <p class="rc-notice rc-notice--error" role="alert"><%= @intake.errors.full_messages.to_sentence %></p>
   <% end %>
   <div class="wa-scope__progress" role="status" data-contextual-progress>
-    <span><%= t("contextual_intake.progress") %></span>
+    <span class="visually-hidden"><%= t("contextual_intake.progress") %></span>
     <strong><%= @contextual_review.fetch("answered_count") %> / <%= @contextual_review.fetch("question_count") %></strong>
   </div>
   <% if @contextual_review.fetch("question_count").zero? %>
@@ -43,8 +42,11 @@
         </div>
         <div class="rc-field mt-3">
           <%= label_tag :note, t("contextual_intake.note"), class: "rc-field-label" %>
-          <%= text_area_tag :note, @attempted_note || answer["note"], rows: 1, maxlength: Intake::ContextualDiscovery::MAX_NOTE,
-                class: "rc-input", data: { controller: "wa-autogrow", action: "input->wa-autogrow#resize" } %>
+          <div class="wa-contextual-note">
+            <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+            <%= text_area_tag :note, @attempted_note || answer["note"], rows: 1, maxlength: Intake::ContextualDiscovery::MAX_NOTE,
+                  class: "rc-input wa-compact-input", data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+          </div>
         </div>
         <%= button_tag rc_icon_label("floppy", t("e2.save_draft")), type: "submit", class: "rc-action rc-action--primary" %>
       </fieldset>

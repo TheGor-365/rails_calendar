@@ -332,7 +332,37 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
       assert_operator bounds["page"], :<=, bounds["viewport"] + 1
     end
+    assert_no_selector "#contextual-decisions .wa-client-form__section-head .rc-hint"
+    assert_no_selector ".wa-client-document .wa-inv-workspace__document-field > strong"
+    assert_no_text I18n.t("e2.owner_seed_warning")
+    assert_selector ".wa-contextual-note > i.bi-chat-left-text"
+    assert_selector "#note[rows='1'][maxlength='200'][data-wa-autogrow-smooth-value='true']"
+    geometry = page.evaluate_script(<<~JS)
+      (() => {
+        const note = document.querySelector("#note"), choice = document.querySelector(".wa-contextual-choice");
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--ws-soft)";
+        choice.append(probe);
+        const soft = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { height: parseFloat(note.style.height),
+                 min: parseFloat(getComputedStyle(note).minHeight),
+                 color: getComputedStyle(choice).backgroundColor, soft,
+                 panel: getComputedStyle(document.querySelector("#contextual-decisions")).backgroundColor };
+      })()
+    JS
+    assert_operator geometry["height"], :<=, 52
+    assert_operator geometry["height"], :>=, geometry["min"]
+    assert_equal geometry["soft"], geometry["color"]
+    refute_equal geometry["panel"], geometry["color"]
+    find("#note").set("Fictional validation test.\nCheck malformed data.\nConfirm saved record.\nVerify error handling.")
+    expanded = page.evaluate_script("parseFloat(document.querySelector('#note').style.height)")
+    assert_operator expanded, :>, geometry["height"]
+    find("#note").set("Short note")
+    reduced = page.evaluate_script("parseFloat(document.querySelector('#note').style.height)")
+    assert_operator reduced, :<, expanded
     choose "option_id_retain"
+    assert_selector ".wa-contextual-choice:has(input:checked)"
     fill_in "note", with: "Duplicates with concurrent requests"
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10

@@ -12,10 +12,10 @@
         <h2><%= t("e2.owner_seed_title") %></h2>
       </div>
     </div>
-    <p class="rc-hint"><%= t("e2.owner_seed_warning") %></p>
+    <% unless @invitation.document_bound? %><p class="rc-hint"><%= t("e2.owner_seed_warning") %></p><% end %>
     <p><strong><%= @invitation.seed_title %></strong></p>
     <% if @invitation.document_bound? %>
-      <%= render "shared/client_document_presentation", presentation: @approved_presentation, number: @approved_document_number, source: @approved_document, human_first: true %>
+      <%= render "shared/client_document_presentation", presentation: @approved_presentation, number: @approved_document_number, source: @approved_document, human_first: true, hide_human_label: true %>
     <% else %>
       <p class="wa-prose"><%= @invitation.addressed? ? (@invitation.approved_client_preview.presence || t("addressed_invitation.goal_pending")) : @invitation.seed_goal %></p>
     <% end %>
