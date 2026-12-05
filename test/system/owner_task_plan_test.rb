@@ -141,8 +141,11 @@ class OwnerTaskPlanTest < ApplicationSystemTestCase
         assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1"),
           "Task plan overflow at #{width}px"
       end
+      assert_selector "#task-plan-brief:not([readonly])"
       fill_in "task-plan-brief", with: "New fictional question after preview."
+      assert_field "task-plan-brief", with: "New fictional question after preview."
       assert_no_selector "#task-plan-preview"
+      assert_no_selector "#task-plan-confirm", visible: :all
     end
   ensure
     page.current_window.resize_to(1400, 1000)

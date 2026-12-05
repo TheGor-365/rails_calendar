@@ -68,8 +68,14 @@ export default class extends Controller {
       const parsed = new DOMParser().parseFromString(await response.text(), "text/html")
       const incoming = parsed.querySelector("[data-wa-task-plan-target='region']")
       if (!incoming || !this.element.isConnected) throw new Error("Review unavailable")
+      // The server response has arrived. Unlock editing before the preview
+      // becomes visible, not after its entrance animation. An edit during
+      // entrance must invalidate the signed preview and remain dirty.
+      const reviewedBrief = this.briefTarget.value
+      this.briefTarget.readOnly = false
       await this.replacePreview([...incoming.children].map(node => document.importNode(node, true)))
-      if (response.ok && frame) {
+      if (response.ok && frame && this.briefTarget.value === reviewedBrief &&
+          this.regionTarget.querySelector("#task-plan-confirm") && !this.regionTarget.inert) {
         const dialog = this.application.getControllerForElementAndIdentifier(document.body, "wa-page-dialog")
         dialog?.dirtyForms?.delete(form)
         dialog?.publishFormState()
@@ -90,7 +96,7 @@ export default class extends Controller {
   }
 
   edited() {
-    if (this.regionTarget.querySelector("#task-plan-confirm")) this.replacePreview([])
+    if (this.regionTarget.querySelector("#task-plan-confirm") && !this.regionTarget.inert) this.replacePreview([])
   }
 
   cancel(event) {
