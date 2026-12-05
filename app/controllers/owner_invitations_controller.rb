@@ -145,6 +145,7 @@ class OwnerInvitationsController < ApplicationController
   def attach_ai_draft
     invitation = current_user.owner_workspace.client_request_invitations.find_by(id: params[:id])
     return head :not_found unless invitation
+    return head :conflict if invitation.document_bound?
 
     candidate = owner_invitation_ai_entries.find_by(id: params[:entry_id])
     return head :not_found unless candidate &&
@@ -253,7 +254,7 @@ class OwnerInvitationsController < ApplicationController
     outcome = @workspace.with_lock do
       existing = @workspace.client_request_invitations.find_by(delivery_key: key)
       if existing
-        existing.recipient_user_id == recipient.id ? existing : nil
+        !existing.document_bound? && existing.recipient_user_id == recipient.id ? existing : nil
       elsif @workspace.workspace_contacts.find_by(client_user_id: recipient.id)&.invitations_paused?
         nil
       else

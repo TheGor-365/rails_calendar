@@ -6,6 +6,7 @@ class ClientRequestInvitation < ApplicationRecord
   FACT_STATES = %w[suggested confirmed unknown].freeze
 
   belongs_to :workspace
+  belongs_to :invitation_draft_revision, optional: true
   belongs_to :owner_ai_entry, class_name: "AiSpendEntry", optional: true
   belongs_to :recipient_user, class_name: "User", optional: true
   belongs_to :claimed_by_user, class_name: "User", optional: true
@@ -28,6 +29,27 @@ class ClientRequestInvitation < ApplicationRecord
   validate :owner_ai_entry_is_scoped
   validate :reissue_source_is_scoped, on: :create
   validate :addressed_recipient_is_verified, on: :create
+  validate :document_binding_is_scoped
+  validate :document_binding_is_immutable, on: :update
+
+  def document_bound?
+    invitation_draft_revision_id.present?
+  end
+
+  # Internal recipient-only projection. Do not expose the revision itself or
+  # owner document in controllers, serializers, notifications or AI context.
+  def approved_document_for_recipient!(client)
+    unless document_bound? && client&.verified_client? && client.id == recipient_user_id &&
+           !%i[expired revoked].include?(state)
+      raise ActiveRecord::RecordNotFound
+    end
+    row = invitation_draft_revision
+    unless row && row.invitation_draft_session.workspace_id == workspace_id &&
+           row.client_digest == approved_document_digest
+      raise InvitationDraftRevision::IntegrityError, "Delivery binding integrity check failed"
+    end
+    row.document_for("client")
+  end
 
   def addressed?
     recipient_user_id.present?
@@ -124,11 +146,39 @@ class ClientRequestInvitation < ApplicationRecord
 
   private
 
+  def document_binding_is_scoped
+    unless document_bound?
+      if approved_document_digest.present? || document_approved_at.present?
+        errors.add(:invitation_draft_revision, :invalid)
+      end
+      return
+    end
+
+    row = invitation_draft_revision
+    valid = row && row.invitation_draft_session.workspace_id == workspace_id &&
+      addressed? && delivery_key.to_s.match?(/\A[0-9a-f]{32}\z/) &&
+      document_approved_at.present? && approved_document_digest == row.client_digest &&
+      seed_title == row.package.fetch("title") && owner_ai_entry_id.nil? &&
+      approved_client_preview.nil? && reissued_from_invitation_id.nil? &&
+      service_version_ids == [] && brief_selections == {} && brief_decisions == {} && brief_notes.nil?
+    errors.add(:invitation_draft_revision, :invalid) unless valid
+  end
+
+  def document_binding_is_immutable
+    return unless attribute_in_database("invitation_draft_revision_id").present? || document_bound?
+
+    fields = %w[invitation_draft_revision_id approved_document_digest document_approved_at
+      workspace_id recipient_user_id delivery_key token_digest seed_title seed_project_type seed_goal
+      service_version_ids approved_client_preview owner_ai_entry_id reissued_from_invitation_id
+      brief_selections brief_decisions brief_notes expires_at]
+    errors.add(:invitation_draft_revision, :invalid) if fields.any? { |field| will_save_change_to_attribute?(field) }
+  end
+
   def reissue_source_is_scoped
     return unless reissued_from_invitation_id
 
     source = reissued_from_invitation
-    if source.nil? || source.workspace_id != workspace_id || source.id == id
+    if source.nil? || source.workspace_id != workspace_id || source.id == id || source.document_bound?
       errors.add(:reissued_from_invitation, "must belong to the same workspace")
     end
   end
