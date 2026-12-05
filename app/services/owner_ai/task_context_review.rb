@@ -24,7 +24,11 @@ module OwnerAi
       }
     end
 
-    def self.authorize!(owner:, draft_id:, operation:, brief:, review_token:, share_approved:, paid_consent:)
+    def self.authorize!(**attributes)
+      authorize_bound!(**attributes).fetch(:projection)
+    end
+
+    def self.authorize_bound!(owner:, draft_id:, operation:, brief:, review_token:, share_approved:, paid_consent:)
       unless share_approved == true && paid_consent == true &&
              review_token.is_a?(String) && review_token.bytesize.between?(1, 8192)
         raise InvitationDraftSession::Invalid, "Explicit task sharing and paid consent required"
@@ -42,7 +46,7 @@ module OwnerAi
 
       # Return only the exact metadata reviewed for the specific task/purpose,
       # never the signed token, local receipt IDs or client/owner document text.
-      provider_projection(context)
+      { projection: provider_projection(context), binding: current }
     end
 
     def self.sources!(owner:, draft_id:, operation:, brief:)

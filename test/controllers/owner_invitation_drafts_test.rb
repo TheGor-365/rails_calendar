@@ -147,6 +147,95 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "reviewed task plan uses existing session budget and ledger once and never applies or leaks context" do
+    draft = @workspace.invitation_draft_sessions.create!(creation_key: "5" * 32,
+      title: "PRIVATE_TASK_TITLE", goal: "PRIVATE_TASK_GOAL", locale: "en")
+    brief = "Suggest a fictional next step based on the saved task state."
+    review_path = task_context_review_owner_invitation_draft_path(draft)
+    plan_path = task_plan_owner_invitation_draft_path(draft)
+    response_payload = Struct.new(:code, :body).new("200", JSON.generate(
+      status: "completed", id: "synthetic-task-plan",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(
+        heading: "Synthetic next steps", draft: "Review the task with the owner and clarify unknown requirements.",
+        questions: [], cautions: [], next_step: "Review the draft." ) }] }],
+      usage: { input_tokens: 100, output_tokens: 100, total_tokens: 200, cost_in_usd_ticks: 120_000 }))
+    requests = []
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response_payload }
+    login(@owner)
+    post review_path, params: { operation: "plan_outline", brief: brief }, as: :json
+    assert_response :success
+    input = { brief: brief, review_token: data.fetch("review_token"), share_approved: true, paid_consent: true }
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      IntakeAiQuota.stub(:reserve_call!, true) do
+        Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+          assert_no_difference "AiSpendEntry.count" do
+            post plan_path, params: input, as: :json
+            assert_response :service_unavailable
+            assert_empty requests
+          end
+          InvitationDraft::SessionBudget.authorize!(draft, revision: draft.lock_version, cents: 20, consent: true)
+          post review_path, params: { operation: "plan_outline", brief: brief }, as: :json
+          assert_response :success
+          review = data
+          input[:review_token] = review.fetch("review_token")
+          assert_no_difference "AiSpendEntry.count" do
+            post plan_path, params: input.merge(share_approved: false), as: :json
+            assert_response :unprocessable_entity
+            post plan_path, params: input.merge(brief: "Changed fictional prompt after review"), as: :json
+            assert_response :conflict
+            assert_empty requests
+          end
+          assert_no_difference ["InvitationDraftRevision.count", "ClientRequestInvitation.count", "ProjectIntake.count"] do
+            assert_difference "AiSpendEntry.count", 1 do
+              post plan_path, params: input, as: :json
+              assert_response :success
+              assert data.fetch("current")
+            end
+          end
+          entry = draft.ai_spend_entries.find(data.fetch("entry_id"))
+          assert_equal OwnerAi::Composer::TASK_VERSION, entry.operation
+          assert_equal "settled", entry.status
+          assert_equal 120_000, entry.charged_ticks
+          assert_equal 1, requests.size
+          provider = JSON.parse(requests.first.fetch("input").last.fetch("content"))
+          assert_equal review.fetch("provider_preview"), provider.fetch("reviewed_task_metadata")
+          refute_includes JSON.generate(provider), draft.title
+          refute_includes JSON.generate(provider), draft.goal
+          refute_includes JSON.generate(provider), input.fetch(:review_token)
+          assert_equal [], requests.first.fetch("tools")
+          assert_equal false, requests.first.fetch("store")
+          assert_no_difference "AiSpendEntry.count" do
+            post plan_path, params: input, as: :json
+            assert_response :success
+            assert_equal entry.id, data.fetch("entry_id")
+            assert_equal 1, requests.size
+            get task_plan_result_owner_invitation_draft_path(draft, entry_id: entry.id), as: :json
+            assert_response :success
+            assert data.fetch("current")
+            draft.reload.update!(goal: "Changed owner task after paid result")
+            get task_plan_result_owner_invitation_draft_path(draft, entry_id: entry.id), as: :json
+            assert_response :success
+            refute data.fetch("current")
+            post plan_path, params: input, as: :json
+            assert_response :conflict
+            assert_equal 1, requests.size
+          end
+          delete sign_out_path
+          login(@other)
+          get task_plan_result_owner_invitation_draft_path(draft, entry_id: entry.id), as: :json
+          assert_response :not_found
+          post plan_path, params: input, as: :json
+          assert_response :not_found
+          delete sign_out_path
+          login(@client)
+          post plan_path, params: input, as: :json
+          assert_response :unauthorized
+        end
+      end
+    end
+  end
+
   test "task context review binds exact scoped metadata purpose brief profile and expiry without spending" do
     draft = @workspace.invitation_draft_sessions.create!(
       creation_key: "7" * 32, title: "PRIVATE_TASK_TITLE", goal: "PRIVATE_OWNER_GOAL", locale: "en")

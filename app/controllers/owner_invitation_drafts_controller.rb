@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show delivery_preview delivery_review task_context_review deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show delivery_preview delivery_review task_context_review task_plan task_plan_result deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -34,6 +34,25 @@ class OwnerInvitationDraftsController < ApplicationController
     end
     render json: OwnerAi::TaskContextReview.prepare(owner: current_user, draft_id: @draft.id,
       operation: params[:operation], brief: params[:brief])
+  end
+
+  def task_plan
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    entry = OwnerAi::Composer.new(workspace: @workspace).generate_for_task!(
+      owner: current_user, draft: @draft, brief: params[:brief], review_token: params[:review_token],
+      share_approved: params[:share_approved], paid_consent: params[:paid_consent])
+    render_task_plan(entry)
+  rescue OwnerAi::Composer::Unavailable
+    head :service_unavailable
+  end
+
+  def task_plan_result
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    entry = @draft.ai_spend_entries.find_by(id: params[:entry_id],
+      operation: OwnerAi::Composer::TASK_VERSION, status: "settled",
+      professional_profile_id: @workspace.professional_profile&.id)
+    return head :not_found unless entry
+    render_task_plan(entry)
   end
 
   def deliver
@@ -256,6 +275,18 @@ class OwnerInvitationDraftsController < ApplicationController
   end
 
   private
+
+  def render_task_plan(entry)
+    context = OwnerAi::TaskContext.read(owner: current_user, draft_id: @draft.id)
+    profile = OwnerAi::ApprovedProfileContext.new(workspace: @workspace)
+    result = entry.result
+    current = profile.snapshot.present? &&
+      result["task_context_revision"] == context.fetch("context_revision") &&
+      result["profile_version"] == profile.snapshot.version &&
+      result["task_profile_digest"] == profile.snapshot.digest
+    render json: { entry_id: entry.id, current: !!current, status: entry.status,
+      result: result.slice(*OwnerAi::Composer::SCHEMA.fetch(:required)) }
+  end
 
   def valid_checkpoint_version?
     params[:checkpoint_version].is_a?(String) && params[:checkpoint_version].match?(/\A[0-9a-f]{32}\z/)
