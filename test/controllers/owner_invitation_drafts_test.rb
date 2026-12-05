@@ -373,13 +373,17 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     claimed = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
     assert_equal "claimed", claimed.fetch("receipts").first.fetch("state")
     refute_equal issued.fetch("context_revision"), claimed.fetch("context_revision")
+    service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
+    plan = service.plan
+    question = plan.fetch("questions").first
     patch client_request_path(intake), params: {
-      project_intake: { title: "PRIVATE_CLIENT_TITLE", goal: "PRIVATE_CLIENT_GOAL_NOT_IN_CONTEXT", project_type: "rails_bugfix" },
-      fact_review: { title: "confirmed", goal: "confirmed", project_type: "confirmed" }
+      context_digest: plan.fetch("digest"), question_id: question.fetch("id"),
+      option_id: "clarify", note: "PRIVATE_CLIENT_NOTE_NOT_IN_CONTEXT", base_revision: "0"
     }
     assert_response :see_other
+    assert_equal "PRIVATE_CLIENT_NOTE_NOT_IN_CONTEXT", service.review.fetch("questions").first.dig("answer", "note")
     assert_equal claimed, OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
-    post submit_client_request_path(intake)
+    post submit_client_request_path(intake), params: { review_digest: Intake::ContextualDiscovery.receipt_digest(service.review) }
     assert_response :see_other
     submitted = OwnerAi::TaskContext.read(owner: @owner, draft_id: draft.id)
     assert_equal "submitted", submitted.fetch("receipts").first.fetch("state")
