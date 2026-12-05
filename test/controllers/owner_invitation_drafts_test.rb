@@ -543,7 +543,12 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         assert_select "[data-invitation-draft-id='#{foreign.id}']", count: 0
         assert_not_includes response.body, mine.goal
         assert_not_includes response.body, foreign.title
-        assert_equal "no-store", response.headers["Cache-Control"]
+        if path == workspace_path
+          assert_equal "private, no-store", response.headers["Cache-Control"]
+          assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
+        else
+          assert_equal "no-store", response.headers["Cache-Control"]
+        end
       end
       get owner_invitation_drafts_path
       assert_equal [mine.id], data.map { |row| row.fetch("id") }
