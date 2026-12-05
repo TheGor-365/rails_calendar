@@ -171,7 +171,7 @@ module OwnerAi
       end
       entry.reload
     rescue AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
-           AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error,
+           AiSpendLedger::Unavailable, Net::HTTPError, Timeout::Error, IOError, SystemCallError,
            OpenSSL::SSL::SSLError, SocketError, JSON::ParserError, KeyError,
            NoMethodError, TypeError, Unavailable => error
       AiSpendLedger.uncertain!(entry: entry) if entry&.persisted? && entry.status == "reserved"
