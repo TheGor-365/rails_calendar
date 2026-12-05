@@ -101,7 +101,7 @@ class IntakeQuizzesController < ApplicationController
   end
 
   def saved_answers
-    @intake.intake_answers.index_by(&:question_key)
+    @intake.intake_answers.where(question_key: @questions.map { |question| question.fetch(:key) }).index_by(&:question_key)
   end
 
   def quiz_params

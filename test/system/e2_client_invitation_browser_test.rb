@@ -259,7 +259,11 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     fill_in "Email address", with: client.email
     fill_in "Password", with: PASSWORD
     click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    page.driver.browser.manage.window.resize_to(1440, 900)
     visit addressed_client_invitations_path
+    assert_current_path addressed_client_invitations_path
+    assert_nil invite.reload.recipient_read_at
     selector = "[data-client-invitation-id='#{invite.id}'] button.wa-record-row"
     assert_selector "#{selector} .wa-unread-count", text: "1"
     [1440, 390, 320].each do |width|
