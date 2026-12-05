@@ -53,6 +53,37 @@ module Intake
         "questions" => questions }
     end
 
+    # Read the recipient's persisted decisions for this exact approved plan.
+    # Explicit unknown/delegated choices count as answered, not resolved facts.
+    # Never infer a choice from the source status or an unrelated legacy row.
+    def review
+      current_plan = plan
+      questions = current_plan.fetch("questions")
+      answers = @intake.intake_answers.where(question_key: questions.map { |q| q.fetch("id") })
+        .includes(:intake_answer_revisions).index_by(&:question_key)
+      items = questions.map do |item|
+        answer = answers[item.fetch("id")]
+        next item.merge("answer" => nil) unless answer
+
+        revision = answer.intake_answer_revisions.find { |row| row.revision == answer.revision }
+        snapshot = revision&.snapshot
+        unless snapshot.is_a?(Hash) && snapshot["context_digest"] == current_plan.fetch("digest") &&
+               snapshot["plan_version"] == VERSION && snapshot["source"] == item.fetch("source") &&
+               snapshot["author_role"] == "client" && answer.snapshot.all? { |key, value| snapshot[key] == value } &&
+               answer.selected_options.is_a?(Array) && answer.selected_options.one? &&
+               item.fetch("option_ids").include?(answer.selected_options.first) &&
+               !answer.unsure? && answer.other_text.blank? && answer.comment.to_s.length <= MAX_NOTE
+          raise Stale, "Saved answer does not match current context"
+        end
+
+        item.merge("answer" => { "option_id" => answer.selected_options.first,
+                                 "note" => answer.comment.to_s, "revision" => answer.revision })
+      end
+      current_plan.merge("questions" => items,
+                         "answered_count" => items.count { |item| item["answer"].present? },
+                         "question_count" => items.length)
+    end
+
     def question(id)
       plan.fetch("questions").find { |item| item.fetch("id") == id }
     end

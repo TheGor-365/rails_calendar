@@ -101,6 +101,39 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
       assert_raises(Intake::ContextualDiscovery::Stale) { @service.save!(**args.merge(base_revision: 1)) }
     end
   end
+  test "review restores only persisted scoped answers and counts explicit decisions without inventing facts" do
+    plan = @service.plan
+    initial = @service.review
+    assert_equal 0, initial.fetch("answered_count")
+    assert_equal 3, initial.fetch("question_count")
+    assert initial.fetch("questions").all? { |item| item["answer"].nil? }
+    item = plan.fetch("questions").second
+    @service.save!(context_digest: plan.fetch("digest"), question_id: item.fetch("id"),
+      option_id: "delegate", note: "Check authorized staging access.", base_revision: 0)
+
+    assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count", "AiSpendEntry.count"] do
+      review = Intake::ContextualDiscovery.new(intake: @intake.reload, client: @client).review
+      assert_equal plan.fetch("digest"), review.fetch("digest")
+      assert_equal 1, review.fetch("answered_count")
+      assert_equal 3, review.fetch("question_count")
+      assert_nil review.fetch("questions").first.fetch("answer")
+      assert_equal({ "option_id" => "delegate", "note" => "Check authorized staging access.", "revision" => 1 },
+        review.fetch("questions").second.fetch("answer"))
+      assert_nil review.fetch("questions").last.fetch("answer")
+      refute_includes review.to_json, @draft.goal
+    end
+  end
+
+  test "review refuses an answer with mismatched revision provenance" do
+    plan = @service.plan
+    item = plan.fetch("questions").first
+    answer = @service.save!(context_digest: plan.fetch("digest"), question_id: item.fetch("id"),
+      option_id: "retain", note: "", base_revision: 0)
+    revision = answer.intake_answer_revisions.find_by!(revision: 1)
+    revision.update_columns(snapshot: revision.snapshot.merge("context_digest" => "f" * 64))
+    assert_raises(Intake::ContextualDiscovery::Stale) { @service.review }
+  end
+
   test "submitted or corrupted source cannot be changed" do
     plan = @service.plan
     args = { context_digest: plan.fetch("digest"), question_id: plan.fetch("questions").first.fetch("id"),
