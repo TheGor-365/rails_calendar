@@ -16,6 +16,7 @@ es:
     history_limit: "Últimas 12 revisiones; solo se comparan fuentes verificadas."
     history_unavailable: "Comparación no disponible: la fuente ya no está vigente o falta la versión anterior."
     dispositions:
+      custom: "Opción propia"
       review_required: "Revisión necesaria"
       needs_clarification: "Requiere aclaración"
       ready_for_technical_review: "Listo para revisión técnica"

@@ -52,7 +52,26 @@ export default class extends Controller {
     details.append(summary, index)
     this.toolbar = document.createElement("div")
     this.toolbar.className = "wa-inv-workspace__reader-toolbar"
-    this.toolbar.append(nav, details)
+    const steps = document.createElement("nav")
+    steps.className = "wa-card-steps"
+    steps.setAttribute("aria-label", this.labelValue)
+    this.steps = this.sectionTargets.map((section, i) => {
+      const title = section.querySelector(".wa-inv-workspace__requirement-title")?.textContent.trim() || String(i + 1)
+      const state = section.querySelector("[data-requirement-status]")
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "ws-owner-step wa-card-step"
+      button.dataset.cardState = "source"
+      const number = this.text("span", String(i + 1))
+      number.className = "ws-owner-step-number"
+      const labels = document.createElement("span")
+      labels.append(this.text("strong", title), this.text("small", state?.textContent.trim() || ""))
+      button.append(number, labels)
+      button.addEventListener("click", () => this.show(i))
+      steps.append(button)
+      return button
+    })
+    this.toolbar.append(nav, steps, details)
     this.element.prepend(this.toolbar)
     this.show(0)
     this.beforeCache = () => this.cleanup()
@@ -89,6 +108,7 @@ export default class extends Controller {
     this.sectionTargets.forEach((section, j) => {
       section.hidden = j !== i
       this.links[j].setAttribute("aria-current", j === i ? "step" : "false")
+      this.steps[j].setAttribute("aria-current", j === i ? "step" : "false")
     })
     this.previous.disabled = i === 0
     this.next.disabled = i === this.sectionTargets.length - 1

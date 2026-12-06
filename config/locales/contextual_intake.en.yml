@@ -23,7 +23,13 @@ en:
     next_question: "Next question"
     review_decisions: "Review decisions"
     resume: "Resume unanswered questions"
+    custom_or_note: "Your option / optional note (up to 200 characters; required for a custom option)"
+    card_states:
+      pending: "Not saved"
+      saved: "Saved"
+      unresolved: "Saved · needs clarification"
     options:
+      custom: "Custom option"
       retain: "Keep this requirement"
       clarify: "Needs clarification"
       exclude: "Exclude from scope"

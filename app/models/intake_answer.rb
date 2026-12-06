@@ -53,7 +53,8 @@ class IntakeAnswer < ApplicationRecord
     question = Intake::ContextualDiscovery.new(intake: project_intake, client: project_intake&.client_user).question(question_key)
     valid = Intake::ContextualDiscovery.valid_selection?(question, selected_options) &&
       selected_options == Intake::ContextualDiscovery.canonical_selection(question, selected_options) && !unsure? &&
-      other_text.blank? && comment.to_s.length <= Intake::ContextualDiscovery::MAX_NOTE
+      other_text.blank? && comment.to_s.length <= Intake::ContextualDiscovery::MAX_NOTE &&
+      (!selected_options.include?(Intake::ContextualDiscovery::CUSTOM_OPTION) || comment.present?)
     errors.add(:selected_options, "contain an invalid contextual decision") unless valid
   rescue ActiveRecord::RecordNotFound, InvitationDraftRevision::IntegrityError, Intake::ContextualDiscovery::Invalid
     errors.add(:question_key, "is not part of the approved client context")

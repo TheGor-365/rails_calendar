@@ -5,7 +5,7 @@ module Intake
       "suggested" => %w[review_required needs_clarification ready_for_technical_review],
       "unknown" => %w[review_required needs_clarification],
       "excluded" => %w[keep_excluded needs_clarification]
-    }.transform_values(&:freeze).freeze
+    }.transform_values { |actions| (actions + ["custom"]).freeze }.freeze
     MAX_NOTE = 200
 
     def self.valid_annotation?(annotation, row:, owner_id:, version:)
@@ -14,6 +14,7 @@ module Intake
         ACTIONS.fetch(row["status"], []).include?(annotation["disposition"]) &&
         annotation["note"].is_a?(String) && annotation["note"].length <= MAX_NOTE &&
         annotation["note"] == annotation["note"].strip &&
+        (annotation["disposition"] != "custom" || annotation["note"].present?) &&
         version.is_a?(Integer) && annotation["requirement_version"].is_a?(Integer) &&
         annotation["requirement_version"].between?(1, version)
     end
@@ -41,6 +42,7 @@ module Intake
           unless row && ACTIONS.fetch(row.fetch("status"), []).include?(disposition)
             raise ContextualDiscovery::Invalid, "Unsupported review decision"
           end
+          raise ContextualDiscovery::Invalid, "Custom review requires text" if disposition == "custom" && note.strip.empty?
           annotation = {
             "author_role" => "owner", "author_user_id" => owner.id,
             "disposition" => disposition, "note" => note.strip,

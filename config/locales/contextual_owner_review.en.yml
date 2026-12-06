@@ -16,6 +16,7 @@ en:
     history_limit: "Last 12 revisions; only verified source changes are shown."
     history_unavailable: "Comparison unavailable: the original source is no longer current or the preceding version is unavailable."
     dispositions:
+      custom: "Custom option"
       review_required: "Review required"
       needs_clarification: "Needs clarification"
       ready_for_technical_review: "Ready for technical review"

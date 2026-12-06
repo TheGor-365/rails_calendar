@@ -310,9 +310,10 @@ class ClientRequestsController < ApplicationController
     load_contextual_review(params[:question_id], review: false)
     if @active_question && @active_question.fetch("id") == params[:question_id]
       @contextual_invalid_input = true
-      @attempted_option = params[:option_id] if @active_question.fetch("option_ids").include?(params[:option_id])
+      selectable = Intake::ContextualDiscovery.selectable_options(@active_question)
+      @attempted_option = params[:option_id] if selectable.include?(params[:option_id])
       if params[:option_ids].is_a?(Array)
-        @attempted_options = @active_question.fetch("option_ids") & params[:option_ids]
+        @attempted_options = selectable & params[:option_ids]
       end
       @attempted_note = params[:note] if params[:note].is_a?(String) && params[:note].length <= Intake::ContextualDiscovery::MAX_NOTE
     end

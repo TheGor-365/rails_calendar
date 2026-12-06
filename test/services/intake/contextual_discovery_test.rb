@@ -58,6 +58,35 @@ class IntakeContextualDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "custom alternative is explicit, versioned and unresolved without rewriting the approved plan" do
+    plan = @service.plan
+    item = plan.fetch("questions").first
+    args = { context_digest: plan.fetch("digest"), question_id: item.fetch("id"), option_id: "custom", base_revision: 0 }
+    assert_includes Intake::ContextualDiscovery.selectable_options(item), "custom"
+    assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count"] do
+      assert_raises(Intake::ContextualDiscovery::Invalid) { @service.save!(**args, note: " ") }
+    end
+    answer = @service.save!(**args, note: "Allow a waitlist instead")
+    assert_equal ["custom"], answer.selected_options
+    assert_equal "Allow a waitlist instead", answer.comment
+    assert_equal plan, @service.plan
+    assert_equal "custom", @service.review.fetch("questions").first.dig("answer", "option_id")
+    assert_no_difference "IntakeAnswerRevision.count" do
+      @service.save!(**args, note: "Allow a waitlist instead")
+    end
+    @service.plan.fetch("questions").drop(1).each do |question|
+      @service.save!(context_digest: plan.fetch("digest"), question_id: question.fetch("id"),
+        option_id: "delegate", note: "", base_revision: 0)
+    end
+    @invitation.update!(submitted_at: Time.current)
+    projection = Intake::RequirementCandidates.from_submitted_context(intake: @intake, owner: @owner)
+    row = projection.fetch("requirements").first
+    assert_equal "unknown", row.fetch("status")
+    assert_equal "custom", row.fetch("client_decision")
+    assert_equal "Allow a waitlist instead", row.fetch("client_note")
+    assert_empty row.fetch("acceptance_criteria")
+  end
+
   test "typed answer is versioned, private before submission and exact replay is idempotent" do
     plan = @service.plan
     item = plan.fetch("questions").first

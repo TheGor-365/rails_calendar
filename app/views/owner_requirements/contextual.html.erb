@@ -24,6 +24,20 @@
         <span><%= t("contextual_owner_review.progress") %></span>
         <strong><%= @set.requirements.count { |row| row["owner_review"].present? } %> / <%= @set.requirements.length %></strong>
       </div>
+      <% total = @set.requirements.length; saved = @set.requirements.count { |row| row["owner_review"].present? } %>
+      <% if total.positive? %>
+        <div class="ws-owner-progress-track" role="progressbar" aria-label="<%= t("contextual_owner_review.progress") %>" aria-valuemin="0" aria-valuemax="<%= total %>" aria-valuenow="<%= saved %>" style="grid-template-columns: repeat(<%= total %>, minmax(0,1fr))">
+          <% @set.requirements.each do |row| %><span class="ws-owner-progress-segment <%= "is-complete" if row["owner_review"] %>"></span><% end %>
+        </div>
+      <% end %>
+      <nav class="wa-card-steps" aria-label="<%= t("contextual_owner_review.all_requirements") %>">
+        <% @set.requirements.each_with_index do |row, i| %>
+          <% annotation = row["owner_review"]; state = annotation ? (%w[needs_clarification custom].include?(annotation["disposition"]) ? "unresolved" : "saved") : "pending" %>
+          <%= link_to owner_requirements_path(@intake, requirement_id: row.fetch("id"), anchor: "owner-requirement-review"), class: "ws-owner-step wa-card-step", aria: { current: ("step" if @active_requirement == row) }, data: { card_state: state } do %>
+            <span class="ws-owner-step-number"><%= i + 1 %></span><span><strong><%= row.fetch("id") %></strong><small><%= t("contextual_intake.card_states.#{state}") %></small></span><i class="bi bi-<%= annotation ? (state == "unresolved" ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </nav>
       <% if @active_requirement %>
         <%= render "contextual_review_form", item: @active_requirement %>
       <% end %>

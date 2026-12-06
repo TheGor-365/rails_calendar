@@ -9,6 +9,7 @@ module Intake
     VERSION = "context_v1".freeze
     PREFIX = "context_v1_block_".freeze
     MAX_NOTE = 200
+    CUSTOM_OPTION = "custom".freeze
     class Invalid < StandardError; end
     class Stale < Invalid; end
 
@@ -91,7 +92,8 @@ module Intake
                snapshot["author_role"] == "client" && answer.snapshot.all? { |key, value| snapshot[key] == value } &&
                self.class.valid_selection?(item, answer.selected_options) &&
                answer.selected_options == self.class.canonical_selection(item, answer.selected_options) &&
-               !answer.unsure? && answer.other_text.blank? && answer.comment.to_s.length <= MAX_NOTE
+               !answer.unsure? && answer.other_text.blank? && answer.comment.to_s.length <= MAX_NOTE &&
+               (!answer.selected_options.include?(CUSTOM_OPTION) || answer.comment.present?)
           raise Stale, "Saved answer does not match current context"
         end
 
@@ -110,17 +112,22 @@ module Intake
                          "question_count" => items.length)
     end
 
+    # Presentation-only extension; preserve historical plan and receipt digests.
+    def self.selectable_options(item)
+      item.fetch("option_ids") + [CUSTOM_OPTION]
+    end
+
     def self.valid_selection?(item, values)
       return false unless item && values.is_a?(Array) && values.any? &&
-        values.all? { |value| value.is_a?(String) && item.fetch("option_ids").include?(value) } &&
+        values.all? { |value| value.is_a?(String) && selectable_options(item).include?(value) } &&
         values.uniq == values
       return values.one? unless item.fetch("mode") == "multiple"
 
-      values.one? || (values & %w[unknown delegate]).empty?
+      values.one? || (values & %w[unknown delegate custom]).empty?
     end
 
     def self.canonical_selection(item, values)
-      item.fetch("option_ids") & values
+      selectable_options(item) & values
     end
 
     def self.receipt_digest(review)
@@ -169,6 +176,7 @@ module Intake
             [option_id]
           end
           raise Invalid, "Unknown question or invalid selection" unless self.class.valid_selection?(item, values)
+          raise Invalid, "Custom decision requires text" if values.include?(CUSTOM_OPTION) && note.strip.empty?
           answer = @intake.intake_answers.find_or_initialize_by(question_key: question_id)
           attributes = { selected_options: self.class.canonical_selection(item, values), other_text: "", unsure: false, comment: note.strip }
           unchanged = answer.persisted? && answer.selected_options == attributes[:selected_options] &&

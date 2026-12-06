@@ -25,6 +25,16 @@
       </div>
     <% end %>
   </div>
+  <nav class="wa-card-steps" aria-label="<%= t("contextual_intake.all_decisions") %>">
+    <% questions.each_with_index do |question, i| %>
+      <% saved = question["answer"]; choices = saved && (saved["option_ids"] || [saved["option_id"]]); unresolved = choices && (choices & %w[unknown delegate custom clarify reconsider]).any? %>
+      <% status = saved ? (unresolved ? "unresolved" : "saved") : "pending" %>
+      <%= link_to edit_client_request_path(@intake, question_id: question.fetch("id"), anchor: "contextual-decisions"), class: "ws-owner-step wa-card-step", aria: { current: ("step" if i == current_index), label: "#{question.dig("source", "block_id")} · #{t("contextual_intake.card_states.#{status}")}" }, data: { card_state: status, contextual_navigation: "question" } do %>
+        <span class="ws-owner-step-number"><%= i + 1 %></span><span><strong><%= question.dig("source", "block_id") %></strong><small><%= t("contextual_intake.card_states.#{status}") %></small></span>
+        <i class="bi bi-<%= saved ? (unresolved ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i>
+      <% end %>
+    <% end %>
+  </nav>
   <% if current_index %>
     <nav class="wa-contextual-navigation" aria-label="<%= t("contextual_intake.all_decisions") %>">
       <% [[-1, "chevron-left", "previous_question"], [1, "chevron-right", "next_question"]].each do |offset, icon, label| %>
@@ -62,19 +72,20 @@
           <p class="rc-hint"><%= t("contextual_intake.multiple_hint") %></p>
         <% end %>
         <div class="d-grid gap-2">
-          <% item.fetch("option_ids").each do |option| %>
+          <% Intake::ContextualDiscovery.selectable_options(item).each do |option| %>
             <label class="wa-contextual-choice">
               <% if item.fetch("mode") == "multiple" %>
                 <%= check_box_tag "option_ids[]", option, (@attempted_options || answer.fetch("option_ids", [])).include?(option), id: "option_ids_#{option}" %>
               <% else %>
                 <%= radio_button_tag :option_id, option, (@attempted_option || answer["option_id"]) == option, required: true %>
               <% end %>
+              <% if option == Intake::ContextualDiscovery::CUSTOM_OPTION %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
               <span><%= t("contextual_intake.options.#{option}") %></span>
             </label>
           <% end %>
         </div>
         <div class="rc-field mt-3">
-          <%= label_tag :note, t("contextual_intake.note"), class: "rc-field-label" %>
+          <%= label_tag :note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
           <div class="wa-contextual-note">
             <i class="bi bi-chat-left-text" aria-hidden="true"></i>
             <%= text_area_tag :note, @attempted_note || answer["note"], rows: 1, maxlength: Intake::ContextualDiscovery::MAX_NOTE,

@@ -337,6 +337,10 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector "[data-contextual-progress-track] .ws-owner-progress-segment", count: 3
     assert_no_selector "[data-contextual-progress-track] .is-complete"
     assert_selector ".wa-contextual-navigation", text: "Question 1 / 3"
+    assert_selector ".wa-card-steps .wa-card-step[data-card-state=pending]", count: 3
+    assert_selector ".wa-card-steps .wa-card-step[aria-current=step]", count: 1
+    assert_selector "#option_id_custom"
+    assert_selector "label.wa-contextual-choice:has(#option_id_custom) i.bi-pencil-square"
     assert_selector ".wa-contextual-navigation button[aria-label='Previous question'][disabled]"
     assert_no_selector "textarea[name='project_intake[goal]']"
     assert_no_selector "#contextual-decision-form input[type=radio]:checked"
@@ -373,6 +377,8 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     within(".wa-client-document") do
       assert_selector ".wa-inv-workspace__requirement", count: 1
       assert_selector ".wa-inv-workspace__reader-position", text: "1 / 3"
+      assert_selector ".wa-card-steps button[data-card-state=source]", count: 3
+      assert_selector ".wa-card-steps button[aria-current=step]", count: 1
       2.times { find("button[aria-label='Next section']").click }
       assert_selector ".wa-inv-workspace__reader-position", text: "3 / 3"
       assert_selector ".wa-inv-workspace__document-field > strong", text: "Decision options", exact_text: true
@@ -410,6 +416,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10
     assert_selector "[data-contextual-progress-track][aria-valuenow='1'] .is-complete", count: 1
+    assert_selector ".wa-card-steps .wa-card-step[data-card-state=saved]", count: 1
     assert_selector "#contextual-decision-form legend", text: "Staging access"
     find("[data-contextual-navigation='previous_question']").click
     assert_checked_field "option_id_retain"

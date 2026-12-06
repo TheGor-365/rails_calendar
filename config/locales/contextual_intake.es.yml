@@ -23,7 +23,13 @@ es:
     next_question: "Pregunta siguiente"
     review_decisions: "Revisar decisiones"
     resume: "Continuar con las preguntas sin responder"
+    custom_or_note: "Opción propia / nota (hasta 200 caracteres; obligatoria para opción propia)"
+    card_states:
+      pending: "Sin guardar"
+      saved: "Guardado"
+      unresolved: "Guardado · aclarar"
     options:
+      custom: "Opción propia"
       retain: "Mantener este requisito"
       clarify: "Necesita aclaración"
       exclude: "Excluir del alcance"

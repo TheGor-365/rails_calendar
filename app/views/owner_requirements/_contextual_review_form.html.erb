@@ -31,12 +31,13 @@
           <label class="wa-contextual-choice">
             <%= radio_button_tag "review[disposition]", disposition, (attempted["disposition"] || annotation["disposition"]) == disposition,
                   id: "owner_review_#{disposition}", required: true %>
-            <span><%= t("contextual_owner_review.dispositions.#{disposition}") %></span>
+            <% if disposition == "custom" %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
+            <span><%= disposition == "custom" ? t("contextual_intake.options.custom") : t("contextual_owner_review.dispositions.#{disposition}") %></span>
           </label>
         <% end %>
       </div>
       <div class="rc-field mt-3">
-        <%= label_tag :owner_review_note, t("contextual_intake.note"), class: "rc-field-label" %>
+        <%= label_tag :owner_review_note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
         <%= text_area_tag "review[note]", attempted["note"] || annotation["note"], id: "owner_review_note", rows: 1,
               maxlength: Intake::ContextualOwnerReview::MAX_NOTE, class: "rc-input rc-input--area",
               data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>

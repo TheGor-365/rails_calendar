@@ -652,3 +652,14 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
   .wa-client-request .wa-client-request__proposal-chevron,
   .wa-client-request #reply_body.wa-compact-input { transition: none; }
 }
+
+// B1 visual card navigator: shared profile step anatomy, no invented completion.
+.wa-card-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px,100%),1fr)); gap: .35rem; margin: .65rem 0; }
+.wa-card-step.ws-owner-step { min-width: 0; min-height: 44px; border: 1px solid var(--ws-border); background: var(--ws-paper); text-align: start; overflow-wrap: anywhere; }
+.wa-card-step.ws-owner-step > span:nth-child(2) { flex: 1 1 0; min-width: 0; }
+.wa-card-step.ws-owner-step[data-card-state="saved"] .ws-owner-step-number { color: var(--ws-teal-deep); background: var(--ws-teal-wash); }
+.wa-card-step.ws-owner-step[data-card-state="unresolved"] .ws-owner-step-number { color: var(--ws-teal-deep); border: 1px dashed currentColor; }
+.wa-card-step.ws-owner-step[aria-current="step"] { color: var(--ws-teal-deep); border-color: var(--ws-teal); background: var(--ws-teal-wash); }
+.wa-card-step.ws-owner-step[aria-current="step"] .ws-owner-step-number { color: white; background: var(--ws-teal); }
+.wa-card-step.ws-owner-step:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wa-card-step.ws-owner-step { transition: none; } }

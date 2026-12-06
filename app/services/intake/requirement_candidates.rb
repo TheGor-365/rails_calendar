@@ -22,7 +22,9 @@ module Intake
         decisions = multiple ? answer.fetch("option_ids") : [answer.fetch("option_id")]
         decision = decisions.first
         kind = item.dig("source", "decision_kind")
-        status = if multiple
+        status = if decisions.include?(ContextualDiscovery::CUSTOM_OPTION)
+          "unknown" # authored alternative must be interpreted, not silently agreed
+        elsif multiple
           (decisions & %w[unknown delegate]).any? ? "unknown" : "suggested"
         elsif kind
           InvitationDraft::DecisionCatalog.candidate_status(decision)
