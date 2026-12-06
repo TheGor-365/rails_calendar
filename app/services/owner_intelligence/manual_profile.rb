@@ -1,5 +1,6 @@
 require "digest"
 require "json"
+require "openssl"
 
 module OwnerIntelligence
   # R1B private manual command boundary. No provider, publication, catalogue
@@ -84,10 +85,10 @@ module OwnerIntelligence
         previous = scoped.approved_snapshot
         version = previous&.version.to_i
         if previous && scoped.onboarding_state == "approved" && previous.payload == payload &&
-           review_token == token(scoped, payload, version - 1)
+           ActiveSupport::SecurityUtils.secure_compare(review_token, token(scoped, payload, version - 1))
           next previous
         end
-        raise Stale, "Review changed" unless review_token == token(scoped, payload, version)
+        raise Stale, "Review changed" unless ActiveSupport::SecurityUtils.secure_compare(review_token, token(scoped, payload, version))
         # A repeat of an identical approved proposal does not create history.
         next previous if previous && scoped.onboarding_state == "approved" && previous.payload == payload
 
@@ -131,7 +132,8 @@ module OwnerIntelligence
     end
 
     def token(scoped, payload, version)
-      Digest::SHA256.hexdigest(JSON.generate(["manual_profile_v1", @owner.id, scoped.id,
+      key = Rails.application.key_generator.generate_key("r1b/manual-profile-review/v1", 32)
+      OpenSSL::HMAC.hexdigest("SHA256", key, JSON.generate(["manual_profile_v1", @owner.id, scoped.id,
         version, scoped.current_answer_digest, payload]))
     end
   end
