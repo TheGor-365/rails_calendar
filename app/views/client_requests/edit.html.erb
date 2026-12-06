@@ -1,3 +1,6 @@
+<% if @invitation.document_bound? %>
+  <% content_for :page_meta do %><meta name="turbo-cache-control" content="no-cache"><% end %>
+<% end %>
 <div class="container wa-client-form my-4 my-sm-5">
   <%= render "shared/wa_banner", icon: "pencil-square", path: t("e2.guest_eyebrow") + " / " + t("e2.edit_title"), title: t("e2.edit_title"), extra_class: "mb-4" %>
 

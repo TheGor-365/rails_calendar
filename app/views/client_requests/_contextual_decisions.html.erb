@@ -1,4 +1,6 @@
-<section class="surface-panel wa-client-form__section mb-3" id="contextual-decisions">
+<section class="surface-panel wa-client-form__section mb-3" id="contextual-decisions" data-controller="wa-contextual-navigation">
+  <% questions = @contextual_review.fetch("questions"); total = @contextual_review.fetch("question_count"); answered = @contextual_review.fetch("answered_count") %>
+  <% current_index = @active_question && questions.index { |question| question.fetch("id") == @active_question.fetch("id") } %>
   <div class="wa-client-form__section-head">
     <span class="wa-client-form__icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
     <div>
@@ -8,16 +10,47 @@
   <% if @intake.errors.any? %>
     <p class="rc-notice rc-notice--error" role="alert"><%= @intake.errors.full_messages.to_sentence %></p>
   <% end %>
-  <div class="wa-scope__progress" role="status" data-contextual-progress>
-    <span class="visually-hidden"><%= t("contextual_intake.progress") %></span>
-    <strong><%= @contextual_review.fetch("answered_count") %> / <%= @contextual_review.fetch("question_count") %></strong>
+  <div class="wa-contextual-progress">
+    <div class="wa-scope__progress" role="status" data-contextual-progress>
+      <span class="visually-hidden"><%= t("contextual_intake.progress") %></span>
+      <span><%= t("contextual_intake.remaining", count: total - answered) %></span>
+      <strong><%= answered %> / <%= total %></strong>
+    </div>
+    <% if total.positive? %>
+      <div class="ws-owner-progress-track" role="progressbar" aria-label="<%= t("contextual_intake.progress") %>"
+           aria-valuemin="0" aria-valuemax="<%= total %>" aria-valuenow="<%= answered %>" data-contextual-progress-track>
+        <% questions.each do |question| %>
+          <span class="ws-owner-progress-segment <%= "is-complete" if question["answer"] %>"></span>
+        <% end %>
+      </div>
+    <% end %>
   </div>
+  <% if current_index %>
+    <nav class="wa-contextual-navigation" aria-label="<%= t("contextual_intake.all_decisions") %>">
+      <% [[-1, "chevron-left", "previous_question"], [1, "chevron-right", "next_question"]].each do |offset, icon, label| %>
+        <% target_index = current_index + offset %>
+        <% if target_index.between?(0, total - 1) %>
+          <%= link_to edit_client_request_path(@intake, question_id: questions.fetch(target_index).fetch("id"), anchor: "contextual-decisions"),
+                class: "rc-action rc-action--quiet", aria: { label: t("contextual_intake.#{label}") }, title: t("contextual_intake.#{label}"),
+                data: { contextual_navigation: label } do %>
+            <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
+          <% end %>
+        <% else %>
+          <button type="button" class="rc-action rc-action--quiet" aria-label="<%= t("contextual_intake.#{label}") %>" disabled><i class="bi bi-<%= icon %>" aria-hidden="true"></i></button>
+        <% end %>
+        <% if offset == -1 %><span class="ws-owner-tag"><%= t("contextual_intake.step_of", step: current_index + 1, total: total) %></span><% end %>
+      <% end %>
+      <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")),
+            edit_client_request_path(@intake, review: 1, anchor: "contextual-decisions"),
+            class: "rc-action rc-action--quiet", data: { contextual_navigation: "review" } %>
+    </nav>
+  <% end %>
   <% if @contextual_review.fetch("question_count").zero? %>
     <p class="rc-notice rc-notice--neutral"><%= t("contextual_intake.empty") %></p>
   <% end %>
   <% if @active_question %>
     <% item = @active_question; answer = item["answer"] || {} %>
-    <%= form_with url: client_request_path(@intake), method: :patch, class: "rc-form mt-3", id: "contextual-decision-form" do %>
+    <%= form_with url: client_request_path(@intake), method: :patch, class: "rc-form mt-3", id: "contextual-decision-form", data: { wa_invalid_draft: (@contextual_invalid_input ? "true" : nil) } do %>
       <%= hidden_field_tag :context_digest, @contextual_review.fetch("digest") %>
       <%= hidden_field_tag :question_id, item.fetch("id") %>
       <%= hidden_field_tag :base_revision, answer.fetch("revision", item.fetch("base_revision", 0)) %>
@@ -61,7 +94,7 @@
     <div data-wa-accordion-target="content" class="wa-contextual-decisions-list__body">
       <div class="d-grid gap-2">
         <% @contextual_review.fetch("questions").each do |item| %>
-          <%= link_to edit_client_request_path(@intake, question_id: item.fetch("id"), anchor: "contextual-decisions"), class: "wa-record-row", data: { contextual_question: item.fetch("id") } do %>
+          <%= link_to edit_client_request_path(@intake, question_id: item.fetch("id"), anchor: "contextual-decisions"), class: "wa-record-row", aria: { current: ("step" if @active_question && item.fetch("id") == @active_question.fetch("id")) }, data: { contextual_question: item.fetch("id"), contextual_navigation: "question" } do %>
             <span class="wa-record-row__icon"><i class="bi bi-<%= item["answer"] ? "check2" : "circle" %>" aria-hidden="true"></i></span>
             <span class="wa-record-row__title"><%= item.dig("source", "block_id") %> · <%= item.fetch("text") %>
               <% if item.dig("answer", "note").present? %><small class="d-block rc-muted text-break"><%= item.dig("answer", "note") %></small><% end %>
@@ -83,7 +116,7 @@
         <div data-wa-accordion-target="content"><p class="rc-hint mb-0"><%= t("contextual_intake.submit_hint") %></p></div>
       </details>
     </div>
-  <% elsif complete %>
-    <%= link_to t("contextual_intake.back_to_review"), edit_client_request_path(@intake, anchor: "contextual-decisions"), class: "rc-navigation-link mt-3" %>
+  <% elsif !@active_question && total.positive? %>
+    <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), edit_client_request_path(@intake, anchor: "contextual-decisions"), class: "rc-action rc-action--primary mt-3" %>
   <% end %>
 </section>

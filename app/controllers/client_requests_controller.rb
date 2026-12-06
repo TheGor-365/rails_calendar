@@ -282,11 +282,13 @@ class ClientRequestsController < ApplicationController
     Intake::ContextualDiscovery.new(intake: @intake, client: current_user)
   end
 
-  def load_contextual_review(question_id = params[:question_id])
+  def load_contextual_review(question_id = params[:question_id], review: params[:review] == "1")
     @contextual_review = contextual_service.review
     questions = @contextual_review.fetch("questions")
-    @active_question = questions.find { |item| item.fetch("id") == question_id } ||
-      questions.find { |item| item["answer"].nil? }
+    @active_question = unless review
+      questions.find { |item| item.fetch("id") == question_id } ||
+        questions.find { |item| item["answer"].nil? }
+    end
   end
 
   def update_contextual_decision
@@ -305,8 +307,9 @@ class ClientRequestsController < ApplicationController
     @intake.errors.add(:base, I18n.t("contextual_intake.stale"))
     render :edit, status: :conflict
   rescue Intake::ContextualDiscovery::Invalid
-    load_contextual_review
+    load_contextual_review(params[:question_id], review: false)
     if @active_question && @active_question.fetch("id") == params[:question_id]
+      @contextual_invalid_input = true
       @attempted_option = params[:option_id] if @active_question.fetch("option_ids").include?(params[:option_id])
       if params[:option_ids].is_a?(Array)
         @attempted_options = @active_question.fetch("option_ids") & params[:option_ids]

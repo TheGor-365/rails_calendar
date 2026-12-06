@@ -17,6 +17,12 @@ es:
     empty: "La propuesta aprobada no tiene puntos para revisar. Pide al especialista que la aclare."
     save_requirements: "Guardar borrador de requisitos"
     export_requirements: "Exportar requisitos guardados"
+    remaining: "%{count} restantes"
+    step_of: "Pregunta %{step} / %{total}"
+    previous_question: "Pregunta anterior"
+    next_question: "Pregunta siguiente"
+    review_decisions: "Revisar decisiones"
+    resume: "Continuar con las preguntas sin responder"
     options:
       retain: "Mantener este requisito"
       clarify: "Necesita aclaración"

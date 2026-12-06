@@ -107,3 +107,6 @@ application.register("wa-task-plan", WaTaskPlanController)
 
 import WaDocumentReaderController from "./wa_document_reader_controller"
 application.register("wa-document-reader", WaDocumentReaderController)
+
+import WaContextualNavigationController from "./wa_contextual_navigation_controller"
+application.register("wa-contextual-navigation", WaContextualNavigationController)

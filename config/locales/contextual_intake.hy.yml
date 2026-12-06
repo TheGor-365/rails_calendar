@@ -17,6 +17,12 @@ hy:
     empty: "Հաստատված առաջարկում վերանայման կետեր չկան։ Խնդրեք մասնագետին պարզաբանել այն։"
     save_requirements: "Պահպանել պահանջների սևագիրը"
     export_requirements: "Արտահանել պահպանված պահանջները"
+    remaining: "Մնացել է՝ %{count}"
+    step_of: "Հարց %{step} / %{total}"
+    previous_question: "Նախորդ հարցը"
+    next_question: "Հաջորդ հարցը"
+    review_decisions: "Ստուգել որոշումները"
+    resume: "Շարունակել անպատասխան հարցերից"
     options:
       retain: "Պահպանել այս պահանջը"
       clarify: "Անհրաժեշտ է պարզաբանում"

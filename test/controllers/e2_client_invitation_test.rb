@@ -1896,6 +1896,18 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       service = Intake::ContextualDiscovery.new(intake: intake, client: @client)
       plan = service.plan
       question = plan.fetch("questions").first
+      assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count"] do
+        get edit_client_request_path(intake), params: { review: "1" }
+        assert_response :success
+        assert_select "[data-contextual-progress-track][aria-valuenow='0'][aria-valuemax='1']", count: 1
+        assert_select "#contextual-decision-form", count: 0
+        assert_select "input[name=review_digest]", count: 0
+        assert_select "details.wa-contextual-decisions-list[open]", count: 1
+        get edit_client_request_path(intake, question_id: question.fetch("id"))
+        assert_response :success
+        assert_select "#contextual-decision-form", count: 1
+        assert_select "[data-contextual-progress-track] .is-complete", count: 0
+      end
       assert_no_difference "IntakeAnswer.count" do
         patch client_request_path(intake), params: {
           project_intake: { title: "Synthetic bypass", project_type: "rails_bugfix", goal: "Legacy bypass attempt" },

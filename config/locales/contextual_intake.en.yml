@@ -17,6 +17,12 @@ en:
     empty: "The approved proposal has no reviewable items. Ask the specialist to clarify it."
     save_requirements: "Save draft requirements"
     export_requirements: "Export saved requirements"
+    remaining: "%{count} remaining"
+    step_of: "Question %{step} / %{total}"
+    previous_question: "Previous question"
+    next_question: "Next question"
+    review_decisions: "Review decisions"
+    resume: "Resume unanswered questions"
     options:
       retain: "Keep this requirement"
       clarify: "Needs clarification"

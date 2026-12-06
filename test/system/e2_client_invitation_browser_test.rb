@@ -333,10 +333,36 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_current_path client_home_path, wait: 10
     visit edit_client_request_path(intake)
     assert_selector "[data-contextual-progress] strong", text: "0 / 3"
+    assert_selector "[data-contextual-progress-track][aria-valuenow='0'][aria-valuemax='3']"
+    assert_selector "[data-contextual-progress-track] .ws-owner-progress-segment", count: 3
+    assert_no_selector "[data-contextual-progress-track] .is-complete"
+    assert_selector ".wa-contextual-navigation", text: "Question 1 / 3"
+    assert_selector ".wa-contextual-navigation button[aria-label='Previous question'][disabled]"
     assert_no_selector "textarea[name='project_intake[goal]']"
     assert_no_selector "#contextual-decision-form input[type=radio]:checked"
     assert_no_selector "form[action='#{submit_client_request_path(intake)}']"
     assert_no_text draft.goal
+    choose "option_id_retain"
+    fill_in "note", with: "Unsaved fictional note"
+    find("[data-contextual-navigation='next_question']").click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='discard']"
+    within("dialog.wa-confirm-dialog") { click_button "Keep editing" }
+    assert_checked_field "option_id_retain"
+    assert_field "note", with: "Unsaved fictional note"
+    find("[data-contextual-navigation='next_question']").click
+    within("dialog.wa-confirm-dialog[open]") { click_button "Discard changes" }
+    assert_selector "#contextual-decision-form legend", text: "Staging access"
+    assert_selector "[data-contextual-progress-track][aria-valuenow='0']"
+    assert_equal 0, intake.intake_answers.count
+    find("[data-contextual-navigation='review']").click
+    assert_no_selector "#contextual-decision-form"
+    assert_selector "details.wa-contextual-decisions-list[open]"
+    assert_no_selector "form[action='#{submit_client_request_path(intake)}']"
+    assert_equal 0, intake.intake_answers.count
+    click_link I18n.t("contextual_intake.resume")
+    assert_selector "#contextual-decision-form legend", text: "One booking per slot."
+    assert_no_selector "#contextual-decision-form input[type=radio]:checked"
+    assert_field "note", with: ""
     [1440, 390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 900)
       bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
@@ -383,7 +409,15 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     fill_in "note", with: "Duplicates with concurrent requests"
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10
+    assert_selector "[data-contextual-progress-track][aria-valuenow='1'] .is-complete", count: 1
     assert_selector "#contextual-decision-form legend", text: "Staging access"
+    find("[data-contextual-navigation='previous_question']").click
+    assert_checked_field "option_id_retain"
+    assert_field "note", with: "Duplicates with concurrent requests"
+    assert_selector "[data-contextual-progress-track][aria-valuenow='1']"
+    find("[data-contextual-navigation='next_question']").click
+    assert_selector "#contextual-decision-form legend", text: "Staging access"
+    assert_equal 1, intake.intake_answers.count
     choose "option_id_delegate"
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "2 / 3", wait: 10

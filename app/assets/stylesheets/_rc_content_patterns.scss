@@ -547,7 +547,15 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
 .wa-client-form #contextual-decisions .wa-contextual-choice { background: var(--ws-soft); }
 .wa-client-form #contextual-decisions .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); }
-.wa-client-form #contextual-decisions .wa-scope__progress { justify-content: flex-end; }
+.wa-client-form #contextual-decisions .wa-scope__progress { justify-content: space-between; gap: .5rem; padding: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-progress { margin: .75rem 0; }
+.wa-client-form #contextual-decisions .ws-owner-progress-track { display: flex; margin-top: .45rem; }
+.wa-client-form #contextual-decisions .ws-owner-progress-segment { flex: 1 1 0; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation .rc-action { min-height: 44px; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation .rc-action[aria-label] { min-width: 44px; justify-content: center; }
+.wa-client-form #contextual-decisions .wa-record-row[aria-current="step"] { border-color: var(--ws-teal); background: var(--ws-teal-wash); }
+.wa-client-form #contextual-decisions .wa-contextual-navigation a:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
 .wa-client-form #contextual-decisions .wa-contextual-decisions-list {
   border: 1px solid var(--ws-border); border-radius: 12px; background: var(--ws-canvas);
 }
