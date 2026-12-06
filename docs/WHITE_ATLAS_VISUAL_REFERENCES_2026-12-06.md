@@ -1,6 +1,6 @@
 # White Atlas visual reference atlas — 2026-12-06
 
-Normative companion to [canonical V2.0–V2.5](WHITE_ATLAS_UI_CONTRACT_2026-11-15.md), not a competing design system or delivery plan. Owner supplied screenshots of isolated local review runtime 07f4d190 on :3004; B1 preview rejected visually, other screenshots supplied as examples of desired visual language. Static images show layout, not animation, server ACL, exact CI or acceptance on release PR84. Use actual current source and tokens. Raw owner screenshots may contain account details, profile private content, spend, dates, unrelated browser tabs; never commit raw screenshots. Fourteen cropped/redacted owner-supplied screenshot references are included in this commit under `docs/white_atlas_references/2026-12-06/`. Browser chrome, account/contact data, private notes, financial values and unrelated record text were cropped or masked. These are appearance references only, not new runtime/ACL/motion evidence. Do not substitute invented screenshots.
+Normative companion to [canonical V2.0–V2.6](WHITE_ATLAS_UI_CONTRACT_2026-11-15.md), not a competing design system or delivery plan. Owner supplied screenshots of isolated local review runtime 07f4d190 on :3004; B1 preview rejected visually, other screenshots supplied as examples of desired visual language. Static images show layout, not animation, server ACL, exact CI or acceptance on release PR84. Use actual current source and tokens. Raw owner screenshots may contain account details, profile private content, spend, dates, unrelated browser tabs; never commit raw screenshots. Fourteen cropped/redacted owner-supplied screenshot references are included in this commit under `docs/white_atlas_references/2026-12-06/`. Browser chrome, account/contact data, private notes, financial values and unrelated record text were cropped or masked. These are appearance references only, not new runtime/ACL/motion evidence. Do not substitute invented screenshots.
 
 | Reference | Sanitized image reference | What to reuse / what not to copy |
 |---|---|---|
@@ -25,7 +25,7 @@ Normative companion to [canonical V2.0–V2.5](WHITE_ATLAS_UI_CONTRACT_2026-11-1
 - app/views/owner_invitation_drafts/composer.html.erb (live document and candidate preview targets, exact delivery document; inspect renderer before change); app/views/shared/_client_document_presentation.html.erb (already uses human_first optional technical accordion; preserve source and recipient authorization). Inspect actual calendar template/styles and computed cascade before altering grid. Do not infer current implementation from reference images alone.
 
 ## Mandatory before generating
-Record PREGEN: exact SHA + role/route; AGENTS and full V2.0–V2.5; current NEXT and release cursor; applicable master contracts; available reference images and source read; reused component classes/controllers; ACL/source/version and protected dock; viewport/motion/locale/tests. Inspect the linked screenshot assets; if an asset is unavailable, state the gap and obtain it before affected visual generation. Acceptance is not automatically implied by this atlas. Owner review of changed screens remains required.
+Record PREGEN: exact SHA + role/route; AGENTS and full V2.0–V2.6; current NEXT and release cursor; applicable master contracts; available reference images and source read; reused component classes/controllers; ACL/source/version and protected dock; viewport/motion/locale/tests. Inspect the linked screenshot assets; if an asset is unavailable, state the gap and obtain it before affected visual generation. Acceptance is not automatically implied by this atlas. Owner review of changed screens remains required.
 
 ## Embedded screenshot references
 
@@ -84,3 +84,6 @@ Record PREGEN: exact SHA + role/route; AGENTS and full V2.0–V2.5; current NEXT
 ### 14-b1-rejected
 
 ![Sanitized 14-b1-rejected](white_atlas_references/2026-12-06/14-b1-rejected.jpg)
+
+## V2.6 guided interaction reference
+Reuse embedded reference 07 (profile interview: graphical progress, navigation, selected choice cards), 06 (capability disclosure), 04 (nested modal), 09 (review index record rows). Trello is the owner's conceptual one-card interaction benchmark; no external Trello screenshot or feature claim is supplied. Require one visible active question, explicit navigation/save, actual persisted completion and return/correction; see canonical V2.6. No invented visual proof.
