@@ -391,6 +391,10 @@ class ConsultationsTest < ApplicationSystemTestCase
   end
 
   test "signing out hides administrative actions" do
+    # Start this authentication scenario from a fresh browser session, not a
+    # retained admin/locale state or viewport from another system test.
+    Capybara.reset_sessions!
+    page.driver.browser.manage.window.resize_to(1400, 1400)
     sign_in_as_admin
     visit consultations_url
     assert_link "New consultation"
@@ -485,8 +489,12 @@ class ConsultationsTest < ApplicationSystemTestCase
 
   def sign_in_as_admin
     visit admin_login_url
-    fill_in "Username", with: ENV.fetch("RAILS_CALENDAR_ADMIN_USERNAME")
-    fill_in "Password", with: ENV.fetch("RAILS_CALENDAR_ADMIN_PASSWORD")
+    assert_current_path admin_login_path
+    assert_selector "form.rc-account-form input[name='username']"
+    within("form.rc-account-form") do
+      find("input[name='username']").set(ENV.fetch("RAILS_CALENDAR_ADMIN_USERNAME"))
+      find("input[name='password']").set(ENV.fetch("RAILS_CALENDAR_ADMIN_PASSWORD"))
+    end
     click_button "Sign in as administrator"
     assert_text "Administrator signed in"
   end

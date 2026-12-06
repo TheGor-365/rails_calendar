@@ -96,8 +96,25 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
         post path, params: input, as: :json
         assert_response :success
       end
-      post path, params: input, as: :json
-      assert_response :too_many_requests
+      # The counter uses PostgreSQL clock_timestamp(), not Rails time travel.
+      # Requests can straddle a real minute boundary. Require a real HTTP 429
+      # and the exact eleventh attempt in the actual database window.
+      digest = OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base,
+        "rc-signup-limit:addressed_invite_owner:#{@owner.id}")
+      windows = SignupRateWindow.where(purpose: "addressed_invite_owner", identity_digest: digest)
+      blocked = false
+      21.times do
+        post path, params: input, as: :json
+        if response.status == 429
+          assert_response :too_many_requests
+          assert_equal 11, windows.order(window_start_epoch: :desc).first.attempts
+          blocked = true
+          break
+        end
+        assert_response :success
+        assert_operator windows.order(window_start_epoch: :desc).first.attempts, :<=, 10
+      end
+      assert blocked, "Expected the real database-backed limit to reject the eleventh request in a minute"
     end
   end
 
