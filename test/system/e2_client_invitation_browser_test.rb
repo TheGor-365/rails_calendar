@@ -430,6 +430,42 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_equal 3, intake.intake_answers.count
     assert_text I18n.t("contextual_intake.options.concurrent_booking")
     assert_equal 0, AiSpendEntry.count
+    assert_selector "header[data-wa-banner=standard] .wa-banner__path", text: intake.title
+    assert_selector ".wa-detail-shell__main #client-request-description[data-submitted-contextual-decisions]"
+    assert_no_text I18n.t("contextual_intake.submit_hint")
+    assert_no_text I18n.t("e2.owner_seed_warning")
+    assert_no_text I18n.t("client_requests.demo_warning")
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      geometry = page.evaluate_script(<<~JS)
+        (() => {
+          const rail = document.querySelector(".wa-detail-shell__aside");
+          const main = document.querySelector(".wa-detail-shell__main");
+          const summary = document.querySelector(".wa-client-request__proposal > summary");
+          const icon = summary.querySelector(".wa-record-row__icon").getBoundingClientRect();
+          const title = summary.querySelector(".wa-client-request__proposal-title").getBoundingClientRect();
+          const arrow = summary.querySelector(".wa-client-request__proposal-chevron").getBoundingClientRect();
+          return { page: document.documentElement.scrollWidth, viewport: innerWidth,
+                   gap: title.left - icon.right, arrowGap: arrow.left - title.right,
+                   railTop: rail.getBoundingClientRect().top, mainTop: main.getBoundingClientRect().top,
+                   stickyTop: parseFloat(getComputedStyle(rail).top),
+                   headerHeight: document.querySelector(".app-header").getBoundingClientRect().height };
+        })()
+      JS
+      assert_operator geometry["page"], :<=, geometry["viewport"] + 1
+      assert_operator geometry["gap"], :>=, 8
+      assert_operator geometry["arrowGap"], :>=, 8
+      if width == 1440
+        assert_operator geometry["railTop"], :<=, geometry["mainTop"] + 1
+        assert_in_delta geometry["headerHeight"] + 16, geometry["stickyTop"], 2
+      end
+    end
+    find(".wa-client-request__proposal > summary").click
+    assert_selector ".wa-client-request__proposal[open]"
+    assert_selector ".wa-client-request__proposal .wa-client-document"
+    assert_selector ".wa-client-request__proposal [data-approved-client-document]", visible: :all
+    find(".wa-client-request__proposal > summary").click
+    assert_selector ".wa-client-request__proposal:not([open])", wait: 5
 
     using_session(:contextual_owner_review) do
       visit sign_in_path

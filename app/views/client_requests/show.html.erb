@@ -1,42 +1,15 @@
 <div class="container wa-client-request my-4 my-sm-5">
-  <% banner_meta = capture do %>
-    <div class="wa-client-request__meta">
-        <span class="rc-status-pill rc-status-pill--muted"><i class="bi bi-grid-1x2" aria-hidden="true"></i><%= rc_intake_type(@intake.project_type) %></span>
-        <span class="rc-status-pill"><i class="bi bi-circle-half" aria-hidden="true"></i><%= rc_intake_status(@intake.status) %></span>
-        <% if @spec %>
-          <span class="rc-status-pill rc-status-pill--muted"><i class="bi bi-file-earmark-check" aria-hidden="true"></i><%= t("client_requests.spec_version", version: @spec.version) %></span>
-        <% end %>
-      </div>
-  <% end %>
   <% banner_actions = capture do %>
     <%= link_to rc_icon_label("arrow-left", t("client_requests.back")), client_home_path, class: "rc-action rc-action--quiet rc-action--small" %>
   <% end %>
-  <%= render "shared/wa_banner", variant: :detail, icon: "kanban", path: t("client_requests.eyebrow"), title: @intake.title, extra_class: "rc-page-hero mb-4", metadata: banner_meta, actions: banner_actions %>
+  <%= render "shared/wa_banner", variant: :standard, icon: "kanban", path: [t("client_requests.eyebrow"), @intake.title].join(" / "), title: @intake.title, extra_class: "rc-page-hero mb-4", actions: banner_actions %>
 
-  <% if @invitation %>
-    <section class="surface-panel p-3 p-sm-4 mb-3" aria-label="<%= t('e2.owner_seed_title') %>">
-      <h2 class="h5"><%= t("e2.owner_seed_title") %></h2>
-      <p class="rc-hint"><%= t("e2.owner_seed_warning") %></p>
-      <details><summary><%= t("e2.owner_seed_title") %></summary>
-        <p class="wa-prose"><%= @invitation.addressed? ? (@invitation.approved_client_preview.presence || t("addressed_invitation.goal_pending")) : @invitation.seed_goal %></p>
-      </details>
-      <% if @invitation.submitted_at.nil? %>
-        <%= link_to rc_icon_label("pencil-square", t("e2.edit_title")),
-              edit_client_request_path(@intake), class: "rc-action rc-action--primary mt-2" %>
-      <% else %>
-        <p class="rc-notice rc-notice--success mb-0"><%= t("e2.state_submitted") %></p>
-      <% end %>
-    </section>
-  <% end %>
-
-  <% if @submitted_context && @submitted_context.fetch("answered_count").positive? %>
-    <%= render "shared/submitted_contextual_decisions", review: @submitted_context %>
-  <% end %>
   <% client_nav_sections = [
     ["intake-current", "pin-angle", t("intake_context.current_title")],
-    ["client-request-description", "card-text", t("client_requests.description_title")],
-    ["client-request-conversation-heading", "chat-dots", t("intake_context.history_nav")]
+    ["client-request-description", "card-text", t(@submitted_context ? "contextual_intake.submitted_title" : "client_requests.description_title")]
   ] %>
+  <% client_nav_sections << ["client-request-proposal", "file-earmark-text", t("e2.owner_seed_title")] if @invitation %>
+  <% client_nav_sections << ["client-request-conversation-heading", "chat-dots", t("intake_context.history_nav")] %>
   <% if @client_turn_count < ProjectIntake::MAX_CLIENT_MESSAGES %>
     <% client_nav_sections << ["client-request-reply", "send", t("client_requests.reply_title")] %>
   <% end %>
@@ -47,9 +20,12 @@
     <div class="wa-detail-shell__main">
   <%= render "shared/white_atlas/intake_current_context",
              intake: @intake, latest_message: @latest_client_message,
-             visible_spec: @spec, message_total: @message_total, perspective: "client" %>
+             visible_spec: @spec, message_total: @message_total, perspective: "client", show_project_type: true %>
 
   
+  <% if @submitted_context && @submitted_context.fetch("answered_count").positive? %>
+    <%= render "shared/submitted_contextual_decisions", review: @submitted_context, section_id: "client-request-description", compact_client: true %>
+  <% else %>
   <section class="surface-panel wa-client-request__panel mb-4" aria-labelledby="client-request-description">
     <div class="wa-client-request__section-head">
       <span class="wa-client-request__section-icon" aria-hidden="true"><i class="bi bi-card-text"></i></span>
@@ -71,8 +47,32 @@
       <summary><i class="bi bi-journal-text" aria-hidden="true"></i><%= t("intake_context.original_toggle") %></summary>
       <div class="wa-client-request__description wa-prose"><%= @intake.goal %></div>
     </details>
-    <p class="rc-hint wa-client-request__safety"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i><%= t("client_requests.demo_warning") %></p>
   </section>
+  <% end %>
+
+  <% if @invitation %>
+    <section class="surface-panel wa-client-request__panel mb-4" id="client-request-proposal">
+      <details class="wa-context__original wa-client-request__proposal" data-controller="wa-accordion">
+        <summary data-action="click->wa-accordion#toggle">
+          <span class="wa-record-row__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+          <span class="wa-client-request__proposal-title"><%= t("e2.owner_seed_title") %></span>
+          <i class="bi bi-chevron-down wa-client-request__proposal-chevron" aria-hidden="true"></i>
+        </summary>
+        <div data-wa-accordion-target="content" class="wa-client-request__proposal-body">
+          <% if @approved_presentation && @approved_document %>
+            <%= render "shared/client_document_presentation", presentation: @approved_presentation, number: @approved_document_number, source: @approved_document, human_first: true, hide_human_label: true %>
+          <% else %>
+            <p class="wa-prose mb-0"><%= @invitation.addressed? ? (@invitation.approved_client_preview.presence || t("addressed_invitation.goal_pending")) : @invitation.seed_goal %></p>
+          <% end %>
+        </div>
+      </details>
+      <% if @invitation.submitted_at.nil? %>
+        <%= link_to rc_icon_label("pencil-square", t("e2.edit_title")), edit_client_request_path(@intake), class: "rc-action rc-action--primary mt-2" %>
+      <% else %>
+        <p class="rc-notice rc-notice--success mt-2 mb-0"><%= t("e2.state_submitted") %></p>
+      <% end %>
+    </section>
+  <% end %>
 
 
   <section class="surface-panel wa-client-request__panel wa-client-request__conversation mb-4"
@@ -143,15 +143,20 @@
           <div class="rc-field">
             <%= label_tag :reply_body, t("client_requests.reply_label"), class: "rc-field-label" %>
             <%= text_area_tag :reply_body, @reply_body, id: "reply_body",
-                rows: 4, maxlength: 1200, required: true,
-                class: "rc-input rc-input--area", aria: { describedby: "client-reply-help" },
+                rows: 1, maxlength: 1200, required: true,
+                class: "rc-input wa-compact-input", aria: { describedby: "client-reply-help" },
                 placeholder: t("client_requests.reply_placeholder"),
-                data: { controller: "wa-autogrow", action: "input->wa-autogrow#resize" } %>
+                data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
           </div>
-          <p class="rc-hint"><%= t("client_requests.demo_warning") %></p>
-          <%= button_tag type: "submit", class: "rc-action rc-action--primary" do %>
-            <%= rc_icon_label("send", t("client_requests.reply_send")) %>
-          <% end %>
+          <div class="wa-client-request__reply-actions">
+            <%= button_tag type: "submit", class: "rc-action rc-action--primary" do %>
+              <%= rc_icon_label("send", t("client_requests.reply_send")) %>
+            <% end %>
+            <details class="wa-client-request__reply-info" data-controller="wa-accordion">
+              <summary class="rc-action rc-action--quiet" aria-label="<%= t("client_requests.demo_warning") %>" data-action="click->wa-accordion#toggle"><i class="bi bi-info-circle" aria-hidden="true"></i></summary>
+              <div data-wa-accordion-target="content"><p class="rc-hint mb-0"><%= t("client_requests.demo_warning") %></p></div>
+            </details>
+          </div>
         <% end %>
       </div>
     <% else %>

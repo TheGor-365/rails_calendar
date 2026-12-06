@@ -2010,6 +2010,17 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_includes response.headers.fetch("Cache-Control"), "no-store"
       assert_select "[data-submitted-contextual-decisions]", text: /Synthetic client revision/
+      assert_select "header[data-wa-banner=standard] h1.visually-hidden", text: intake.title
+      assert_select "header .wa-banner__path", text: /#{Regexp.escape(intake.title)}/
+      assert_select ".wa-detail-shell__main #client-request-description[data-submitted-contextual-decisions]", count: 1
+      assert_select ".wa-detail-shell__main #client-request-proposal details.wa-client-request__proposal:not([open])", count: 1
+      assert_equal row.client_document, css_select("[data-approved-client-document]").first.text
+      assert_select ".wa-client-request__proposal > summary .wa-record-row__icon", count: 1
+      assert_select ".wa-client-request__proposal > summary .wa-client-request__proposal-chevron", count: 1
+      assert_select "[data-submitted-contextual-decisions] .rc-hint", count: 0
+      assert_select ".wa-client-request__safety", count: 0
+      assert_select ".wa-client-request__reply-info:not([open]) p", text: I18n.t("client_requests.demo_warning")
+      refute_includes response.body, I18n.t("e2.owner_seed_warning")
       submitted_projection = Activity::SavedTaskRevision.for(workspace: @workspace)
       refute_equal claimed_projection, submitted_projection
       assert_no_difference ["IntakeMessage.count", "ProjectIntake.count", "DomainOutboxEvent.count"] do
