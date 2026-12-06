@@ -18,6 +18,19 @@ export default class extends Controller {
   connect() {
     this.connected = true
     this.unsavedAnswers = new Map()
+    this.noteEditors = []
+    this.guardNoteUnload = event => {
+      if (!this.hasDirtyNotes()) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    this.guardNoteVisit = event => {
+      if (!this.hasDirtyNotes()) return
+      event.preventDefault()
+      this.statusTarget.textContent = this.t("private_note_leave")
+    }
+    window.addEventListener("beforeunload", this.guardNoteUnload)
+    document.addEventListener("turbo:before-visit", this.guardNoteVisit)
     this.selectionEditing = false
     this.selectionSaveBlocked = false
     this.selectionDirty = false
@@ -65,6 +78,9 @@ export default class extends Controller {
 
   disconnect() {
     this.connected = false
+    window.removeEventListener("beforeunload", this.guardNoteUnload)
+    document.removeEventListener("turbo:before-visit", this.guardNoteVisit)
+    this.noteEditors = []
     this.syncTaskPlanLinks(null)
     clearTimeout(this.recoveryTimer)
     this.selectionForm?.removeEventListener("input", this.markSelectionDirty)
@@ -130,8 +146,12 @@ export default class extends Controller {
     return payload
   }
 
-  async run(work) {
+  async run(work, allowNoteSave = false) {
     if (this.busy || !this.connected) return
+    if (!allowNoteSave && this.hasDirtyNotes()) {
+      this.statusTarget.textContent = this.t("private_note_leave")
+      return
+    }
     this.busy = true
     this.element.setAttribute("aria-busy", "true")
     const disabled = Array.from(this.element.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)"))
@@ -163,6 +183,7 @@ export default class extends Controller {
         this.syncSelection()
         this.syncSelects()
         this.syncDeliveryControls()
+        this.syncNoteControls()
       }
     }
   }
@@ -1070,6 +1091,7 @@ export default class extends Controller {
   }
 
   resetDocuments() {
+    this.noteEditors = []
     this.clearDelivery()
     this.deliveryPanelTarget.hidden = true
     this.deliveryEmailTarget.value = ""
@@ -1110,6 +1132,12 @@ export default class extends Controller {
 
   selectVersion(event) {
     const number = Number(event.target.value)
+    if (this.hasDirtyNotes()) {
+      event.target.value = String(this.currentDocument.revision.number)
+      this.syncSelects()
+      this.statusTarget.textContent = this.t("private_note_leave")
+      return
+    }
     this.run(() => this.loadPreview(number))
   }
 
@@ -1203,6 +1231,108 @@ export default class extends Controller {
     return paper
   }
 
+  hasDirtyNotes() {
+    return (this.noteEditors || []).some(editor => editor.input.value !== editor.saved)
+  }
+
+  syncNoteControls() {
+    for (const editor of this.noteEditors || []) {
+      const dirty = editor.input.value !== editor.saved
+      editor.save.disabled = this.busy || !editor.editable || !dirty
+      editor.discard.disabled = this.busy || !editor.editable || !dirty
+      editor.status.textContent = editor.error || this.t(!editor.editable ? "private_note_read_only" :
+        dirty ? "private_note_unsaved" : editor.version > 0 ? "private_note_saved" : "private_note_empty")
+      editor.status.dataset.noteState = editor.error ? "error" : dirty ? "dirty" : editor.version > 0 ? "saved" : "empty"
+    }
+  }
+
+  attachPrivateNotes(result, projection) {
+    this.noteEditors = []
+    if (!projection || projection.document_number !== result.revision.number ||
+        projection.package_digest !== result.revision.package_digest || !projection.notes ||
+        typeof projection.editable !== "boolean") {
+      const message = this.node("p", this.t("private_note_unavailable"), "rc-notice rc-notice--error")
+      message.setAttribute("role", "status")
+      this.ownerDocTarget.append(message)
+      return
+    }
+    for (const card of this.ownerDocTarget.querySelectorAll(".wa-inv-workspace__requirement[data-requirement-id]")) {
+      const id = card.dataset.requirementId
+      const prior = projection.notes[id] || { note: "", version: 0 }
+      const box = this.node("div", "", "wa-inv-workspace__private-note")
+      const label = this.node("label", this.t("private_note_label"), "rc-field-label")
+      const input = document.createElement("textarea")
+      input.id = "inv-private-note-" + result.revision.number + "-" + id
+      input.className = "rc-input wa-inv-workspace__compact-input"
+      input.rows = 1
+      input.maxLength = 200
+      input.placeholder = this.t("private_note_placeholder")
+      input.value = prior.note
+      input.readOnly = !projection.editable
+      input.dataset.controller = "wa-autogrow"
+      input.dataset.waAutogrowSmoothValue = "true"
+      input.dataset.action = "input->wa-autogrow#resize"
+      label.htmlFor = input.id
+      const row = this.node("div", "", "wa-inv-workspace__note-row")
+      row.append(this.glyph("chat-left-text"), input)
+      const status = this.node("span", "", "rc-hint wa-inv-workspace__note-status")
+      status.id = input.id + "-status"
+      status.setAttribute("role", "status")
+      input.setAttribute("aria-describedby", status.id)
+      const editor = { id, input, status, saved: prior.note, version: prior.version,
+        editable: projection.editable, error: "", revision: result.revision }
+      editor.save = this.button(this.t("private_note_save"), () => this.savePrivateNote(editor), true)
+      editor.save.prepend(this.glyph("check2"))
+      editor.discard = this.button(this.t("private_note_discard"), () => {
+        input.value = editor.saved
+        editor.error = ""
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      editor.discard.prepend(this.glyph("arrow-counterclockwise"))
+      const actions = this.node("div", "", "wa-inv-workspace__note-actions")
+      if (projection.editable) actions.append(editor.save, editor.discard)
+      else status.textContent = this.t("private_note_read_only")
+      actions.append(status)
+      input.addEventListener("input", () => {
+        editor.error = ""
+        this.syncNoteControls()
+        this.syncDeliveryControls()
+      })
+      box.append(label, row, actions)
+      card.append(box)
+      this.noteEditors.push(editor)
+    }
+    this.syncNoteControls()
+  }
+
+  savePrivateNote(editor) {
+    if (!editor.editable || !this.noteEditors.includes(editor) ||
+        editor.input.value === editor.saved || this.currentDocument?.revision !== editor.revision) return
+    const revision = editor.revision
+    const value = editor.input.value
+    this.run(async () => {
+      try {
+        const result = await this.request(this.path("/revisions/" + revision.number + "/notes"), "PATCH", {
+          package_digest: revision.package_digest, requirement_id: editor.id,
+          base_version: editor.version, private_note: value
+        })
+        if (this.currentDocument?.revision !== revision || result.document_number !== revision.number ||
+            result.package_digest !== revision.package_digest) throw new Error("conflict")
+        const saved = result.notes[editor.id] || { note: "", version: 0 }
+        editor.saved = saved.note
+        editor.version = saved.version
+        editor.input.value = saved.note
+        editor.error = ""
+        editor.input.dispatchEvent(new Event("input", { bubbles: true }))
+      } catch (error) {
+        // Never retry or overwrite a conflicting revision. Preserve the text
+        // until the owner explicitly discards or resolves it.
+        editor.error = this.t(error.message === "conflict" ? "private_note_conflict" : "private_note_error")
+        throw error
+      }
+    }, true)
+  }
+
   renderDocument(target, raw, presentation, audience) {
     target.replaceChildren()
     if (!presentation || !Array.isArray(presentation.blocks)) {
@@ -1219,6 +1349,7 @@ export default class extends Controller {
     for (const block of presentation.blocks) {
       const card = this.node("section", "", "wa-inv-workspace__requirement")
       card.dataset.waDocumentReaderTarget = "section"
+      card.dataset.requirementId = block.id
       const heading = this.node("div", "", "wa-inv-workspace__requirement-head")
       const title = this.node("h5", "", "wa-inv-workspace__requirement-title")
       title.append(this.glyph(block.section_icon || "file-earmark-text", true),
@@ -1268,6 +1399,14 @@ export default class extends Controller {
     this.prefillDelivery(result)
     this.renderDocument(this.clientDocTarget, result.documents.client, result.presentation, "client")
     this.renderDocument(this.ownerDocTarget, result.documents.owner, result.presentation, "owner")
+    this.noteEditors = []
+    let privateNotes = null
+    try {
+      privateNotes = await this.request(this.path("/revisions/" + number + "/notes"))
+    } catch (_) {
+      // Document remains readable if notes cannot be loaded. Fail closed for edits.
+    }
+    this.attachPrivateNotes(result, privateNotes)
     this.clientDownloadTarget.href = this.urlValue + this.path("/revisions/" + number + "/client")
     this.ownerDownloadTarget.href = this.urlValue + this.path("/revisions/" + number + "/owner")
     this.documentsTarget.hidden = false
@@ -1309,7 +1448,7 @@ export default class extends Controller {
     const current = this.currentDocument?.revision
     return Boolean(this.draft?.state === "ready" && current && this.latest &&
       current.number === this.latest.number && current.source_digest === this.sourceDigest &&
-      !this.pending() && !this.selectionEditing && !this.hasUnsavedAnswers())
+      !this.pending() && !this.selectionEditing && !this.hasUnsavedAnswers() && !this.hasDirtyNotes())
   }
 
   clearDelivery() {

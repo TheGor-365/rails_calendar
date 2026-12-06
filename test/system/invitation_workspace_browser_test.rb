@@ -81,7 +81,31 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       find("summary", text: "Customer outcome").click
       assert_no_selector ".wa-inv-workspace__secondary[open]"
     end
+    within("[data-wa-invitation-workspace-target='ownerDoc']") do
+      assert_selector ".wa-inv-workspace__private-note", count: 1
+      assert_selector ".wa-inv-workspace__private-note textarea[rows='1'][maxlength='200'][data-wa-autogrow-smooth-value='true']"
+      fill_in "Private note · only you", with: "Check concurrency in the staging copy."
+      assert_text "Unsaved note"
+      find("button[aria-label='Next section']").click
+      find("button[aria-label='Previous section']").click
+      assert_field "Private note · only you", with: "Check concurrency in the staging copy."
+      assert_difference "InvitationDraftNoteRevision.count", 1 do
+        click_button "Save note"
+        assert_text "Saved"
+      end
+      assert_field "Private note · only you", with: "Check concurrency in the staging copy."
+      fill_in "Private note · only you", with: "Do not persist this edit"
+      click_button "Discard edit"
+      assert_field "Private note · only you", with: "Check concurrency in the staging copy."
+    end
+    visit owner_invitation_composer_path(draft_id: draft.id)
+    assert_selector ".wa-inv-workspace[aria-busy='false']"
+    within("[data-wa-invitation-workspace-target='ownerDoc']") do
+      assert_field "Private note · only you", with: "Check concurrency in the staging copy."
+      assert_no_text "Unsaved note"
+    end
     find("label[for='inv-preview-client']").click
+    assert_no_selector "[data-wa-invitation-workspace-target='clientDoc'] .wa-inv-workspace__private-note", visible: :all
     assert_no_selector "[data-wa-invitation-workspace-target='ownerDoc']"
     within("[data-wa-invitation-workspace-target='clientDoc']") do
       assert_selector "h5", text: "R-1 · Scope"

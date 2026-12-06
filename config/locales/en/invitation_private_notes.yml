@@ -1,0 +1,14 @@
+en:
+  invitation_workspace:
+    private_note_label: "Private note · only you"
+    private_note_placeholder: "Your alternative or note"
+    private_note_save: "Save note"
+    private_note_discard: "Discard edit"
+    private_note_unsaved: "Unsaved note"
+    private_note_saved: "Saved"
+    private_note_empty: "Optional"
+    private_note_read_only: "Read only"
+    private_note_leave: "Save or discard your private notes before continuing."
+    private_note_conflict: "The note changed elsewhere. Keep your text, or discard and reload."
+    private_note_error: "The note was not saved. Your text is preserved."
+    private_note_unavailable: "Private notes unavailable. Reload to retry."
