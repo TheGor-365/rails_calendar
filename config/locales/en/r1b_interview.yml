@@ -1,0 +1,44 @@
+en:
+  r1b_interview:
+    path: "Professional profile / interview"
+    title: "Profile interview"
+    intro: "Six private sections. No provider call, publication or automatic approval."
+    start: "Start interview"
+    progress: "Saved sections"
+    sections: "Sections"
+    saved: "Saved"
+    pending: "Not saved"
+    choose: "Select applicable options. Uncertainty is an alternative to selected options."
+    unsure: "Not sure yet"
+    notes: "Your alternative or note (optional)"
+    save: "Save and continue"
+    previous: "Previous"
+    invalid: "Check your answer; no changes saved."
+    stale: "Another window changed this answer. Copy your edits before reloading; no overwrite was made."
+    remaining: "Remaining: %{count}"
+    complete: "All sections saved. Profile approval is separate."
+    steps:
+      A:
+        short: "Specialization"
+        title: "What work do you want to take?"
+        hint: "These are interests, not promises or automatically published services."
+      B:
+        short: "Experience"
+        title: "Which technologies have you personally worked with?"
+        hint: "Self-report only. We do not label claims independently verified without evidence."
+      C:
+        short: "AI-assisted work"
+        title: "What adjacent work would you consider with AI tools?"
+        hint: "AI-assisted does not mean proven expertise. Owner review is required before accepting."
+      D:
+        short: "Boundaries"
+        title: "What should the assistant never accept automatically?"
+        hint: "Selected items become private hard limits. Any borderline request needs your review."
+      E:
+        short: "Work conditions"
+        title: "How do you prefer to deliver work?"
+        hint: "Preferences are not confirmed prices, timelines or legal/payment availability."
+      F:
+        short: "Evidence"
+        title: "What evidence and presentation materials can you provide?"
+        hint: "A selected source is NOT verified proof. Add URLs and proof only after review."

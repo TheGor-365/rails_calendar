@@ -4,7 +4,7 @@ import { confirmationPending, requestConfirmation, settleConfirmation } from "..
 // Explicit GET destinations which are safe to use as embedded workspaces.
 // Unknown internal destinations leave the dialog and navigate the main page.
 const MODAL_AREAS = [
-  ["interview", /^\/workspace\/setup(?:\/review)?\/?$/]
+  ["interview", /^\/workspace\/setup(?:\/review)?(?:\.html)?\/?$/]
 ]
 
 const areaFor = path => MODAL_AREAS.find(([, pattern]) => pattern.test(path))?.[0]
@@ -359,7 +359,7 @@ export default class extends Controller {
   // Interview steps are local wizard tabs, not independent modal levels.
   // Keep the actual URL for stale-message checks and returning to the last step.
   historyKey(url) {
-    if (/^\/workspace\/setup\/?$/.test(url.pathname)) return "/workspace/setup"
+    if (/^\/workspace\/setup(?:\.html)?\/?$/.test(url.pathname)) return "/workspace/setup"
     return this.pageKey(url)
   }
 

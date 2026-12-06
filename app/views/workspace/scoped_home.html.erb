@@ -1,7 +1,10 @@
 <div class="container ws-hub my-4 my-sm-5" id="r1b-scoped-cabinet">
-  <%= render "shared/wa_banner", icon: "person-badge", path: t("r1b_cabinet.path"), title: t("r1b_cabinet.title") %>
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("list-check", t("r1b_interview.title")), owner_setup_path(format: :html), class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
+  <% end %>
+  <%= render "shared/wa_banner", actions: actions, icon: "person-badge", path: t("r1b_cabinet.path"), title: t("r1b_cabinet.title") %>
 
-  <section class="ws-hub-metrics mt-3" aria-label="<%= t("r1b_cabinet.title") %>">
+  <section class="ws-hub-metrics mt-3" id="r1b-cabinet-metrics" data-wa-dialog-refresh aria-label="<%= t("r1b_cabinet.title") %>">
     <div class="ws-hub-metric">
       <i class="bi bi-person-check" aria-hidden="true"></i>
       <span><%= t("r1b_cabinet.profile") %></span>

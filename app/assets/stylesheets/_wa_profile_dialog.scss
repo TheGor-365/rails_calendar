@@ -93,3 +93,89 @@ html.wa-embedded-page { scrollbar-width:thin; scrollbar-color:#a7cdc5 #f4f8f8; }
 }
 
 @media(max-width: 576px) { .wa-compact-banner { padding: 12px; border-radius: 16px; gap: 8px; } }
+
+// Canonical owner interview subset, scoped to R1B.
+#r1b-interview {
+  --account-line: var(--rc-line); --account-ink: var(--rc-ink);
+  --account-teal: var(--rc-accent); --account-wash: var(--rc-accent-wash); --account-muted: var(--rc-muted);
+.ws-owner-progress {
+  background: white; padding: 1rem 1.2rem; border: 1px solid var(--account-line); border-radius: 15px;
+  box-shadow: var(--rc-shadow); margin: .7rem 0 1rem;
+}
+.ws-owner-progress-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.ws-owner-progress-top > div { display: grid; gap: .12rem; }
+.ws-owner-overline { display: block; font-size: .65rem; font-weight: 830; letter-spacing: .09em; text-transform: uppercase; color: #82959e; }
+.ws-owner-progress-top strong { font-size: .9rem; font-weight: 800; }
+.ws-owner-progress-value { font-size: .79rem; font-weight: 800; color: var(--account-teal); }
+.ws-owner-progress-track { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; margin-top: .72rem; }
+.ws-owner-progress-segment { height: 7px; border-radius: 10px; background: #ebf0f1; }
+.ws-owner-progress-segment.is-complete { background: var(--account-teal); }
+.ws-owner-interview-layout { display: grid; grid-template-columns: 226px minmax(0,1fr) 230px; align-items: start; gap: .8rem; }
+.ws-owner-step-nav, .ws-owner-question-panel, .ws-owner-guide, .ws-owner-data-panel, .ws-owner-profile-hero, .ws-owner-history {
+  min-width: 0; background: white; border: 1px solid var(--account-line);
+  border-radius: 17px; box-shadow: var(--rc-shadow);
+}
+.ws-owner-step-nav { padding: 1.1rem .75rem; }
+.ws-owner-step-nav > .ws-owner-overline { padding: 0 .53rem .7rem; }
+.ws-owner-step-list { display: grid; gap: .2rem; padding: 0; margin: 0; list-style: none; }
+.ws-owner-step { display: flex; align-items: center; gap: .55rem; min-width: 0; padding: .62rem .58rem; border-radius: 11px; text-decoration: none; color: #546b75; transition: background .16s,color .16s; }
+.ws-owner-step:hover, .ws-owner-step:focus-visible { color: var(--rc-accent-dark); background: #f2faf8; }
+.ws-owner-step.is-active { color: var(--rc-accent-dark); background: var(--account-wash); }
+.ws-owner-step-number {
+  width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center;
+  background: #f0f4f5; color: #7b9096; border-radius: 9px; font-size: .73rem; font-weight: 820;
+}
+.ws-owner-step.is-complete .ws-owner-step-number { color: var(--account-teal); background: #e2f2ed; }
+.ws-owner-step.is-active .ws-owner-step-number { background: var(--account-teal); color: white; }
+.ws-owner-step > span:nth-child(2) { min-width: 0; flex: 1; display: grid; gap: .17rem; }
+.ws-owner-step strong { color: inherit; font-weight: 790; font-size: .77rem; }
+.ws-owner-step small { color: #82959d; font-size: .67rem; }
+.ws-owner-step > .bi { color: #9bacb0; font-size: .73rem; }
+.ws-owner-question-panel { padding: clamp(1.1rem,2vw,1.7rem); }
+.ws-owner-panel-top { display: flex; align-items: center; justify-content: space-between; gap: .55rem; flex-wrap: wrap; margin-bottom: .95rem; }
+.ws-owner-tag {
+  display: inline-flex; gap: .39rem; align-items: center; font-size: .7rem; font-weight: 790;
+  color: var(--rc-accent-dark); background: var(--account-wash); border-radius: 9px; padding: .35rem .58rem; width: fit-content; max-width: 100%;
+}
+.ws-owner-panel-meta { display: inline-flex; align-items: center; gap: .35rem; color: #82959d; font-size: .7rem; }
+.ws-owner-question-panel h2 { font-size: clamp(1.2rem,1.6vw,1.55rem); font-weight: 820; letter-spacing: -.035em; margin: 0 0 .5rem; line-height: 1.3; }
+.ws-owner-section-lead { font-size: .81rem; color: #68808a; line-height: 1.58; margin-bottom: 1.12rem; }
+.ws-owner-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.ws-owner-form fieldset legend { float: none; width: auto; font-size: .78rem; font-weight: 790; padding: 0 0 .5rem; margin: 0; }
+.ws-owner-choice-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
+.ws-owner-choice {
+  display: flex; align-items: center; gap: .6rem; min-width: 0; min-height: 53px;
+  padding: .72rem .76rem; border: 1px solid #e0eaed; border-radius: 11px;
+  background: #f9fbfb; cursor: pointer; color: var(--account-ink); transition: background .16s, border-color .16s, box-shadow .16s;
+}
+.ws-owner-choice:hover, .ws-owner-choice:focus-within { border-color: #a7dcd0; background: #f1faf7; }
+.ws-owner-choice:has(input:checked) { background: var(--account-wash); border-color: #83cabc; box-shadow: inset 0 0 0 1px #c1e8df; }
+.ws-owner-choice input { flex: 0 0 17px; width: 17px; height: 17px; margin: 0; accent-color: var(--account-teal); }
+.ws-owner-choice > span { flex: 1; min-width: 0; font-size: .78rem; font-weight: 640; line-height: 1.45; }
+.ws-owner-choice > .bi { color: var(--account-teal); font-size: .95rem; visibility: hidden; }
+.ws-owner-choice:has(input:checked) > .bi { visibility: visible; }
+.ws-owner-field { margin: 1.08rem 0; }
+.ws-owner-field .rc-field-label { margin-bottom: .42rem; }
+.ws-owner-form .rc-input { width: 100%; min-height: 47px; border: 1px solid #e0eaed; background: #f9fbfc; border-radius: 11px; padding: .7rem .82rem; font-size: .86rem; }
+.ws-owner-form textarea.rc-input { min-height: 105px; line-height: 1.5; }
+.ws-owner-form .rc-input:focus { background: white; border-color: #7bc3b5; box-shadow: 0 0 0 3px rgba(10,118,109,.13); }
+.ws-owner-checkbox { display: flex; align-items: flex-start; gap: .65rem; color: #546f79; font-size: .78rem; line-height: 1.55; cursor: pointer; }
+.ws-owner-checkbox input { flex: 0 0 17px; margin: .15rem 0 0; width: 17px; height: 17px; accent-color: var(--account-teal); }
+.ws-owner-checkbox label { cursor: pointer; }
+.ws-owner-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; border-top: 1px solid #ebf0f1; padding-top: 1rem; margin-top: 1.1rem; }
+.ws-owner-form-actions .rc-action { min-height: 41px; }
+.ws-owner-guide { padding: 1.1rem; }
+.ws-owner-guide-icon { width: 39px; height: 39px; display: grid; place-items: center; background: var(--account-wash); color: var(--account-teal); border-radius: 11px; margin-bottom: .8rem; }
+.ws-owner-guide-icon .bi { font-size: 1.1rem; }
+.ws-owner-guide h3 { font-size: .92rem; font-weight: 820; margin-bottom: .48rem; }
+.ws-owner-guide p { color: var(--account-muted); font-size: .75rem; line-height: 1.65; }
+.ws-owner-guide-rule { display: flex; align-items: flex-start; gap: .6rem; padding: .78rem .65rem; background: #f3faf8; border-radius: 11px; font-size: .73rem; line-height: 1.55; color: #487269; }
+.ws-owner-guide-rule .bi { color: var(--account-teal); font-size: 1rem; flex: 0 0 auto; }
+.ws-owner-guide-foot { margin: .8rem 0; }
+
+
+  .ws-owner-form textarea.rc-input { min-height: 42px; max-height: 30dvh; resize: vertical; transition: height .2s ease; }
+  @media(max-width: 1000px) { .ws-owner-interview-layout { grid-template-columns: 190px minmax(0,1fr); } .ws-owner-guide { grid-column: 1 / -1; } }
+  @media(max-width: 640px) { .ws-owner-interview-layout { grid-template-columns: minmax(0,1fr); } .ws-owner-step-list { grid-template-columns: repeat(2,minmax(0,1fr)); } .ws-owner-choice-list { grid-template-columns: minmax(0,1fr); } }
+  @media(prefers-reduced-motion: reduce) { .ws-owner-choice, .ws-owner-step, .ws-owner-form textarea.rc-input { transition: none; } }
+}

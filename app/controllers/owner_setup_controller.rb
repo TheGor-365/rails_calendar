@@ -9,11 +9,17 @@ class OwnerSetupController < ApplicationController
   rescue_from OwnerIntelligence::ManualProfile::Stale, with: :stale
 
   def show
+    return render_interview if request.format.html?
     render json: projection(service.profile)
   end
 
   def start
-    render json: projection(service.start!)
+    profile = service.start!
+    if request.format.html?
+      flash[:wa_dialog_outcome] = "replace"
+      return redirect_to owner_setup_path(format: :html), status: :see_other
+    end
+    render json: projection(profile)
   end
 
   def update
@@ -31,6 +37,11 @@ class OwnerSetupController < ApplicationController
     end
     answer = service.save_answer!(section_key: params[:section_key], selected_options: choices,
       notes: input.fetch(:notes, ""), unsure: unsure == true || unsure == "1", base_revision: revision.to_i)
+    if request.format.html?
+      keys = OwnerIntelligence::Catalog::KEYS
+      flash[:wa_dialog_outcome] = "replace"
+      return redirect_to owner_setup_path(format: :html, step: keys[keys.index(answer.section_key) + 1] || answer.section_key), status: :see_other
+    end
     render json: { answer: answer.snapshot, profile: projection(service.profile) }
   end
 
@@ -45,6 +56,28 @@ class OwnerSetupController < ApplicationController
   end
 
   private
+
+  def render_interview(status: :ok, error: nil)
+    @profile = service.profile
+    @keys = OwnerIntelligence::Catalog::KEYS
+    @answers = @profile ? @profile.owner_interview_answers.index_by(&:section_key) : {}
+    requested = params[:section_key] || params[:step]
+    @current_key = @keys.include?(requested) ? requested : (@keys.find { |key| !@answers.key?(key) } || @keys.last)
+    @answer = @answers[@current_key]
+    @choices = @answer&.selected_options || []
+    @notes = @answer&.notes.to_s
+    @unsure = @answer&.unsure || false
+    @revision = @answer&.revision || 0
+    @error = error
+    if error && params[:owner_answer].is_a?(ActionController::Parameters)
+      submitted = params[:owner_answer]
+      @choices = Array(submitted[:selected_options]) & OwnerIntelligence::Catalog.options_for(@current_key).keys
+      @notes = submitted[:notes].is_a?(String) ? submitted[:notes].first(800) : ""
+      @unsure = [true, "1"].include?(submitted[:unsure])
+      @revision = submitted[:base_revision].to_s.match?(/\A\d{1,9}\z/) ? submitted[:base_revision].to_i : @revision
+    end
+    render :interview, status: status
+  end
 
   def private_response!
     response.headers["Cache-Control"] = "no-store, private"
@@ -87,10 +120,12 @@ class OwnerSetupController < ApplicationController
   end
 
   def stale
+    return render_interview(status: :conflict, error: "stale") if request.format.html? && action_name == "update"
     render json: { error: "stale" }, status: :conflict
   end
 
   def invalid
+    return render_interview(status: :unprocessable_entity, error: "invalid") if request.format.html? && action_name == "update"
     render json: { error: "invalid" }, status: :unprocessable_entity
   end
 end
