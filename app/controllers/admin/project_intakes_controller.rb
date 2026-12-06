@@ -4,12 +4,29 @@ module Admin
     before_action :set_intake, only: %i[draft_spec approve_spec edit_spec revise_spec plan]
 
     def index
-      @intakes = ProjectIntake.order(created_at: :desc, id: :desc).limit(50)
+      @incoming_total_count = intake_scope.count
+      workspace = current_user.owner_workspace if owner_signed_in?
+      if workspace && ClientRequestPilot.enabled?(request: request)
+        response.headers["Cache-Control"] = "no-store"
+        @invitation_draft_count = workspace.invitation_draft_sessions.count
+        @invitation_drafts = workspace.invitation_draft_sessions.order(updated_at: :desc, id: :desc).limit(5)
+      end
+      @intakes = intake_scope.order(created_at: :desc, id: :desc).limit(50)
+      invitations = owner_signed_in? ? current_user.owner_workspace&.client_request_invitations : nil
+      invitations ||= ClientRequestInvitation.none
+      @outgoing_total_count = invitations.count
+      @outgoing_invitations = invitations.includes(:project_intake).order(created_at: :desc, id: :desc).limit(30)
       @unread_intake_ids = owner_signed_in? ?
         OwnerIntakeInbox.unread_for(owner: current_user).where(id: @intakes.map(&:id)).pluck(:id) : []
+      @unread_incoming_count = owner_signed_in? ? OwnerIntakeInbox.unread_for(owner: current_user).count : 0
+      @outgoing_attention_count = invitations.where.not(claimed_at: nil)
+        .where(revoked_at: nil).count
     end
 
     def draft_spec
+      # A contextual receipt is not a client-authored goal. The legacy
+      # template/provider must not interpret it as the agreed requirements.
+      return head :conflict if contextual_spec_pending?
       return head :conflict if @intake.client_message_count.zero?
 
       content, source = Intake::Grok.new(@intake).draft_spec
@@ -127,6 +144,19 @@ module Admin
 
     private
 
+    def contextual_spec_pending?
+      invitation = @intake.client_request_invitation
+      return false unless invitation&.document_bound?
+
+      prefix = Intake::ContextualDiscovery::PREFIX
+      typed = @intake.intake_answers.where("left(question_key, ?) = ?", prefix.length, prefix).exists?
+      # Preserve the already-submitted legacy bound flow, but fail closed on
+      # an incomplete/corrupt typed receipt even if its answer rows are absent.
+      typed || !ClientRequestInvitation::FACT_KEYS.all? { |key|
+        %w[confirmed unknown].include?(invitation.fact_state(key))
+      }
+    end
+
     def next_work_day(date)
       day = date
       day += 1.day while day.saturday? || day.sunday?
@@ -169,7 +199,14 @@ module Admin
     end
 
     def set_intake
-      @intake = ProjectIntake.find(params[:id])
+      @intake = intake_scope.find_by(id: params[:id])
+      head :not_found unless @intake
+    end
+
+    def intake_scope
+      return ProjectIntake.submitted_for_owner unless owner_signed_in?
+      assigned = ProjectIntake.submitted_for_owner.where(workspace_id: current_user.owner_workspace&.id)
+      User.where(role: "owner").count == 1 ? assigned.or(ProjectIntake.submitted_for_owner.where(workspace_id: nil)) : assigned
     end
   end
 end

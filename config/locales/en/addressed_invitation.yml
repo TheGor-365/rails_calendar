@@ -1,0 +1,12 @@
+en:
+  addressed_invitation:
+    recipient: "Recipient email"
+    recipient_hint: "Enter the known verified client's email to send to their account; leave blank to create a shareable link."
+    send: "Send invitation"
+    delivered: "Invitation delivered to the client's account"
+    unavailable: "Unable to send to this recipient. Check the address and try again."
+    inbox: "Requests"
+    incoming: "Incoming invitations"
+    empty: "No incoming invitations"
+    open: "Open invitation"
+    goal_pending: "Describe the expected outcome with the service provider."

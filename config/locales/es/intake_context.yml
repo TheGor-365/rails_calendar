@@ -4,7 +4,7 @@ es:
     current_title: "Situación de la solicitud"
     current_help: "Solo hechos guardados; no inferencias de IA ni promesas contractuales."
     latest_client: "Último mensaje del cliente"
-    latest_demo: "Último mensaje ficticio"
+    latest_demo: "Último registro"
     saved_source: "Mensaje original guardado"
     no_client_message: "Aún no hay mensajes del cliente."
     record_facts: "Datos actuales"

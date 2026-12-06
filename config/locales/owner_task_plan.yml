@@ -1,0 +1,214 @@
+{
+  "en": {
+    "task_plan": {
+      "title": "AI task plan",
+      "back": "Back to saved task",
+      "saved_only": "Only saved task metadata is used. Unsaved edits and private client drafts are excluded.",
+      "budget_remaining": "Remaining task budget: %{amount}",
+      "unavailable": "Generation is unavailable: check the approved profile, AI availability, task budget and pending or uncertain attempts in the saved task. Review and history remain available.",
+      "brief": "What should the plan address?",
+      "review": "Review AI context",
+      "preview": "Review before sharing",
+      "preview_hint": "The following information and your instruction will be sent to the AI provider if you approve. The review expires in 10 minutes. No raw documents, client identity or private client answers are included.",
+      "profile_version": "Approved profile version",
+      "facts": {
+        "headline": "Public headline",
+        "public_summary": "Public summary"
+      },
+      "revision": "Saved task revision",
+      "state": "Task state",
+      "document_version": "Document version",
+      "receipts": "Invitation states",
+      "none": "None",
+      "more_receipts": "Only the latest 20 invitations are included.",
+      "share": "I approve sharing the reviewed information with the AI provider.",
+      "pay": "I authorize this paid AI request within the existing task budget. Actual provider charges may exceed the reservation.",
+      "generate": "Generate AI plan",
+      "cancel": "Cancel review",
+      "result": "Saved AI proposal",
+      "current": "Based on the current saved context. This is a proposal, not an agreed plan.",
+      "stale": "The saved context or profile has changed. This proposal is historical; review fresh context before using it.",
+      "history": "Task plan history",
+      "receipt_states": {
+        "invited": "Invited",
+        "claimed": "Claimed",
+        "submitted": "Submitted",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "ledger_states": {
+        "reserved": "Pending reservation",
+        "settled": "Saved",
+        "uncertain": "Uncertain charge — do not retry",
+        "cancelled": "Cancelled"
+      },
+      "errors": {
+        "too_many_requests": "Too many reviews. Try again later.",
+        "conflict": "The reviewed context changed. Review the current information again.",
+        "unprocessable_entity": "Review the input and give both explicit consents.",
+        "service_unavailable": "AI request unavailable. Check history and the task budget; do not automatically retry an uncertain attempt."
+      },
+      "share_warning": "The reviewed information is shared with the AI provider only after explicit confirmation.",
+      "pay_warning": "The paid request uses the existing task budget. Actual charges may exceed the reservation."
+    }
+  },
+  "ru": {
+    "task_plan": {
+      "title": "AI-план задачи",
+      "back": "К сохранённой задаче",
+      "saved_only": "Используются только сохранённые метаданные задачи. Несохранённые изменения и приватные черновики клиента исключены.",
+      "budget_remaining": "Остаток бюджета задачи: %{amount}",
+      "unavailable": "Генерация недоступна: проверьте утверждённый профиль, доступность AI, бюджет задачи и незавершённые либо неопределённые попытки. Просмотр и история доступны.",
+      "brief": "Что нужно учесть в плане?",
+      "review": "Проверить AI-контекст",
+      "preview": "Проверка перед передачей",
+      "preview_hint": "Эти данные и ваша инструкция будут переданы AI-провайдеру только после согласия. Проверка действует 10 минут. Документы, личность клиента и приватные ответы не передаются.",
+      "profile_version": "Версия утверждённого профиля",
+      "facts": {
+        "headline": "Публичный заголовок",
+        "public_summary": "Публичное описание"
+      },
+      "revision": "Ревизия сохранённой задачи",
+      "state": "Состояние задачи",
+      "document_version": "Версия документа",
+      "receipts": "Состояния приглашений",
+      "none": "Нет",
+      "more_receipts": "Включены только последние 20 приглашений.",
+      "share": "Согласен передать проверенную информацию AI-провайдеру.",
+      "pay": "Разрешаю этот платный AI-запрос в пределах существующего бюджета задачи. Фактическое списание провайдера может превысить резерв.",
+      "generate": "Сформировать AI-план",
+      "cancel": "Отменить проверку",
+      "result": "Сохранённое AI-предложение",
+      "current": "Основано на актуальном сохранённом контексте. Это предложение, а не согласованный план.",
+      "stale": "Контекст или профиль изменился. Предложение относится к прошлой версии; проверьте актуальный контекст перед использованием.",
+      "history": "История планов задачи",
+      "receipt_states": {
+        "invited": "Отправлено",
+        "claimed": "Получено",
+        "submitted": "Заявка отправлена",
+        "expired": "Истекло",
+        "revoked": "Отозвано"
+      },
+      "ledger_states": {
+        "reserved": "Резервирование",
+        "settled": "Сохранено",
+        "uncertain": "Списание не определено — не повторять",
+        "cancelled": "Отменено"
+      },
+      "errors": {
+        "too_many_requests": "Слишком много проверок. Повторите позже.",
+        "conflict": "Проверенный контекст изменился. Проверьте актуальные данные заново.",
+        "unprocessable_entity": "Проверьте ввод и подтвердите оба согласия.",
+        "service_unavailable": "AI-запрос недоступен. Проверьте историю и бюджет; не повторяйте автоматически неопределённую попытку."
+      },
+      "share_warning": "Проверенная информация передаётся AI-провайдеру только после явного подтверждения.",
+      "pay_warning": "Платный запрос использует бюджет задачи. Фактическое списание может превысить резерв."
+    }
+  },
+  "hy": {
+    "task_plan": {
+      "title": "Առաջադրանքի AI պլան",
+      "back": "Վերադառնալ պահպանված առաջադրանքին",
+      "saved_only": "Օգտագործվում են միայն պահպանված մետատվյալները։ Չպահպանված փոփոխությունները և հաճախորդի անձնական սևագրերը բացառվում են։",
+      "budget_remaining": "Առաջադրանքի մնացած բյուջեն՝ %{amount}",
+      "unavailable": "Ստեղծումն անհասանելի է։ Ստուգեք հաստատված պրոֆիլը, AI-ի հասանելիությունը, բյուջեն և ընթացիկ կամ անորոշ փորձերը։ Դիտումը և պատմությունը հասանելի են։",
+      "brief": "Ի՞նչ պետք է ներառի պլանը։",
+      "review": "Ստուգել AI համատեքստը",
+      "preview": "Ստուգում փոխանցումից առաջ",
+      "preview_hint": "Այս տվյալները և ձեր հրահանգը կփոխանցվեն AI մատակարարին միայն համաձայնությունից հետո։ Ստուգումը գործում է 10 րոպե։ Փաստաթղթերը, հաճախորդի ինքնությունը և անձնական պատասխանները չեն փոխանցվում։",
+      "profile_version": "Հաստատված պրոֆիլի տարբերակ",
+      "facts": {
+        "headline": "Հանրային վերնագիր",
+        "public_summary": "Հանրային նկարագրություն"
+      },
+      "revision": "Պահպանված առաջադրանքի խմբագրում",
+      "state": "Առաջադրանքի վիճակ",
+      "document_version": "Փաստաթղթի տարբերակ",
+      "receipts": "Հրավերների վիճակներ",
+      "none": "Չկա",
+      "more_receipts": "Ներառված են միայն վերջին 20 հրավերները։",
+      "share": "Համաձայն եմ ստուգված տեղեկությունները փոխանցել AI մատակարարին։",
+      "pay": "Թույլատրում եմ այս վճարովի AI հարցումը առաջադրանքի առկա բյուջեի շրջանակում։ Փաստացի գանձումը կարող է գերազանցել պահուստը։",
+      "generate": "Ստեղծել AI պլան",
+      "cancel": "Չեղարկել ստուգումը",
+      "result": "Պահպանված AI առաջարկ",
+      "current": "Հիմնված է ընթացիկ պահպանված համատեքստի վրա։ Սա առաջարկ է, ոչ թե համաձայնեցված պլան։",
+      "stale": "Համատեքստը կամ պրոֆիլը փոխվել է։ Օգտագործելուց առաջ ստուգեք նոր տվյալները։",
+      "history": "Առաջադրանքի պլանների պատմություն",
+      "receipt_states": {
+        "invited": "Ուղարկված",
+        "claimed": "Ստացված",
+        "submitted": "Հայտը ներկայացված է",
+        "expired": "Ժամկետն անցել է",
+        "revoked": "Հետ կանչված"
+      },
+      "ledger_states": {
+        "reserved": "Պահուստավորված",
+        "settled": "Պահպանված",
+        "uncertain": "Անորոշ գանձում․ չկրկնել",
+        "cancelled": "Չեղարկված"
+      },
+      "errors": {
+        "too_many_requests": "Չափազանց շատ ստուգումներ։ Փորձեք ավելի ուշ։",
+        "conflict": "Համատեքստը փոխվել է։ Կրկին ստուգեք ընթացիկ տվյալները։",
+        "unprocessable_entity": "Ստուգեք մուտքագրված տվյալները և հաստատեք երկու համաձայնությունները։",
+        "service_unavailable": "AI հարցումն անհասանելի է։ Ստուգեք պատմությունը և բյուջեն, անորոշ փորձը ինքնաբերաբար մի կրկնեք։"
+      },
+      "share_warning": "Ստուգված տվյալները փոխանցվում են AI մատակարարին միայն հստակ հաստատումից հետո։",
+      "pay_warning": "Վճարովի հարցումն օգտագործում է առաջադրանքի բյուջեն։ Փաստացի գանձումը կարող է գերազանցել պահուստը։"
+    }
+  },
+  "es": {
+    "task_plan": {
+      "title": "Plan de tarea con IA",
+      "back": "Volver a la tarea guardada",
+      "saved_only": "Solo se usan metadatos guardados de la tarea. Se excluyen cambios no guardados y borradores privados del cliente.",
+      "budget_remaining": "Presupuesto restante de la tarea: %{amount}",
+      "unavailable": "La generación no está disponible. Compruebe el perfil aprobado, la disponibilidad de IA, el presupuesto y los intentos pendientes o inciertos. La revisión y el historial están disponibles.",
+      "brief": "¿Qué debe abordar el plan?",
+      "review": "Revisar contexto de IA",
+      "preview": "Revisión antes de compartir",
+      "preview_hint": "Estos datos y su instrucción se enviarán al proveedor de IA solo si da su consentimiento. La revisión caduca en 10 minutos. No se incluyen documentos, identidad del cliente ni respuestas privadas.",
+      "profile_version": "Versión del perfil aprobado",
+      "facts": {
+        "headline": "Título público",
+        "public_summary": "Resumen público"
+      },
+      "revision": "Revisión de la tarea guardada",
+      "state": "Estado de la tarea",
+      "document_version": "Versión del documento",
+      "receipts": "Estados de invitaciones",
+      "none": "Ninguno",
+      "more_receipts": "Solo se incluyen las últimas 20 invitaciones.",
+      "share": "Autorizo compartir la información revisada con el proveedor de IA.",
+      "pay": "Autorizo esta solicitud de IA de pago con el presupuesto existente de la tarea. El cargo real puede superar la reserva.",
+      "generate": "Generar plan con IA",
+      "cancel": "Cancelar revisión",
+      "result": "Propuesta de IA guardada",
+      "current": "Basada en el contexto guardado actual. Es una propuesta, no un plan acordado.",
+      "stale": "El contexto o el perfil ha cambiado. Revise el contexto actual antes de usar esta propuesta.",
+      "history": "Historial de planes de la tarea",
+      "receipt_states": {
+        "invited": "Enviada",
+        "claimed": "Recibida",
+        "submitted": "Solicitud presentada",
+        "expired": "Caducada",
+        "revoked": "Revocada"
+      },
+      "ledger_states": {
+        "reserved": "Reserva pendiente",
+        "settled": "Guardada",
+        "uncertain": "Cargo incierto — no repetir",
+        "cancelled": "Cancelada"
+      },
+      "errors": {
+        "too_many_requests": "Demasiadas revisiones. Inténtelo más tarde.",
+        "conflict": "El contexto revisado ha cambiado. Revise los datos actuales.",
+        "unprocessable_entity": "Revise los datos y confirme ambos consentimientos.",
+        "service_unavailable": "Solicitud de IA no disponible. Revise el historial y el presupuesto; no repita automáticamente un intento incierto."
+      },
+      "share_warning": "La información revisada se comparte con el proveedor de IA solo tras la confirmación explícita.",
+      "pay_warning": "La solicitud de pago usa el presupuesto de la tarea. El cargo real puede superar la reserva."
+    }
+  }
+}

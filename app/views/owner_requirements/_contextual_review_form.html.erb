@@ -1,0 +1,48 @@
+<article class="surface-panel p-3 mt-3" data-owner-review-active="<%= item.fetch("id") %>">
+  <% annotation = item["owner_review"] || {} %>
+  <% attempted = @attempted_review || {} %>
+  <h3 class="h6 text-break mb-3"><%= item.fetch("id") %> · <%= item.fetch("statement") %></h3>
+  <div class="wa-owner-intake__brief mb-3" data-owner-review-client-source>
+    <h4 class="h6 mb-2"><%= t("contextual_owner_review.client_decision") %></h4>
+    <p class="mb-1 text-break"><strong><%= (item["client_decisions"] || [item.fetch("client_decision")]).map { |option| t("contextual_intake.options.#{option}") }.join(" · ") %></strong></p>
+    <% if item["client_note"].present? %><p class="wa-owner-intake__prose mb-2"><%= item["client_note"] %></p><% end %>
+    <p class="rc-hint mb-1"><%= t("contextual_owner_review.immutable") %></p>
+    <details class="wa-context__original" data-controller="wa-accordion">
+      <summary data-action="click->wa-accordion#toggle"><span class="d-inline-flex gap-2 align-items-center"><i class="bi bi-link-45deg" aria-hidden="true"></i><%= t("contextual_owner_review.provenance") %></span></summary>
+      <div data-wa-accordion-target="content" class="mt-2">
+        <p class="rc-hint mb-1"><%= t("contextual_owner_review.source_version", document: item.dig("source", "revision_id"), answer: item.dig("source", "answer_revision")) %></p>
+        <p class="rc-hint mb-0 text-break"><%= item.dig("source", "question_id") %></p>
+      </div>
+    </details>
+  </div>
+  <div class="mb-3" data-owner-review-saved>
+    <h4 class="h6 mb-2"><%= t("contextual_owner_review.saved_owner_decision") %></h4>
+    <%= render "contextual_annotation", annotation: item["owner_review"] %>
+  </div>
+  <%= form_with url: owner_requirements_path(@intake), method: :patch, class: "rc-form",
+        id: "contextual-owner-review-form", data: { wa_invalid_draft: ("true" if @review_error && @attempted_review) } do %>
+    <%= hidden_field_tag :receipt_digest, @set.receipt_digest %>
+    <%= hidden_field_tag :base_version, @set.version %>
+    <%= hidden_field_tag "review[requirement_id]", item.fetch("id") %>
+    <fieldset class="m-0">
+      <legend class="h6"><%= t("contextual_owner_review.edit_decision") %></legend>
+      <div class="d-grid gap-2">
+        <% Intake::ContextualOwnerReview::ACTIONS.fetch(item.fetch("status")).each do |disposition| %>
+          <label class="wa-contextual-choice">
+            <%= radio_button_tag "review[disposition]", disposition, (attempted["disposition"] || annotation["disposition"]) == disposition,
+                  id: "owner_review_#{disposition}", required: true %>
+            <% if disposition == "custom" %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
+            <span><%= disposition == "custom" ? t("contextual_intake.options.custom") : t("contextual_owner_review.dispositions.#{disposition}") %></span>
+          </label>
+        <% end %>
+      </div>
+      <div class="rc-field mt-3">
+        <%= label_tag :owner_review_note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
+        <%= text_area_tag "review[note]", attempted["note"] || annotation["note"], id: "owner_review_note", rows: 1,
+              maxlength: Intake::ContextualOwnerReview::MAX_NOTE, class: "rc-input rc-input--area",
+              data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+      </div>
+      <%= button_tag rc_icon_label("floppy", t("e23_requirements.save_review")), type: "submit", class: "rc-action rc-action--primary" %>
+    </fieldset>
+  <% end %>
+</article>

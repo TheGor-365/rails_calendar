@@ -25,14 +25,90 @@ Rails.application.routes.draw do
   post "/client/avatar", to: "client_avatars#create", as: :client_avatars
   get "/client/avatar/:attachment_id", to: "client_avatars#file", as: :client_avatar_file
   # Verified-client, local-only, fictional request handoff pilot.
+  get "/workspace/badges", to: "workspace_badges#show", as: :workspace_badges
+  get "/contacts", to: "workspace_contacts#index", as: :workspace_contacts
+  get "/contacts/:id", to: "workspace_contacts#show", as: :workspace_contact
+  patch "/contacts/:id", to: "workspace_contacts#update"
+  get "/client/notifications", to: "client_notifications#index", as: :client_notifications
+  get "/client/calendar", to: "client_calendar#month", as: :client_calendar
+  get "/client/calendar/day", to: "client_calendar#day", as: :client_calendar_day
+  get "/client/invitations", to: "addressed_client_invitations#index", as: :addressed_client_invitations
+  get "/client/invitations/:id", to: "addressed_client_invitations#show", as: :addressed_client_invitation
+  post "/client/invitations/:id/read", to: "addressed_client_invitations#read", as: :read_addressed_client_invitation
+  post "/client/invitations/:id/claim", to: "addressed_client_invitations#claim", as: :claim_addressed_client_invitation
   get "/client/requests/new", to: "client_requests#new", as: :new_client_request
   post "/client/requests", to: "client_requests#create", as: :client_requests
   get "/client/requests/:id", to: "client_requests#show", as: :client_request
+  get "/client/requests/:id/edit", to: "client_requests#edit", as: :edit_client_request
+  patch "/client/requests/:id", to: "client_requests#update"
+  post "/client/requests/:id/submit", to: "client_requests#submit", as: :submit_client_request
+
+  # E2: fragment-token landing, filtered POST preview and verified-client claim.
+  get "/invite", to: "client_invitations#landing", as: :client_invitation
+  post "/invite/preview", to: "client_invitations#preview"
+  get "/invite/preview", to: "client_invitations#show", as: :client_invitation_preview
+  post "/invite/claim", to: "client_invitations#claim", as: :claim_client_invitation
   post "/client/requests/:id/reply", to: "client_requests#reply", as: :reply_client_request
   post "/client/requests/:id/review", to: "client_requests#review", as: :review_client_request
 
+  # E2.3: private source-traced requirements candidate drafts (no AI call).
+  get "/workspace/intakes/:id/requirements", to: "owner_requirements#show", as: :owner_requirements
+  post "/workspace/intakes/:id/requirements", to: "owner_requirements#create"
+  patch "/workspace/intakes/:id/requirements", to: "owner_requirements#update"
+
+  # Owner-only notification inbox; viewing GET never changes read state.
+  get "/workspace/notifications", to: "owner_notifications#index", as: :owner_notifications
+  post "/workspace/notifications/read_all", to: "owner_notifications#read_all", as: :read_all_owner_notifications
+  post "/workspace/notifications/:id/read", to: "owner_notifications#read", as: :read_owner_notification
+
+  # Canonical owner workspace activity; metadata exports contain no private drafts.
+  get "/workspace/outbox/health", to: "owner_outbox_health#index", as: :owner_outbox_health
+  get "/workspace/activity", to: "owner_activity_events#index", as: :owner_activity_events
+  get "/workspace/activity/:id.txt", to: "owner_activity_events#export", as: :export_owner_activity_event
+
+  # Owner artifact library. Downloads are generated from persisted source records.
+  get "/workspace/library", to: "owner_artifacts#index", as: :owner_artifacts
+  get "/workspace/library/:kind/:id.txt", to: "owner_artifacts#export", as: :export_owner_artifact
+
   # Private owner entry, never a public client cabinet.
   get "/workspace", to: "workspace#home", as: :workspace
+  get "/workspace/invitation-composer", to: "owner_invitation_drafts#composer", as: :owner_invitation_composer
+  get "/workspace/invitation-history", to: "owner_invitation_drafts#history", as: :owner_invitation_history
+  resources :owner_invitation_drafts, path: "workspace/invitation-drafts", only: [:index, :create, :show], defaults: { format: :json } do
+    post :authorize_ai, on: :member
+    post :revoke_ai, on: :member
+    post :discover, on: :member
+    post :followup, on: :member
+    post :recover, on: :member
+    post :compose, on: :member
+    post :recover_composition, on: :member
+    post :refine, on: :member
+    post :refinement_candidate, on: :member
+    post :apply_refinement, on: :member
+    post :discard_refinement, on: :member
+    get "revisions/:number/preview", action: :preview, as: :preview, on: :member
+    patch :update_selection, on: :member
+    get :selection_checkpoint, on: :member
+    patch :save_selection_checkpoint, on: :member
+    delete :discard_selection_checkpoint, on: :member
+    patch :answer, on: :member
+    get :revisions, on: :member
+    get :delivery_preview, on: :member
+    post :delivery_review, on: :member
+    get :task_plan_page, on: :member
+    post :task_context_review, on: :member
+    post :task_plan, on: :member
+    get :task_plan_result, on: :member
+    post :deliver, on: :member
+    get "revisions/:number/:audience", action: :document, as: :document, on: :member
+  end
+
+  get "/workspace/invitations", to: "owner_invitations#index", as: :owner_invitations
+  post "/workspace/invitations", to: "owner_invitations#create"
+  post "/workspace/invitations/ai_draft", to: "owner_invitations#ai_draft", as: :owner_invitation_ai_draft
+  get "/workspace/invitations/:id", to: "owner_invitations#show", as: :owner_invitation
+  patch "/workspace/invitations/:id/ai_draft", to: "owner_invitations#attach_ai_draft", as: :attach_owner_invitation_ai_draft
+  post "/workspace/invitations/:id/revoke", to: "owner_invitations#revoke", as: :revoke_owner_invitation
 
   # RC052: owner-only professional intelligence, AI review and immutable approval.
   get "/workspace/setup", to: "owner_setup#show", as: :owner_setup
@@ -53,7 +129,11 @@ Rails.application.routes.draw do
   post "/workspace/assistant/conversations", to: "owner_ai_conversations#create"
   get "/workspace/assistant/conversations/:id", to: "owner_ai_conversations#show", as: :owner_ai_conversation
   post "/workspace/assistant/conversations/:id/messages", to: "owner_ai_conversations#add_message", as: :owner_ai_conversation_messages
+  get "/workspace/assistant/conversations/:id/messages/:message_id/files/:attachment_id", to: "owner_ai_conversations#file", as: :owner_ai_conversation_file
+  patch "/workspace/assistant/conversations/:id/title", to: "owner_ai_conversations#rename", as: :rename_owner_ai_conversation
   post "/workspace/assistant/conversations/:id/archive", to: "owner_ai_conversations#archive", as: :archive_owner_ai_conversation
+  post "/workspace/assistant/conversations/:id/restore", to: "owner_ai_conversations#restore", as: :restore_owner_ai_conversation
+  delete "/workspace/assistant/conversations/:id/remove", to: "owner_ai_conversations#remove", as: :remove_owner_ai_conversation
 
   # RC055.1: private owner-controlled service offering revisions.
   get "/workspace/services", to: "owner_service_offerings#index", as: :owner_services

@@ -1,0 +1,4 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "inboxes", path: t("addressed_invitation.inbox"), title: t("addressed_invitation.inbox") %>
+  <div data-wa-live-requests="client"><%= render "lists", invitations: @invitations, requests: @requests %></div>
+</div>

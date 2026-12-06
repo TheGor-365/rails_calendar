@@ -359,7 +359,9 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-unread-mobile-icon { position: relative; }
 .wa-unread-count--mobile { position: absolute; top: -6px; right: -8px; min-width: 1.12rem; height: 1.12rem; font-size: .59rem; padding: 0 .2rem; }
 @media(max-width: 767.98px) {
-  .rc-mobile-dock--owner { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  // Owner dock has exactly five actions: Month, Today, Add, Requests, Cabinet.
+  // Six tracks left an unused sixth cell and compressed the five real buttons.
+  .rc-mobile-dock--owner { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .rc-mobile-dock--owner .rc-mobile-dock-label { font-size: .62rem; }
 }
 @media(max-width: 340px) {
@@ -512,3 +514,152 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
   .wa-detail-shell__link { gap: .34rem; padding: .47rem .45rem; font-size: .71rem; }
   .wa-detail-shell__link i { flex-basis: .9rem; font-size: .91rem; }
 }
+
+
+// E1 (local fictional pilot): published service multi-select before a shared intake.
+.wa-client-form__services { padding: clamp(1rem, 2vw, 1.5rem); min-width: 0; }
+.wa-client-form__service-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
+.wa-client-form__service-choice { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; padding: .8rem; border: 1px solid var(--ws-border); border-radius: 12px; cursor: pointer; color: var(--ws-ink); background: var(--ws-paper); }
+.wa-client-form__service-choice:has(input:checked) { border-color: var(--ws-teal); background: var(--ws-teal-wash); }
+.wa-client-form__service-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form__service-choice input { flex: 0 0 17px; height: 17px; margin-top: .16rem; accent-color: var(--ws-teal); }
+.wa-client-form__service-choice span { display: grid; gap: .35rem; min-width: 0; }
+.wa-client-form__service-choice strong { font-size: .85rem; overflow-wrap: anywhere; }
+.wa-client-form__service-choice small { font-size: .72rem; color: var(--ws-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.wa-client-request__services { padding: .7rem 0; }
+.wa-client-request__services > strong { font-size: .8rem; }
+.wa-client-request__services ul { margin: .5rem 0; padding-left: 1.3rem; font-size: .84rem; }
+.wa-client-request__services li { padding: .24rem 0; }
+.wa-client-request__services small { display: inline-block; color: var(--ws-muted); margin-left: .35rem; }
+@media (max-width: 620px) { .wa-client-form__service-choices { grid-template-columns: 1fr; } }
+
+// Contextual discovery: native radio choices using existing White Atlas tokens.
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice {
+  display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px;
+  padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 12px;
+  background: var(--ws-paper); color: var(--ws-ink); cursor: pointer;
+  transition: border-color .18s var(--ws-easing), background .18s var(--ws-easing);
+}
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
+.wa-client-form #contextual-decisions .wa-contextual-choice { background: var(--ws-soft); }
+.wa-client-form #contextual-decisions .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); }
+.wa-client-form #contextual-decisions .wa-scope__progress { justify-content: space-between; gap: .5rem; padding: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-progress { margin: .75rem 0; }
+.wa-client-form #contextual-decisions .ws-owner-progress-track { display: flex; margin-top: .45rem; }
+.wa-client-form #contextual-decisions .ws-owner-progress-segment { flex: 1 1 0; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation .rc-action { min-height: 44px; }
+.wa-client-form #contextual-decisions .wa-contextual-navigation .rc-action[aria-label] { min-width: 44px; justify-content: center; }
+.wa-client-form #contextual-decisions .wa-record-row[aria-current="step"] { border-color: var(--ws-teal); background: var(--ws-teal-wash); }
+.wa-client-form #contextual-decisions .wa-contextual-navigation a:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list {
+  border: 1px solid var(--ws-border); border-radius: 12px; background: var(--ws-canvas);
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list > summary {
+  display: flex; align-items: center; gap: 12px; min-height: 58px;
+  padding: 10px 12px; list-style: none; color: var(--ws-ink); border-radius: 12px;
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list > summary::-webkit-details-marker { display: none; }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__title {
+  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 780;
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__chevron {
+  flex: 0 0 auto; color: var(--ws-muted); transition: transform .18s var(--ws-easing);
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list[open] > summary .wa-contextual-decisions-list__chevron { transform: rotate(180deg); }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__body { padding: 0 12px 12px; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-submit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.wa-client-form #contextual-decisions .wa-contextual-submit > form { min-width: 0; max-width: 100%; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info { flex: 1 1 44px; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; list-style: none;
+}
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary::-webkit-details-marker { display: none; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > div { padding: 8px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 575.98px) {
+  .wa-client-form #contextual-decisions .wa-contextual-submit__info { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-client-form #contextual-decisions .wa-contextual-decisions-list__chevron { transition: none; }
+}
+.wa-client-form #contextual-decisions .wa-contextual-note { position: relative; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-note > i {
+  position: absolute; inset-inline-start: .8rem; top: .72rem;
+  color: var(--ws-teal-deep); line-height: 1.4; pointer-events: none;
+}
+.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] {
+  display: block; width: 100%; min-height: 44px; max-height: 35vh; max-height: 35dvh;
+  padding: .65rem .8rem; padding-inline-start: 2.55rem;
+  font-size: .88rem; line-height: 1.4; resize: vertical;
+  transition: height .2s var(--ws-easing), background .18s var(--ws-easing),
+              border-color .18s var(--ws-easing), box-shadow .18s var(--ws-easing);
+}
+.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"][style*="height:"] { resize: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice,
+  .wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; }
+}
+
+/* Owner contextual review shares the existing native choice cards and record
+   rows. Narrow dialog content must wrap without modifying the mobile dock. */
+.wa-owner-contextual-review .rc-action { white-space: normal; max-width: 100%; }
+.wa-owner-contextual-review #owner_review_note { min-height: 44px; }
+.wa-owner-contextual-review [data-owner-review-active] { min-width: 0; overflow-wrap: anywhere; }
+.wa-owner-contextual-review [data-owner-review-row][aria-current="true"] {
+  border-color: var(--ws-teal); background: var(--ws-teal-wash);
+}
+
+
+// Client receipt detail: same rail and disclosure primitives, scoped to this page.
+.wa-client-request .wa-banner__path { overflow-wrap: anywhere; min-width: 0; }
+.wa-client-request .wa-client-request__decision {
+  min-width: 0; border: 1px solid var(--ws-border); border-radius: 12px;
+  background: var(--ws-canvas); padding: 12px 14px;
+}
+.wa-client-request .wa-client-request__proposal { background: var(--ws-canvas); border-radius: 12px; }
+.wa-client-request .wa-client-request__proposal > summary {
+  display: flex; gap: 12px; align-items: center; min-height: 58px;
+  list-style: none; padding: 10px 12px; border-radius: 12px;
+}
+.wa-client-request .wa-client-request__proposal > summary::-webkit-details-marker { display: none; }
+.wa-client-request .wa-client-request__proposal-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.wa-client-request .wa-client-request__proposal-chevron { flex: 0 0 auto; color: var(--ws-muted); transition: transform .18s var(--ws-easing); }
+.wa-client-request .wa-client-request__proposal[open] > summary .wa-client-request__proposal-chevron { transform: rotate(180deg); }
+.wa-client-request .wa-client-request__proposal-body { padding: 0 12px 12px; min-width: 0; }
+.wa-client-request .wa-client-request__reply-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.wa-client-request .wa-client-request__reply-info { min-width: 0; flex: 1 1 44px; }
+.wa-client-request .wa-client-request__reply-info > summary {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; list-style: none;
+}
+.wa-client-request .wa-client-request__reply-info > summary::-webkit-details-marker { display: none; }
+.wa-client-request .wa-client-request__reply-info > summary:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-request .wa-client-request__reply-info > div { padding-top: 8px; overflow-wrap: anywhere; }
+.wa-client-request #reply_body.wa-compact-input { min-height: 44px; max-height: 35vh; max-height: 35dvh; line-height: 1.4; transition: height .2s var(--ws-easing); }
+.wa-client-request #reply_body.wa-compact-input[style*="height:"] { resize: none; }
+.wa-client-request .wa-detail-shell__main [id] { scroll-margin-top: var(--wa-section-nav-sticky-top, 6rem); }
+@media (min-width: 992px) {
+  .wa-client-request .wa-detail-shell__aside { top: var(--wa-section-nav-sticky-top, 6rem); max-height: calc(100dvh - var(--wa-section-nav-sticky-top, 6rem) - 16px); }
+}
+@media (max-width: 575.98px) {
+  .wa-client-request .wa-client-request__reply-info { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-client-request .wa-client-request__proposal-chevron,
+  .wa-client-request #reply_body.wa-compact-input { transition: none; }
+}
+
+// B1 visual card navigator: shared profile step anatomy, no invented completion.
+.wa-card-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px,100%),1fr)); gap: .35rem; margin: .65rem 0; }
+.wa-card-step.ws-owner-step { min-width: 0; min-height: 44px; border: 1px solid var(--ws-border); background: var(--ws-paper); text-align: start; overflow-wrap: anywhere; }
+.wa-card-step.ws-owner-step > span:nth-child(2) { flex: 1 1 0; min-width: 0; }
+.wa-card-step.ws-owner-step[data-card-state="saved"] .ws-owner-step-number { color: var(--ws-teal-deep); background: var(--ws-teal-wash); }
+.wa-card-step.ws-owner-step[data-card-state="unresolved"] .ws-owner-step-number { color: var(--ws-teal-deep); border: 1px dashed currentColor; }
+.wa-card-step.ws-owner-step[aria-current="step"] { color: var(--ws-teal-deep); border-color: var(--ws-teal); background: var(--ws-teal-wash); }
+.wa-card-step.ws-owner-step[aria-current="step"] .ws-owner-step-number { color: white; background: var(--ws-teal); }
+.wa-card-step.ws-owner-step:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wa-card-step.ws-owner-step { transition: none; } }
