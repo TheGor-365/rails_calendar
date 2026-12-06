@@ -8,33 +8,44 @@
     <% presentation.fetch(:blocks).each do |block| %>
       <section class="wa-inv-workspace__requirement">
         <div class="wa-inv-workspace__requirement-head">
-          <h4><%= block.fetch("id") %> · <%= block.fetch("section_label") %></h4>
-          <span class="wa-inv-workspace__requirement-state"><%= block.fetch("status_label") %></span>
+          <h4 class="wa-inv-workspace__requirement-title">
+            <i class="bi bi-<%= block.fetch("section_icon", "file-earmark-text") %> wa-inv-workspace__glyph" aria-hidden="true"></i>
+            <span><%= block.fetch("id") %> · <%= block.fetch("section_label") %></span>
+          </h4>
+          <span class="wa-inv-workspace__requirement-state" data-requirement-status="<%= block["status"] %>"><%= block.fetch("status_label") %></span>
         </div>
         <div class="wa-inv-workspace__document-field">
-          <% unless local_assigns[:hide_human_label] %><strong><%= presentation.fetch(:human_label) %></strong><% end %>
           <p class="wa-prose"><%= block.fetch("human") %></p>
         </div>
-        <% if local_assigns[:human_first] %>
-          <details class="wa-inv-workspace__info" data-controller="wa-accordion">
-            <summary data-action="click->wa-accordion#toggle"><%= presentation.fetch(:technical_label) %></summary>
-            <div data-wa-accordion-target="content"><p class="wa-prose"><%= block.fetch("technical") %></p></div>
-          </details>
-        <% else %>
-          <div class="wa-inv-workspace__document-field">
-            <strong><%= presentation.fetch(:technical_label) %></strong>
-            <p class="wa-prose"><%= block.fetch("technical") %></p>
-          </div>
-        <% end %>
         <% if block["decision_options"].present? %>
-          <div class="wa-inv-workspace__document-field">
+          <div class="wa-inv-workspace__document-field wa-inv-workspace__decision-preview">
             <strong><%= block.fetch("decision_label") %></strong>
             <% if block["decision_hint"].present? %><p class="rc-hint"><%= block.fetch("decision_hint") %></p><% end %>
-            <ul class="wa-prose mb-0 ps-3 text-break">
-              <% block.fetch("decision_options").each do |label| %><li><%= label %></li><% end %>
+            <ul class="wa-inv-workspace__decision-list">
+              <% block.fetch("decision_options").each do |label| %>
+                <li><i class="bi bi-circle" aria-hidden="true"></i><span><%= label %></span></li>
+              <% end %>
             </ul>
           </div>
         <% end %>
+        <details class="wa-inv-workspace__info wa-inv-workspace__secondary" data-controller="wa-accordion">
+          <summary data-action="click->wa-accordion#toggle"><i class="bi bi-code-slash" aria-hidden="true"></i><span><%= presentation.fetch(:technical_label) %></span></summary>
+          <div class="wa-inv-workspace__disclosure-body" data-wa-accordion-target="content">
+            <div class="wa-inv-workspace__document-field">
+              <% if block["technology_mentions"].present? %>
+                <div class="wa-inv-workspace__technology">
+                  <span class="wa-inv-workspace__technology-label"><%= t("invitation_workspace.technologies_mentioned") %></span>
+                  <div class="ws-owner-skill-list">
+                    <% block.fetch("technology_mentions").each do |name| %>
+                      <span class="ws-owner-skill-chip wa-inv-workspace__technology-chip"><i class="bi bi-code-slash" aria-hidden="true"></i><span><%= name %></span></span>
+                    <% end %>
+                  </div>
+                </div>
+              <% end %>
+              <p class="wa-prose"><%= block.fetch("technical") %></p>
+            </div>
+          </div>
+        </details>
       </section>
     <% end %>
     <details class="wa-inv-workspace__info wa-inv-workspace__document-source" data-controller="wa-accordion">

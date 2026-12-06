@@ -8,6 +8,21 @@ module InvitationDraft
     VERSION = "commercial_invitation_v1"
     SECTIONS = %w[objective scope functions implementation dependencies acceptance exclusions risks].freeze
     STATES = %w[known proposed unknown excluded].freeze
+    # Presentation only: exact mentions in the already authorized technical
+    # text, never capability claims, stack selection or an extra package field.
+    SECTION_ICONS = {
+      "objective" => "bullseye", "scope" => "list-check", "functions" => "gear",
+      "implementation" => "code-slash", "dependencies" => "diagram-3",
+      "acceptance" => "check2-square", "exclusions" => "slash-circle", "risks" => "exclamation-triangle"
+    }.freeze
+    TECHNOLOGY_NAMES = ["Ruby on Rails", "PostgreSQL", "REST API", "JavaScript",
+      "Bootstrap", "Stimulus", "Turbo", "Minitest", "RSpec", "Vue.js", "Next.js",
+      "Node.js", "HTML", "CSS", "Ruby", "Rails", "React", "Vue", "Python", "Tilda",
+      "Redis", "Docker"].freeze
+    TECHNOLOGY_MENTION = Regexp.new(
+      "(?<![[:alnum:]_])(?:#{TECHNOLOGY_NAMES.map { |name| Regexp.escape(name) }.join('|')})(?![[:alnum:]_])",
+      Regexp::IGNORECASE
+    ).freeze
 
     QUESTION_SCHEMA = {
       type: "object", additionalProperties: false,
@@ -190,7 +205,10 @@ module InvitationDraft
           blocks: data.fetch("blocks").map do |block|
             projected = block.slice("id", "human", "technical").merge(
               "section_label" => sections.fetch(SECTIONS.index(block.fetch("section"))),
-              "status_label" => statuses.fetch(STATES.index(block.fetch("status")))
+              "status_label" => statuses.fetch(STATES.index(block.fetch("status"))),
+              "section_icon" => SECTION_ICONS.fetch(block.fetch("section")),
+              "status" => block.fetch("status"),
+              "technology_mentions" => block.fetch("technical").scan(TECHNOLOGY_MENTION).uniq { |name| name.downcase }
             )
             if (kind = block["decision_kind"])
               projected["decision_label"] = DecisionCatalog.heading(locale: locale)

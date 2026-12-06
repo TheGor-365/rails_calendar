@@ -41,6 +41,7 @@ es:
     refresh: "Actualizar estado"
     documents: "Vista previa"
     document_source: "Documento exacto y huella de revisión"
+    technologies_mentioned: "Tecnologías mencionadas (stack no acordado)"
     version: "Revisión"
     client: "Cliente"
     owner: "Desarrollador"

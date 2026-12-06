@@ -1073,6 +1073,7 @@ export default class extends Controller {
     this.documentsTarget.hidden = true
     this.candidatePanelTarget.hidden = true
     this.editFormTarget.hidden = true
+    this.element.querySelectorAll(".wa-inv-workspace__perspectives input[value=owner]").forEach(input => { input.checked = true })
     this.clientDocTarget.textContent = ""
     this.ownerDocTarget.textContent = ""
     this.candidateClientTarget.textContent = ""
@@ -1107,6 +1108,37 @@ export default class extends Controller {
 
   // Render only canonical, server-projected fields as text nodes.
   // The exact original bytes (including the full digest) remain accessible.
+  documentDisclosure(label, icon, content, extraClass = "") {
+    const details = this.node("details", "", "wa-inv-workspace__info " + extraClass)
+    details.dataset.controller = "wa-accordion"
+    const summary = this.node("summary")
+    summary.dataset.action = "click->wa-accordion#toggle"
+    summary.append(this.glyph(icon), this.node("span", label))
+    const body = this.node("div", "", "wa-inv-workspace__disclosure-body")
+    body.setAttribute("data-wa-accordion-target", "content")
+    body.append(content)
+    details.append(summary, body)
+    return details
+  }
+
+  documentField(value, mentions = []) {
+    const group = this.node("div", "", "wa-inv-workspace__document-field")
+    if (Array.isArray(mentions) && mentions.length) {
+      const tech = this.node("div", "", "wa-inv-workspace__technology")
+      tech.append(this.node("span", this.t("technologies_mentioned"), "wa-inv-workspace__technology-label"))
+      const list = this.node("div", "", "ws-owner-skill-list")
+      for (const name of mentions) {
+        const chip = this.node("span", "", "ws-owner-skill-chip wa-inv-workspace__technology-chip")
+        chip.append(this.glyph("code-slash"), this.node("span", name))
+        list.append(chip)
+      }
+      tech.append(list)
+      group.append(tech)
+    }
+    group.append(this.node("p", value, "wa-prose"))
+    return group
+  }
+
   renderDocument(target, raw, presentation, audience) {
     target.replaceChildren()
     if (!presentation || !Array.isArray(presentation.blocks)) {
@@ -1117,33 +1149,38 @@ export default class extends Controller {
     for (const block of presentation.blocks) {
       const card = this.node("section", "", "wa-inv-workspace__requirement")
       const heading = this.node("div", "", "wa-inv-workspace__requirement-head")
-      heading.append(this.node("h5", block.id + " · " + block.section_label),
-        this.node("span", block.status_label, "wa-inv-workspace__requirement-state"))
+      const title = this.node("h5", "", "wa-inv-workspace__requirement-title")
+      title.append(this.glyph(block.section_icon || "file-earmark-text", true),
+        this.node("span", block.id + " · " + block.section_label))
+      const state = this.node("span", block.status_label, "wa-inv-workspace__requirement-state")
+      state.dataset.requirementStatus = block.status || ""
+      heading.append(title, state)
       card.append(heading)
-      const ordered = audience === "owner" ?
-        [[presentation.technical_label, block.technical], [presentation.human_label, block.human]] :
-        [[presentation.human_label, block.human], [presentation.technical_label, block.technical]]
-      for (const [label, value] of ordered) {
-        const group = this.node("div", "", "wa-inv-workspace__document-field")
-        group.append(this.node("strong", label), this.node("p", value, "wa-prose"))
-        card.append(group)
-      }
+      const owner = audience === "owner"
+      const human = this.documentField(block.human)
+      const technical = this.documentField(block.technical, block.technology_mentions)
+      card.append(owner ? technical : human)
       if (Array.isArray(block.decision_options) && block.decision_options.length) {
-        const group = this.node("div", "", "wa-inv-workspace__document-field")
-        const list = this.node("ul", "", "wa-prose mb-0 ps-3 text-break")
-        for (const label of block.decision_options) list.append(this.node("li", label))
+        const group = this.node("div", "", "wa-inv-workspace__document-field wa-inv-workspace__decision-preview")
+        const list = this.node("ul", "", "wa-inv-workspace__decision-list")
+        for (const label of block.decision_options) {
+          const item = this.node("li")
+          item.append(this.glyph("circle"), this.node("span", label))
+          list.append(item)
+        }
         group.append(this.node("strong", block.decision_label))
         if (block.decision_hint) group.append(this.node("p", block.decision_hint, "rc-hint"))
         group.append(list)
         card.append(group)
       }
+      card.append(this.documentDisclosure(
+        owner ? presentation.human_label : presentation.technical_label,
+        owner ? "person" : "code-slash", owner ? human : technical,
+        "wa-inv-workspace__secondary"))
       target.append(card)
     }
-    const source = this.node("details", "", "wa-inv-workspace__info wa-inv-workspace__document-source")
-    const summary = this.node("summary", "")
-    summary.append(this.glyph("file-earmark-text"), this.node("span", this.t("document_source")))
-    source.append(summary, this.node("pre", raw, "wa-inv-workspace__doc"))
-    target.append(source)
+    target.append(this.documentDisclosure(this.t("document_source"), "file-earmark-text",
+      this.node("pre", raw, "wa-inv-workspace__doc"), "wa-inv-workspace__document-source"))
   }
 
   async loadPreview(number) {

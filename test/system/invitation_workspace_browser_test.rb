@@ -38,12 +38,33 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_current_path owner_invitation_composer_path(draft_id: draft.id)
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     assert_button "Send", disabled: true
-    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 2
-    assert_selector ".wa-inv-workspace__document-source:not([open])", count: 2
+    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 1
+    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 2, visible: :all
+    assert_selector ".wa-inv-workspace__document-source:not([open])", count: 1
+    assert_no_selector "[data-wa-invitation-workspace-target='clientDoc']"
+    within("[data-wa-invitation-workspace-target='ownerDoc']") do
+      assert_text "Review Rails validation."
+      assert_selector ".ws-owner-skill-chip", text: "Rails"
+      assert_selector ".wa-inv-workspace__secondary:not([open])"
+      assert_no_text "Repair the synthetic form."
+      find("summary", text: "Customer outcome").click
+      assert_text "Repair the synthetic form."
+      find("summary", text: "Customer outcome").click
+      assert_no_selector ".wa-inv-workspace__secondary[open]"
+    end
+    find("label[for='inv-preview-client']").click
+    assert_no_selector "[data-wa-invitation-workspace-target='ownerDoc']"
     within("[data-wa-invitation-workspace-target='clientDoc']") do
       assert_selector "h5", text: "R-1 · Scope"
       assert_selector ".wa-inv-workspace__requirement-state", text: "Proposed"
       assert_text "Repair the synthetic form."
+      assert_no_text "Review Rails validation."
+      assert_no_selector ".ws-owner-skill-chip"
+      find("summary", text: "Technical approach").click
+      assert_text "Review Rails validation."
+      assert_selector ".ws-owner-skill-chip", text: "Rails"
+      find("summary", text: "Technical approach").click
+      assert_no_selector ".wa-inv-workspace__secondary[open]"
       find("summary", text: "Exact document and revision digest").click
       assert_selector "pre", text: row.package_digest
     end
@@ -409,7 +430,10 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal [InvitationDraft::Discovery::VERSION], calls
         click_button "I don't know — ask the client"
+        assert_selector "[data-wa-invitation-workspace-target='ownerDoc']", text: "Check Rails controller"
+        find("label[for='inv-preview-client']").click
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
+        find("label[for='inv-preview-owner']").click
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal [InvitationDraft::Discovery::VERSION, InvitationDraft::Composition::VERSION], calls
         assert_current_path owner_invitation_composer_path, ignore_query: true
@@ -431,12 +455,15 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_equal draft.selection_seed, inputs.second.fetch("structured_selection")
         assert_equal 1, draft.invitation_draft_revisions.count
         assert_selector "button[disabled]", text: "Send"
-        assert_selector "a[href$='/revisions/1/client']"
+        assert_selector "a[href$='/revisions/1/client']", visible: :all
         assert_selector "a[href$='/revisions/1/owner']"
 
         # Reload the same saved draft; no provider calls or new charge.
         visit owner_invitation_composer_path(draft_id: draft.id)
+        assert_selector "[data-wa-invitation-workspace-target='ownerDoc']", text: "Check Rails controller"
+        find("label[for='inv-preview-client']").click
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
+        find("label[for='inv-preview-owner']").click
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal 2, calls.size
         assert_no_button "Edit task"

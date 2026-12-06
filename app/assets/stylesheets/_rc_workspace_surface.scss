@@ -725,3 +725,62 @@ body.app-shell {
 .wa-e2-entry__guidance li { display: flex; align-items: start; gap: .6rem; color: var(--ws-ink); font-size: .87rem; line-height: 1.55; }
 .wa-e2-entry__guidance .bi { color: var(--ws-teal); flex: 0 0 auto; }
 @media (max-width: 600px) { .wa-client-document { padding: .75rem; } }
+
+// WA V2.5: one role projection, compact canonical cards, native disclosures.
+.wa-inv-workspace .wa-inv-workspace__role-preview {
+  display: grid; gap: .75rem; min-width: 0; border: 0; padding: 0; margin: 0;
+}
+.wa-inv-workspace .wa-inv-workspace__perspectives {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+}
+.wa-inv-workspace .wa-inv-workspace__perspective {
+  display: inline-grid; place-items: center; min-width: 44px; min-height: 44px;
+  padding: .5rem; font-size: 1.1rem; cursor: pointer; margin: 0;
+}
+.wa-inv-workspace .wa-inv-workspace__perspectives input:checked + label {
+  background: var(--ws-teal); border-color: var(--ws-teal); color: var(--ws-paper);
+}
+.wa-inv-workspace .wa-inv-workspace__perspectives input:focus-visible + label {
+  outline: 2px solid var(--ws-teal); outline-offset: 2px;
+}
+.wa-inv-workspace .wa-inv-workspace__role-preview:has(input[value="owner"]:checked) > [data-preview-role="client"],
+.wa-inv-workspace .wa-inv-workspace__role-preview:has(input[value="client"]:checked) > [data-preview-role="owner"] {
+  display: none;
+}
+.wa-inv-workspace, .wa-client-document {
+  .wa-inv-workspace__requirement-title {
+    display: flex; gap: .75rem; align-items: center; flex: 1 1 12rem; min-width: 0;
+  }
+  .wa-inv-workspace__requirement-title > span { min-width: 0; overflow-wrap: anywhere; }
+  .wa-inv-workspace__glyph {
+    display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px;
+    border-radius: .65rem; background: var(--ws-teal-wash); color: var(--ws-teal); font-size: 1.1rem;
+  }
+  .wa-inv-workspace__requirement-state[data-requirement-status="unknown"],
+  .wa-inv-workspace__requirement-state[data-requirement-status="excluded"] {
+    background: var(--ws-soft); color: var(--ws-muted);
+  }
+  .wa-inv-workspace__technology { display: grid; gap: .35rem; margin-bottom: .65rem; }
+  .wa-inv-workspace__technology-label { color: var(--ws-muted); font-size: .75rem; font-weight: 650; }
+  .ws-owner-skill-chip.wa-inv-workspace__technology-chip {
+    background: var(--ws-soft); border-color: var(--ws-border); color: var(--ws-ink); overflow-wrap: anywhere;
+  }
+  .wa-inv-workspace__decision-preview {
+    background: var(--ws-canvas); border-radius: 10px; padding: .75rem; min-width: 0;
+  }
+  .wa-inv-workspace__decision-list { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .4rem; }
+  .wa-inv-workspace__decision-list li {
+    display: flex; align-items: flex-start; gap: .6rem; min-width: 0; font-size: .87rem;
+    line-height: 1.5; background: var(--ws-paper); border: 1px solid var(--ws-border);
+    border-radius: 9px; padding: .45rem .6rem; overflow-wrap: anywhere;
+  }
+  .wa-inv-workspace__decision-list .bi { color: var(--ws-teal); flex: 0 0 auto; }
+  .wa-inv-workspace__secondary {
+    border: 1px solid var(--ws-border); border-radius: 10px; background: var(--ws-canvas);
+  }
+  .wa-inv-workspace__secondary > summary { padding: .25rem .7rem; gap: .65rem; min-height: 44px; }
+  .wa-inv-workspace__secondary > summary > .bi { flex: 0 0 auto; }
+  .wa-inv-workspace__secondary > summary > span { min-width: 0; }
+  .wa-inv-workspace__secondary > .wa-inv-workspace__disclosure-body { padding: 0 .75rem .75rem; }
+  .wa-inv-workspace__info > summary:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; border-radius: 8px; }
+}

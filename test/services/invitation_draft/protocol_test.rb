@@ -35,6 +35,27 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
       InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
     end
   end
+  test "visual technology mentions are exact read-only projections of authorized technical text" do
+    payload = { "title" => "Repair booking", "blocks" => [{
+      "id" => "R-1", "section" => "functions", "status" => "proposed",
+      "human" => "Repair booking; no new React interface.",
+      "technical" => "Inspect Ruby on Rails/PostgreSQL, Rails and Turbo. Rails again.",
+      "evidence_ids" => []
+    }] }
+    package = InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
+    original_digest = package.digest
+    original_docs = package.documents(locale: :en)
+    block = package.presentation(locale: :en).fetch(:blocks).first
+    assert_equal ["Ruby on Rails", "PostgreSQL", "Rails", "Turbo"], block.fetch("technology_mentions")
+    assert_equal "gear", block.fetch("section_icon")
+    assert_equal "proposed", block.fetch("status")
+    assert_equal payload.fetch("blocks").first.fetch("technical"), block.fetch("technical")
+    refute_includes block.fetch("technology_mentions"), "React"
+    assert_equal original_digest, package.digest
+    assert_equal original_docs, package.documents(locale: :en)
+    assert_equal payload, package.payload
+  end
+
   test "typed unknown decision is bound into both exact documents and rejects incompatible sources" do
     block = { "id" => "R-1", "section" => "functions", "status" => "unknown",
       "human" => "How many bookings can a slot accept?", "technical" => "Confirm capacity before implementation.",

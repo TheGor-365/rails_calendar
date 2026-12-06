@@ -1,0 +1,25 @@
+<%# Both previews are owner-authorized; native radios select one full projection. %>
+<fieldset class="wa-inv-workspace__role-preview">
+  <legend class="visually-hidden"><%= t(candidate ? "invitation_workspace.candidate" : "invitation_workspace.documents") %></legend>
+  <div class="wa-inv-workspace__perspectives">
+    <% [["owner", "person-gear"], ["client", "person"]].each do |role, icon| %>
+      <% input_id = "#{prefix}-#{role}" %>
+      <input class="visually-hidden" type="radio" id="<%= input_id %>" name="<%= prefix %>-perspective" value="<%= role %>" <%= "checked" if role == "owner" %>>
+      <label class="rc-action rc-action--quiet wa-inv-workspace__perspective" for="<%= input_id %>" title="<%= t("invitation_workspace.#{role}") %>">
+        <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
+        <span class="visually-hidden"><%= t("invitation_workspace.#{role}") %></span>
+      </label>
+    <% end %>
+  </div>
+  <% [["owner", "Owner"], ["client", "Client"]].each do |role, suffix| %>
+    <article class="wa-inv-workspace__document-card" data-preview-role="<%= role %>">
+      <h3 class="visually-hidden"><%= t("invitation_workspace.#{role}") %></h3>
+      <div class="wa-inv-workspace__document-body" data-wa-invitation-workspace-target="<%= candidate ? "candidate#{suffix}" : "#{role}Doc" %>"></div>
+      <% unless candidate %>
+        <footer class="wa-inv-workspace__document-footer">
+          <a class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="<%= role %>Download"><%= rc_icon_label("download", t("invitation_workspace.download")) %></a>
+        </footer>
+      <% end %>
+    </article>
+  <% end %>
+</fieldset>

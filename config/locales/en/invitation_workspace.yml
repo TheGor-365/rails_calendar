@@ -41,6 +41,7 @@ en:
     refresh: "Refresh saved state"
     documents: "Invitation preview"
     document_source: "Exact document and revision digest"
+    technologies_mentioned: "Technologies mentioned (not an agreed stack)"
     version: "Revision"
     client: "Client"
     owner: "Developer"
