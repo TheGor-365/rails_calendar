@@ -2,6 +2,7 @@
 class OwnerSetupController < ApplicationController
   before_action :private_response!
   before_action :require_owner!
+  before_action :require_scoped_production_mode!
   rescue_from ActiveRecord::RecordNotFound, with: :not_found
   rescue_from OwnerIntelligence::ManualProfile::Invalid, ActionController::ParameterMissing,
     ActiveRecord::RecordInvalid, with: :invalid
@@ -51,6 +52,10 @@ class OwnerSetupController < ApplicationController
 
   def require_owner!
     head :unauthorized unless owner_signed_in?
+  end
+
+  def require_scoped_production_mode!
+    head :not_found if Rails.env.production? && !r1b_scoped_owner_mode?
   end
 
   def service
