@@ -6,13 +6,14 @@ module AdminAuthentication
   SESSION_LIFETIME = 8.hours
 
   included do
-    helper_method :admin_signed_in?
+    helper_method :admin_signed_in?, :r1b_scoped_owner_mode?
   end
 
   private
 
   def admin_signed_in?
-    return true if owner_signed_in?
+    return legacy_owner_admin? if owner_signed_in?
+    return false if r1b_scoped_owner_mode? && current_user.present?
     return false unless admin_credentials_configured?
 
     issued_at = session[:admin_signed_in_at]
@@ -23,6 +24,19 @@ module AdminAuthentication
 
     signature = session[:admin_session_signature].to_s
     ActiveSupport::SecurityUtils.secure_compare(signature, admin_session_signature)
+  end
+
+  # Explicit deployment opt-in. Never infer ownership of legacy rows.
+  def r1b_scoped_owner_mode?
+    ENV["RC_R1B_SCOPED_OWNER_MODE"] == "true"
+  end
+
+  def legacy_owner_admin?
+    return false unless owner_signed_in?
+    return true unless r1b_scoped_owner_mode?
+
+    allowed_id = ENV["RC_LEGACY_OWNER_ADMIN_ID"].to_s
+    allowed_id.match?(/\A[1-9]\d{0,18}\z/) && current_user.id.to_s == allowed_id
   end
 
   def admin_credentials_configured?
@@ -68,6 +82,8 @@ module AdminAuthentication
   # Explicit opt-in to public demo visibility is intended ONLY for synthetic
   # records that the owner has approved for public display.
   def calendar_public_read_enabled?(environment: Rails.env)
+    return false if r1b_scoped_owner_mode?
+
     flag = ENV["RAILS_CALENDAR_PUBLIC_DEMO_MODE"]
     return flag == "true" unless flag.nil?
 

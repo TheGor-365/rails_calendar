@@ -12,3 +12,8 @@ import UiFeedbackController from "./ui_feedback_controller"
 application.register("ui-feedback", UiFeedbackController)
 import QuizLiveController from "./quiz_live_controller"
 application.register("quiz-live", QuizLiveController)
+
+import WaPageDialogController from "./wa_page_dialog_controller"
+application.register("wa-page-dialog", WaPageDialogController)
+import WaAutogrowController from "./wa_autogrow_controller"
+application.register("wa-autogrow", WaAutogrowController)

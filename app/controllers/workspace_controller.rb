@@ -13,7 +13,10 @@ class WorkspaceController < ApplicationController
   private
 
   def require_owner_access!
-    return if owner_signed_in?
+    if owner_signed_in?
+      return if legacy_owner_admin?
+      return head :forbidden # Scoped cabinet UI is the next release gate.
+    end
     # Legacy admin cookies cannot authorize these unscoped owner reports.
     redirect_to sign_in_path, alert: "Owner sign-in required"
   end

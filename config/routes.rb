@@ -29,6 +29,15 @@ Rails.application.routes.draw do
   # Private owner entry, never a public client cabinet.
   get "/workspace", to: "workspace#home", as: :workspace
 
+  # R1B private manual profile command endpoints. UI entry follows separately.
+  scope defaults: { format: :json } do
+    get "/workspace/setup", to: "owner_setup#show", as: :owner_setup
+    post "/workspace/setup", to: "owner_setup#start", as: :start_owner_setup
+    patch "/workspace/setup/sections/:section_key", to: "owner_setup#update", as: :owner_setup_section
+    post "/workspace/setup/review", to: "owner_setup#review", as: :owner_setup_review
+    post "/workspace/setup/approve", to: "owner_setup#approve", as: :owner_setup_approve
+  end
+
   # Public commercial showcase; never accepts or stores visitor contact data.
   get "/services", to: "marketing#index", as: :services
   root "pages#home"
