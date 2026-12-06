@@ -25,7 +25,16 @@ module InvitationDraft
       # Legacy drafts lack structured selections. Use conservative signals
       # in the immutable document; multiple matches require a manual choice.
       if items.empty?
-        body = row.document_for("client")
+        # The exact package has already been validated by the preview caller.
+        # An excluded work item is not evidence of the requested category.
+        package = row.package
+        active = package.fetch("blocks").reject do |block|
+          block.fetch("status") == "excluded" || block.fetch("section") == "exclusions"
+        end
+        body = ([package.fetch("title")] + active.flat_map { |block| block.values_at("human", "technical") }).join("\n")
+        # Only remove an explicit negative redesign phrase. Ambiguous positive
+        # candidates must still leave the field empty.
+        body = body.gsub(/\b(?:no|without)\s+redesign\b|без\s+редизайн[а-яё]*/i, "")
         candidates << "rails_bugfix" if body.match?(/\brails\b/i) &&
           body.match?(/\b(?:fix|bugfix|repair|bug)\b|исправ|ошибк/i)
         candidates << "api_integration" if body.match?(/\bapi\b/i) &&

@@ -821,3 +821,56 @@ body.app-shell {
   .wa-inv-workspace__outline-list { padding-inline-start: 1.3rem; }
   .wa-inv-workspace__outline-list li + li { margin-top: .25rem; }
 }
+
+
+// B1 compact composer: existing White Atlas geometry and semantic fields.
+.wa-inv-workspace {
+  .wa-inv-workspace__draft-history {
+    width: fit-content; max-width: 100%; padding: .45rem .75rem;
+    &:open { width: 100%; }
+    > summary { min-height: 44px; cursor: pointer; }
+    > .wa-inv-workspace__draft-list { padding: .35rem 0 .55rem; }
+  }
+  .wa-inv-workspace__task-title { font-size: .92rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .wa-inv-workspace__delivery-actions > .rc-action { min-width: 0; flex: 0 1 auto; }
+  .wa-inv-workspace__work-empty {
+    width: fit-content; max-width: 100%; padding: .5rem .75rem !important;
+    display: flex; align-items: center; flex-wrap: wrap; gap: .6rem;
+    box-shadow: none; background: var(--ws-teal-wash);
+    > .wa-inv-workspace__head { gap: .6rem; }
+    > [data-wa-invitation-workspace-target="questions"]:empty { display: none; }
+    > .wa-inv-workspace__actions { margin-top: 0 !important; }
+    > .wa-inv-workspace__actions .rc-action { min-width: 0; }
+  }
+  .wa-inv-workspace__primary-field {
+    border: 1px solid var(--ws-border); border-inline-start: 3px solid var(--ws-teal);
+    border-radius: 10px; background: var(--ws-teal-wash); padding: .8rem;
+  }
+  .wa-inv-workspace__primary-heading, .wa-inv-workspace__paper-heading {
+    display: flex; align-items: center; gap: .55rem; font-size: .85rem; font-weight: 780;
+    color: var(--ws-teal-deep); margin: 0 0 .5rem; overflow-wrap: anywhere;
+  }
+  .wa-inv-workspace__primary-heading > .bi, .wa-inv-workspace__paper-heading > .bi { flex: 0 0 auto; }
+  .wa-inv-workspace__secondary > .wa-inv-workspace__disclosure-body > .wa-inv-workspace__document-field {
+    border: 1px solid var(--ws-border); border-radius: 9px; background: var(--ws-paper); padding: .75rem;
+  }
+  .wa-inv-workspace__paper {
+    min-width: 0; background: var(--ws-paper); border: 1px solid var(--ws-border);
+    border-radius: 12px; padding: clamp(.75rem, 2vw, 1.5rem); color: var(--ws-ink);
+    display: grid; gap: .85rem;
+  }
+  .wa-inv-workspace__paper-digest { margin: 0; font-size: .73rem; color: var(--ws-muted); overflow-wrap: anywhere; }
+  .wa-inv-workspace__paper-section {
+    min-width: 0; display: grid; gap: .65rem; padding-top: .85rem; border-top: 1px solid var(--ws-border);
+    > .wa-inv-workspace__requirement-state { justify-self: start; }
+    > .wa-prose { margin: 0; overflow-wrap: anywhere; }
+  }
+  .wa-inv-workspace__note-row {
+    display: block; position: relative; min-width: 0; margin-top: .3rem;
+    > .bi { position: absolute; inset-inline-start: .8rem; top: .72rem; color: var(--ws-teal-deep); pointer-events: none; }
+    > textarea { display: block; width: 100%; padding-inline-start: 2.55rem; }
+  }
+}
+@media (max-width: 767px) {
+  .wa-inv-workspace .wa-inv-workspace__delivery-actions > .rc-action { flex: 1 1 8rem; }
+}

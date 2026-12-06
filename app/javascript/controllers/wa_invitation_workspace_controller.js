@@ -724,6 +724,7 @@ export default class extends Controller {
     this.renderSavedGoal(draft)
     this.budgetPanelTarget.hidden = false
     this.workPanelTarget.hidden = false
+    this.workPanelTarget.classList.toggle("wa-inv-workspace__work-empty", draft.questions.length === 0 && !this.pending() && !this.providerEnabledValue)
     const budget = draft.ai_budget
     this.renderBudget(budget)
     this.budgetFormTarget.hidden = this.pending() || !this.providerEnabledValue
@@ -1009,11 +1010,16 @@ export default class extends Controller {
       })
       const customLabel = this.node("label", this.t("custom"), "rc-field-label")
       const custom = document.createElement("textarea")
-      custom.className = "rc-input"
-      custom.rows = 2
+      custom.className = "rc-input wa-inv-workspace__compact-input"
+      custom.rows = 1
       custom.maxLength = 600
       custom.value = existing.custom
-      customLabel.append(custom)
+      custom.dataset.controller = "wa-autogrow"
+      custom.dataset.waAutogrowSmoothValue = "true"
+      custom.dataset.action = "input->wa-autogrow#resize"
+      const noteRow = this.node("span", "", "wa-inv-workspace__note-row")
+      noteRow.append(this.glyph("chat-left-text"), custom)
+      customLabel.append(noteRow)
       fieldset.append(customLabel)
       const actions = this.node("div", "", "wa-inv-workspace__actions mt-2")
       const answer = () => ({ selected: inputs.filter(input => input.checked).map(input => input.value), custom: custom.value.trim(), unknown: false })
@@ -1151,6 +1157,49 @@ export default class extends Controller {
     return group
   }
 
+  // A printable-style semantic projection, not a new canonical document.
+  // All headings and content are text nodes; the exact original remains a file.
+  documentPaper(raw, presentation, audience) {
+    const paper = this.node("article", "", "wa-inv-workspace__paper")
+    paper.append(this.node("h4", presentation.title, "wa-inv-workspace__document-title"),
+      this.node("p", presentation.revision_label + ": " + presentation.digest, "wa-inv-workspace__paper-digest"))
+    for (const block of presentation.blocks) {
+      const section = this.node("section", "", "wa-inv-workspace__paper-section")
+      const title = this.node("h5", "", "wa-inv-workspace__paper-heading")
+      title.append(this.glyph(block.section_icon || "file-earmark-text"), this.node("span", block.id + " · " + block.section_label))
+      section.append(title, this.node("span", block.status_label, "wa-inv-workspace__requirement-state"))
+      const fields = audience === "owner" ? ["technical", "human"] : ["human", "technical"]
+      for (const field of fields) {
+        const label = field === "human" ? presentation.human_label : presentation.technical_label
+        section.append(this.node("h6", label, "wa-inv-workspace__outline-label"),
+          this.documentField(block[field], [], block[field + "_parts"] || []))
+      }
+      if (Array.isArray(block.decision_options) && block.decision_options.length) {
+        section.append(this.node("h6", block.decision_label, "wa-inv-workspace__outline-label"))
+        if (block.decision_hint) section.append(this.node("p", block.decision_hint, "rc-hint"))
+        const list = this.node("ul", "", "wa-prose wa-inv-workspace__outline-list")
+        for (const option of block.decision_options) list.append(this.node("li", option))
+        section.append(list)
+      }
+      paper.append(section)
+    }
+    const download = this.button(this.t("download"), () => {
+      const url = URL.createObjectURL(new Blob([raw], { type: "text/plain;charset=utf-8" }))
+      const link = document.createElement("a")
+      link.href = url
+      link.download = "invitation-" + audience + "-" + presentation.digest.slice(0, 12) + ".md"
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+    download.prepend(this.glyph("download"))
+    const actions = this.node("div", "", "wa-inv-workspace__actions")
+    actions.append(download)
+    paper.append(actions)
+    return paper
+  }
+
   renderDocument(target, raw, presentation, audience) {
     target.replaceChildren()
     if (!presentation || !Array.isArray(presentation.blocks)) {
@@ -1178,7 +1227,13 @@ export default class extends Controller {
       const owner = audience === "owner"
       const human = this.documentField(block.human, [], block.human_parts || [])
       const technical = this.documentField(block.technical, block.technology_mentions, block.technical_parts || [])
-      card.append(owner ? technical : human)
+      const primary = owner ? technical : human
+      primary.classList.add("wa-inv-workspace__primary-field")
+      const primaryHeading = this.node("h6", "", "wa-inv-workspace__primary-heading")
+      primaryHeading.append(this.glyph(owner ? "code-slash" : "person"),
+        this.node("span", owner ? presentation.technical_label : presentation.human_label))
+      primary.prepend(primaryHeading)
+      card.append(primary)
       if (Array.isArray(block.decision_options) && block.decision_options.length) {
         const group = this.node("div", "", "wa-inv-workspace__document-field wa-inv-workspace__decision-preview")
         const list = this.node("ul", "", "wa-inv-workspace__decision-list")
@@ -1199,7 +1254,7 @@ export default class extends Controller {
       reader.append(card)
     }
     target.append(this.documentDisclosure(this.t("document_source"), "file-earmark-text",
-      this.node("pre", raw, "wa-inv-workspace__doc"), "wa-inv-workspace__document-source"))
+      this.documentPaper(raw, presentation, audience), "wa-inv-workspace__document-source"))
   }
 
   async loadPreview(number) {

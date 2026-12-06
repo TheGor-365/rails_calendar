@@ -38,9 +38,12 @@
       </div>
       <div class="rc-field mt-3">
         <%= label_tag :owner_review_note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
-        <%= text_area_tag "review[note]", attempted["note"] || annotation["note"], id: "owner_review_note", rows: 1,
-              maxlength: Intake::ContextualOwnerReview::MAX_NOTE, class: "rc-input rc-input--area",
-              data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+        <div class="wa-contextual-note">
+          <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+          <%= text_area_tag "review[note]", attempted["note"] || annotation["note"], id: "owner_review_note", rows: 1,
+                maxlength: Intake::ContextualOwnerReview::MAX_NOTE, class: "rc-input wa-compact-input",
+                data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+        </div>
       </div>
       <%= button_tag rc_icon_label("floppy", t("e23_requirements.save_review")), type: "submit", class: "rc-action rc-action--primary" %>
     </fieldset>

@@ -95,9 +95,14 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       find("summary", text: "Technical approach").click
       assert_no_selector ".wa-inv-workspace__secondary[open]"
       find("summary", text: "Exact document and revision digest").click
-      assert_selector "pre", text: row.package_digest
+      assert_selector ".wa-inv-workspace__paper", text: row.package_digest
+      assert_selector ".wa-inv-workspace__paper-section", count: 2
+      assert_no_selector ".wa-inv-workspace__document-source pre"
+      assert_selector ".wa-inv-workspace__paper h6", text: "Customer outcome"
+      assert_button "Download"
     end
     assert_field "Recipient email", with: client.email
+    assert_selector ".wa-inv-workspace__delivery-actions button", count: 2
     assert_equal "rails_bugfix", page.evaluate_script("document.querySelector('#inv-delivery-category').value")
     # White Atlas enhances the native select into a visible combobox.
     # Exercise the real control and assert the canonical value, not a hidden

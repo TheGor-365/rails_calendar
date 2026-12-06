@@ -587,22 +587,22 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 @media (prefers-reduced-motion: reduce) {
   .wa-client-form #contextual-decisions .wa-contextual-decisions-list__chevron { transition: none; }
 }
-.wa-client-form #contextual-decisions .wa-contextual-note { position: relative; min-width: 0; }
-.wa-client-form #contextual-decisions .wa-contextual-note > i {
+:is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) .wa-contextual-note { position: relative; min-width: 0; }
+:is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) .wa-contextual-note > i {
   position: absolute; inset-inline-start: .8rem; top: .72rem;
   color: var(--ws-teal-deep); line-height: 1.4; pointer-events: none;
 }
-.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] {
+:is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) textarea.wa-compact-input[data-controller~="wa-autogrow"] {
   display: block; width: 100%; min-height: 44px; max-height: 35vh; max-height: 35dvh;
   padding: .65rem .8rem; padding-inline-start: 2.55rem;
   font-size: .88rem; line-height: 1.4; resize: vertical;
   transition: height .2s var(--ws-easing), background .18s var(--ws-easing),
               border-color .18s var(--ws-easing), box-shadow .18s var(--ws-easing);
 }
-.wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"][style*="height:"] { resize: none; }
+:is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) textarea.wa-compact-input[data-controller~="wa-autogrow"][style*="height:"] { resize: none; }
 @media (prefers-reduced-motion: reduce) {
   :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice,
-  .wa-client-form #contextual-decisions textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; }
+  :is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; }
 }
 
 /* Owner contextual review shares the existing native choice cards and record
