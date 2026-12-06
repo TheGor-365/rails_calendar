@@ -277,9 +277,19 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_text "Repair a fictional form."
     assert_no_text draft.goal
     assert_no_text row.owner_digest
-    assert_selector ".wa-client-document details:not([open])"
-    find(".wa-client-document summary").click
-    assert_selector ".wa-client-document details[open] pre", text: row.package_digest
+    within(".wa-client-document") do
+      assert_selector ".wa-inv-workspace__secondary:not([open])"
+      assert_no_text "Review Rails validation."
+      find(".wa-inv-workspace__secondary > summary").click
+      assert_text "Review Rails validation."
+      assert_selector ".ws-owner-skill-chip", text: "Rails"
+      find(".wa-inv-workspace__secondary > summary").click
+      assert_selector ".wa-inv-workspace__secondary:not([open])"
+      assert_no_text "Review Rails validation."
+      assert_selector ".wa-inv-workspace__document-source:not([open])"
+      find(".wa-inv-workspace__document-source > summary").click
+      assert_selector ".wa-inv-workspace__document-source[open] pre", text: row.package_digest
+    end
     assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document pre').textContent")
     [1440, 390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 900)
@@ -373,10 +383,18 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector "[data-contextual-progress] strong", text: "2 / 3", wait: 10
     assert_selector "#contextual-decision-form legend", text: "Which booking scenarios"
     assert_no_selector "#contextual-decision-form input[type=checkbox]:checked"
-    check "option_ids_valid_booking"
-    check "option_ids_unknown"
-    click_button I18n.t("e2.save_draft")
+    within("#contextual-decision-form") do
+      check "option_ids_valid_booking"
+      check "option_ids_unknown"
+      assert_checked_field "option_ids_valid_booking"
+      assert_checked_field "option_ids_unknown"
+      values = page.evaluate_script("new FormData(document.querySelector('#contextual-decision-form')).getAll('option_ids[]')")
+      assert_equal %w[unknown valid_booking], values.sort
+      click_button I18n.t("e2.save_draft")
+    end
     assert_selector "#contextual-decisions [role=alert]", text: I18n.t("contextual_intake.invalid"), wait: 10
+    assert_selector "[data-contextual-progress] strong", text: "2 / 3"
+    assert_equal 2, intake.intake_answers.count
     assert_checked_field "option_ids_valid_booking"
     assert_checked_field "option_ids_unknown"
     uncheck "option_ids_unknown"
