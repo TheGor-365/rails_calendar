@@ -417,6 +417,24 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10
     assert_selector "[data-contextual-progress-track][aria-valuenow='1'] .is-complete", count: 1
     assert_selector ".wa-card-steps .wa-card-step[data-card-state=saved]", count: 1
+    colors = page.evaluate_script(<<~JS)
+      (() => {
+        const track = document.querySelector("[data-contextual-progress-track]")
+        const probe = document.createElement("span")
+        probe.style.backgroundColor = "var(--ws-teal)"
+        track.append(probe)
+        const result = {
+          saved: getComputedStyle(track.querySelector(".is-complete")).backgroundColor,
+          pending: getComputedStyle(track.querySelector(".ws-owner-progress-segment:not(.is-complete)")).backgroundColor,
+          teal: getComputedStyle(probe).backgroundColor
+        }
+        probe.remove()
+        return result
+      })()
+    JS
+    assert_equal colors["teal"], colors["saved"]
+    refute_equal colors["pending"], colors["saved"]
+    refute_equal "rgba(0, 0, 0, 0)", colors["saved"]
     assert_selector "#contextual-decision-form legend", text: "Staging access"
     find("[data-contextual-navigation='previous_question']").click
     assert_checked_field "option_id_retain"
