@@ -6,7 +6,7 @@ module AdminAuthentication
   SESSION_LIFETIME = 8.hours
 
   included do
-    helper_method :admin_signed_in?
+    helper_method :admin_signed_in?, :r1b_scoped_owner_mode?
   end
 
   private
