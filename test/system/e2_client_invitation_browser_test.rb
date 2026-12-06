@@ -288,9 +288,43 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       assert_no_text "Review Rails validation."
       assert_selector ".wa-inv-workspace__document-source:not([open])"
       find(".wa-inv-workspace__document-source > summary").click
-      assert_selector ".wa-inv-workspace__document-source[open] pre", text: row.package_digest
+      assert_selector ".wa-inv-workspace__document-source[open] .wa-inv-workspace__paper", text: row.package_digest
+      assert_selector ".wa-inv-workspace__paper-section", count: 1
+      assert_selector ".wa-inv-workspace__paper h6", text: "Customer outcome"
+      assert_no_selector ".wa-inv-workspace__document-source[open] pre"
+      assert_button "Download", disabled: false
     end
-    assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document pre').textContent")
+    assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document [data-approved-client-document]').textContent")
+    # Capture the actual Blob and filename at the browser download boundary;
+    # never write a test file to the CI runner's download directory.
+    page.execute_script(<<~JS)
+      window.waTestDownload = {};
+      window.waOriginalCreateObjectURL = URL.createObjectURL;
+      window.waOriginalAnchorClick = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = function(blob) {
+        window.waTestDownload.body = blob.text();
+        return window.waOriginalCreateObjectURL.call(URL, blob);
+      };
+      HTMLAnchorElement.prototype.click = function() {
+        if (this.href.startsWith("blob:") && this.download) {
+          window.waTestDownload.filename = this.download;
+          return;
+        }
+        return window.waOriginalAnchorClick.call(this);
+      };
+    JS
+    begin
+      within(".wa-client-document .wa-inv-workspace__paper") { click_button "Download" }
+      captured = page.driver.browser.execute_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
+        const result = window.waTestDownload;
+        if (!result.body) { done(null); return; }
+        result.body.then(body => done({ body, filename: result.filename }));
+      JS
+      assert_equal({ "body" => row.document_for("client"), "filename" => "invitation-v#{row.number}-client.md" }, captured)
+    ensure
+      page.execute_script("URL.createObjectURL = window.waOriginalCreateObjectURL; HTMLAnchorElement.prototype.click = window.waOriginalAnchorClick; delete window.waTestDownload;")
+    end
     [1440, 390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 900)
       bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")

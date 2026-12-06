@@ -842,6 +842,8 @@ body.app-shell {
     > .wa-inv-workspace__actions { margin-top: 0 !important; }
     > .wa-inv-workspace__actions .rc-action { min-width: 0; }
   }
+}
+.wa-inv-workspace, .wa-client-document {
   .wa-inv-workspace__primary-field {
     border: 1px solid var(--ws-border); border-inline-start: 3px solid var(--ws-teal);
     border-radius: 10px; background: var(--ws-teal-wash); padding: .8rem;
@@ -865,6 +867,9 @@ body.app-shell {
     > .wa-inv-workspace__requirement-state { justify-self: start; }
     > .wa-prose { margin: 0; overflow-wrap: anywhere; }
   }
+  [data-approved-client-document][hidden] { display: none !important; }
+}
+.wa-inv-workspace {
   .wa-inv-workspace__note-row {
     display: block; position: relative; min-width: 0; margin-top: .3rem;
     > .bi { position: absolute; inset-inline-start: .8rem; top: .72rem; color: var(--ws-teal-deep); pointer-events: none; }

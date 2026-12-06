@@ -110,3 +110,6 @@ application.register("wa-document-reader", WaDocumentReaderController)
 
 import WaContextualNavigationController from "./wa_contextual_navigation_controller"
 application.register("wa-contextual-navigation", WaContextualNavigationController)
+
+import WaDocumentDownloadController from "./wa_document_download_controller"
+application.register("wa-document-download", WaDocumentDownloadController)
