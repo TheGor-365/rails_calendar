@@ -30,6 +30,7 @@ Rails.application.routes.draw do
   get "/workspace", to: "workspace#home", as: :workspace
 
   # R1B private manual profile command endpoints. UI entry follows separately.
+  get "/workspace/setup/review", to: "owner_setup#review_page", as: :owner_setup_review_page, defaults: { format: :html }
   scope defaults: { format: :json } do
     get "/workspace/setup", to: "owner_setup#show", as: :owner_setup
     post "/workspace/setup", to: "owner_setup#start", as: :start_owner_setup

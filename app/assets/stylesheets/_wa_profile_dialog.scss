@@ -95,7 +95,7 @@ html.wa-embedded-page { scrollbar-width:thin; scrollbar-color:#a7cdc5 #f4f8f8; }
 @media(max-width: 576px) { .wa-compact-banner { padding: 12px; border-radius: 16px; gap: 8px; } }
 
 // Canonical owner interview subset, scoped to R1B.
-#r1b-interview {
+#r1b-interview, #r1b-profile-review {
   --account-line: var(--rc-line); --account-ink: var(--rc-ink);
   --account-teal: var(--rc-accent); --account-wash: var(--rc-accent-wash); --account-muted: var(--rc-muted);
 .ws-owner-progress {
@@ -178,4 +178,24 @@ html.wa-embedded-page { scrollbar-width:thin; scrollbar-color:#a7cdc5 #f4f8f8; }
   @media(max-width: 1000px) { .ws-owner-interview-layout { grid-template-columns: 190px minmax(0,1fr); } .ws-owner-guide { grid-column: 1 / -1; } }
   @media(max-width: 640px) { .ws-owner-interview-layout { grid-template-columns: minmax(0,1fr); } .ws-owner-step-list { grid-template-columns: repeat(2,minmax(0,1fr)); } .ws-owner-choice-list { grid-template-columns: minmax(0,1fr); } }
   @media(prefers-reduced-motion: reduce) { .ws-owner-choice, .ws-owner-step, .ws-owner-form textarea.rc-input { transition: none; } }
+}
+
+#r1b-profile-review {
+.ws-owner-skill-list { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.ws-owner-skill-chip { display: inline-flex; align-items: center; gap: .38rem; padding: .38rem .6rem; border: 1px solid #d8ece5; background: #f3faf7; border-radius: 9px; color: #18685b; font-size: .74rem; font-weight: 700; max-width: 100%; }
+.ws-owner-skill-chip--conditional { background: #f1f6fd; border-color: #d9e8f5; color: #326b9a; }
+.ws-owner-skill-chip .bi { font-size: .8rem; flex: 0 0 auto; }
+
+.ws-owner-review-layout { display: grid; grid-template-columns: minmax(265px, .85fr) minmax(0,1.15fr); align-items: start; gap: .85rem; }
+.ws-owner-review-answers, .ws-owner-review-main { min-width: 0; }
+.ws-owner-review-item { padding: 1rem 0; border-top: 1px solid #ecf1f3; }
+.ws-owner-review-item:first-of-type { border-top: 0; }
+.ws-owner-review-item > div { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.ws-owner-review-item strong { font-size: .82rem; font-weight: 790; }
+.ws-owner-review-item p { color: #536f7a; font-size: .79rem; line-height: 1.6; margin: .45rem 0 0; }
+.ws-owner-review-item .rc-hint { font-size: .73rem; color: #85979e; overflow-wrap: anywhere; }
+.ws-owner-inline-link { display: inline-flex; align-items: center; gap: .32rem; text-decoration: none; font-size: .72rem; font-weight: 770; white-space: nowrap; }
+
+  .r1b-exact-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media(max-width: 900px) { .ws-owner-review-layout { grid-template-columns: minmax(0,1fr); } }
 }

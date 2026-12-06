@@ -45,17 +45,61 @@ class OwnerSetupController < ApplicationController
     render json: { answer: answer.snapshot, profile: projection(service.profile) }
   end
 
+  def review_page
+    return head :not_found unless request.format.html?
+    prepare_review
+    if @profile.onboarding_state == "approved" && @profile.approved_snapshot && params[:edit] != "1"
+      @approved = @profile.approved_snapshot
+      @payload = @approved.payload
+    end
+    render :profile_review
+  end
+
   def review
-    render json: service.preview(**profile_text)
+    proposal = service.preview(**profile_text)
+    if request.format.html?
+      @payload = proposal.fetch(:payload)
+      @review_token = proposal.fetch(:review_token)
+      return render :profile_review
+    end
+    render json: proposal
   end
 
   def approve
     snapshot = service.approve!(**profile_text, review_token: params[:review_token],
       confirmed: params[:confirmation] == true || params[:confirmation] == "1")
+    if request.format.html?
+      flash[:wa_dialog_outcome] = "replace"
+      return redirect_to owner_setup_review_page_path, status: :see_other
+    end
     render json: { version: snapshot.version, profile: projection(service.profile) }
   end
 
   private
+
+  def prepare_review
+    @profile = service.profile || raise(ActiveRecord::RecordNotFound)
+    raise OwnerIntelligence::ManualProfile::Invalid unless @profile.interview_complete?
+    @answers = @profile.owner_interview_answers.index_by(&:section_key)
+    @text = { headline: @profile.headline.to_s, private_summary: @profile.private_summary.to_s, public_summary: @profile.public_summary.to_s }
+  end
+
+  def render_review_error(status, error)
+    @profile = service.profile
+    return head :not_found unless @profile
+    unless @profile.interview_complete?
+      return redirect_to owner_setup_path(format: :html), status: :see_other
+    end
+    prepare_review
+    input = params[:professional_profile]
+    if input.is_a?(ActionController::Parameters)
+      { headline: 160, private_summary: 1500, public_summary: 1000 }.each do |key, limit|
+        @text[key] = input[key].first(limit) if input[key].is_a?(String)
+      end
+    end
+    @review_error = error
+    render :profile_review, status: status
+  end
 
   def render_interview(status: :ok, error: nil)
     @profile = service.profile
@@ -121,11 +165,13 @@ class OwnerSetupController < ApplicationController
 
   def stale
     return render_interview(status: :conflict, error: "stale") if request.format.html? && action_name == "update"
+    return render_review_error(:conflict, "stale") if request.format.html? && %w[review approve review_page].include?(action_name)
     render json: { error: "stale" }, status: :conflict
   end
 
   def invalid
     return render_interview(status: :unprocessable_entity, error: "invalid") if request.format.html? && action_name == "update"
+    return render_review_error(:unprocessable_entity, "invalid") if request.format.html? && %w[review approve review_page].include?(action_name)
     render json: { error: "invalid" }, status: :unprocessable_entity
   end
 end

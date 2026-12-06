@@ -72,7 +72,10 @@
         <h3><%= t("r1b_cabinet.private") %></h3>
         <p><%= t("r1b_interview.intro") %></p>
         <p><%= t("r1b_interview.remaining", count: @keys.size - @answers.size) %></p>
-        <% if @answers.size == @keys.size %><p role="status"><%= t("r1b_interview.complete") %></p><% end %>
+        <% if @answers.size == @keys.size %>
+          <p role="status"><%= t("r1b_interview.complete") %></p>
+          <%= link_to rc_icon_label("clipboard2-check", t("r1b_review.title")), owner_setup_review_page_path, class: "rc-action rc-action--primary", data: { wa_page_dialog: "frame" } %>
+        <% end %>
       </aside>
     </div>
   <% end %>
