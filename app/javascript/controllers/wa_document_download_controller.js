@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { printDocumentPaper } from "../lib/wa_document_print"
 
 // Download only the exact text already authorized and rendered by the server.
 // No network request, regenerated document, persisted edit or new disclosure.
@@ -12,6 +13,10 @@ export default class extends Controller {
 
   disconnect() {
     if (this.hasButtonTarget) this.buttonTarget.disabled = true
+  }
+
+  print() {
+    printDocumentPaper(this.element)
   }
 
   download() {

@@ -101,6 +101,28 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       assert_selector ".wa-inv-workspace__paper h6", text: "Customer outcome"
       assert_button "Download"
     end
+    page.execute_script(<<~JS)
+      window.waOriginalPrint = window.print;
+      window.print = () => {
+        const sheet = document.querySelector("body > .wa-document-print-sheet");
+        window.waPrinted = { sections: sheet.querySelectorAll(".wa-inv-workspace__paper-section").length,
+          text: sheet.textContent, controls: sheet.querySelectorAll("pre, button, input, form").length,
+          active: document.body.classList.contains("wa-document-printing") };
+        window.dispatchEvent(new Event("afterprint"));
+      };
+    JS
+    begin
+      within("[data-wa-invitation-workspace-target='clientDoc'] .wa-inv-workspace__paper") { click_button "PDF" }
+      printed = page.evaluate_script("window.waPrinted")
+      assert_equal 2, printed.fetch("sections")
+      assert_equal 0, printed.fetch("controls")
+      assert_equal true, printed.fetch("active")
+      assert_includes printed.fetch("text"), row.package_digest
+      assert_no_selector ".wa-document-print-sheet", visible: :all
+      assert_no_selector "body.wa-document-printing", visible: :all
+    ensure
+      page.execute_script("window.print = window.waOriginalPrint; delete window.waPrinted;")
+    end
     assert_field "Recipient email", with: client.email
     assert_selector ".wa-inv-workspace__delivery-actions button", count: 2
     assert_equal "rails_bugfix", page.evaluate_script("document.querySelector('#inv-delivery-category').value")

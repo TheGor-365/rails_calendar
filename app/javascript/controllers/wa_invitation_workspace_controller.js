@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { requestConfirmation } from "../lib/wa_confirmation"
+import { printDocumentPaper } from "../lib/wa_document_print"
 
 // Private single-screen composer. Paid requests originate only from an
 // explicit action in this connected screen and a current server authorization.
@@ -1195,7 +1196,9 @@ export default class extends Controller {
     })
     download.prepend(this.glyph("download"))
     const actions = this.node("div", "", "wa-inv-workspace__actions")
-    actions.append(download)
+    const pdf = this.button("PDF", () => printDocumentPaper(paper))
+    pdf.prepend(this.glyph("file-earmark-pdf"))
+    actions.append(download, pdf)
     paper.append(actions)
     return paper
   }

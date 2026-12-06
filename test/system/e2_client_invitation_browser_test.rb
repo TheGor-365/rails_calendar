@@ -295,6 +295,28 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       assert_button "Download", disabled: false
     end
     assert_equal row.document_for("client"), page.evaluate_script("document.querySelector('.wa-client-document [data-approved-client-document]').textContent")
+    page.execute_script(<<~JS)
+      window.waOriginalPrint = window.print;
+      window.print = () => {
+        const sheet = document.querySelector("body > .wa-document-print-sheet");
+        window.waPrinted = { sections: sheet.querySelectorAll(".wa-inv-workspace__paper-section").length,
+          text: sheet.textContent, controls: sheet.querySelectorAll("pre, button, input, form").length,
+          active: document.body.classList.contains("wa-document-printing") };
+        window.dispatchEvent(new Event("afterprint"));
+      };
+    JS
+    begin
+      within(".wa-client-document .wa-inv-workspace__paper") { click_button "PDF" }
+      printed = page.evaluate_script("window.waPrinted")
+      assert_equal 1, printed.fetch("sections")
+      assert_equal 0, printed.fetch("controls")
+      assert_equal true, printed.fetch("active")
+      assert_includes printed.fetch("text"), row.package_digest
+      assert_no_selector ".wa-document-print-sheet", visible: :all
+      assert_no_selector "body.wa-document-printing", visible: :all
+    ensure
+      page.execute_script("window.print = window.waOriginalPrint; delete window.waPrinted;")
+    end
     # Capture the actual Blob and filename at the browser download boundary;
     # never write a test file to the CI runner's download directory.
     page.execute_script(<<~JS)
