@@ -6,8 +6,8 @@
       <% input_id = "#{prefix}-#{role}" %>
       <input class="visually-hidden" type="radio" id="<%= input_id %>" name="<%= prefix %>-perspective" value="<%= role %>" <%= "checked" if role == "owner" %>>
       <label class="rc-action rc-action--quiet wa-inv-workspace__perspective" for="<%= input_id %>" title="<%= t("invitation_workspace.#{role}") %>">
-        <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
-        <span class="visually-hidden"><%= t("invitation_workspace.#{role}") %></span>
+        <span class="wa-record-row__icon"><i class="bi bi-<%= icon %>" aria-hidden="true"></i></span>
+        <span><%= t("invitation_workspace.#{role}") %></span>
       </label>
     <% end %>
   </div>

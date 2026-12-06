@@ -28,6 +28,9 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       context: context, payload: { "title" => draft.title, "blocks" => [{
         "id" => "R-1", "section" => "scope", "status" => "proposed",
         "human" => "Repair the synthetic form.", "technical" => "Review Rails validation.", "evidence_ids" => []
+      }, {
+        "id" => "R-2", "section" => "acceptance", "status" => "proposed",
+        "human" => "Check the result.", "technical" => "Verify invalid inputs.", "evidence_ids" => []
       }] })
     visit sign_in_path
     fill_in "Email address", with: @owner.email
@@ -39,12 +42,38 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     assert_selector ".wa-inv-workspace[aria-busy='false']"
     assert_button "Send", disabled: true
     assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 1
-    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 2, visible: :all
+    assert_selector ".wa-inv-workspace__document-card .wa-inv-workspace__requirement", count: 4, visible: :all
     assert_selector ".wa-inv-workspace__document-source:not([open])", count: 1
     assert_no_selector "[data-wa-invitation-workspace-target='clientDoc']"
+    geometry = page.evaluate_script(<<~JS)
+      (() => {
+        return Array.from(document.querySelectorAll(".wa-inv-workspace__perspectives label")).filter(el => el.getClientRects().length).map(el => {
+          const box = el.getBoundingClientRect();
+          const tile = el.querySelector(".wa-record-row__icon").getBoundingClientRect();
+          const icon = el.querySelector(".bi").getBoundingClientRect();
+          return { width: tile.width, height: tile.height,
+            tileCenter: Math.abs(tile.x + tile.width / 2 - box.x - box.width / 2),
+            iconCenter: Math.abs(icon.x + icon.width / 2 - tile.x - tile.width / 2) };
+        });
+      })()
+    JS
+    assert_equal 2, geometry.length
+    geometry.each do |item|
+      assert_operator item["width"], :>=, 36
+      assert_operator item["height"], :>=, 36
+      assert_operator item["tileCenter"], :<=, 2
+      assert_operator item["iconCenter"], :<=, 2
+    end
     within("[data-wa-invitation-workspace-target='ownerDoc']") do
       assert_text "Review Rails validation."
       assert_selector ".ws-owner-skill-chip", text: "Rails"
+      assert_selector ".wa-inv-workspace__reader-position", text: "1 / 2"
+      find("button[aria-label='Next section']").click
+      assert_text "Verify invalid inputs."
+      assert_no_text "Review Rails validation."
+      assert_selector ".wa-inv-workspace__reader-position", text: "2 / 2"
+      find("button[aria-label='Previous section']").click
+      assert_text "Review Rails validation."
       assert_selector ".wa-inv-workspace__secondary:not([open])"
       assert_no_text "Repair the synthetic form."
       find("summary", text: "Customer outcome").click

@@ -98,6 +98,13 @@ module InvitationDraft
       Each proposed requirement has a stable ID, one status, and paired plain-language
       and technical descriptions of the SAME scope. Use evidence IDs supplied by the
       server only. Technical detail is share-safe, not private estimates or notes.
+      Organize each description as compact semantic units at generation time.
+      For multi-part content use short localized headings ending in a colon on
+      their own lines, short statements, and "- " lines for actual lists of facts,
+      actions, unresolved checks, constraints or acceptance criteria. Avoid a
+      comma-heavy paragraph of independent requirements or empty headings.
+      Keep qualifiers and explicit unknowns with their facts. For revision,
+      preserve unselected blocks verbatim, including their formatting.
       Generate both descriptions in the requested recipient language; keep technology
       names as appropriate. Never include private availability, costs, prompts,
       contact lists, other clients' details, credentials or raw private history.
@@ -150,6 +157,36 @@ module InvitationDraft
 
     def self.text?(value, limit)
       value.is_a?(String) && value.strip.length.positive? && value.length <= limit
+    end
+
+    # Layout-only projection. Existing text/digests are never rewritten.
+    # Explicit authored headings and list markers are authoritative; older
+    # paragraphs get conservative sentence/clause breaks, not comma guessing.
+    def self.presentation_parts(text)
+      lines = text.lines.map(&:strip).reject(&:empty?)
+      if lines.one?
+        lines = lines.first.split(/(?<=;)\s+|(?<=[.!?։])\s+(?=\p{Lu})/u)
+      end
+      parts = []
+      lines.each do |line|
+        if line.start_with?("- ") && line.length > 2
+          if parts.last&.fetch("kind") == "list" && !parts.last.key?("label")
+            parts.last.fetch("items") << line.delete_prefix("- ")
+          else
+            parts << { "kind" => "list", "items" => [line.delete_prefix("- ")] }
+          end
+        elsif line.match?(/\A[\p{L}\p{N}][\p{L}\p{N} \-\/]{0,48}:\z/u)
+          parts << { "kind" => "heading", "text" => line }
+        # Narrow explicit plural predicate, not a general comma parser.
+        # Only short enumerated phrases sharing an actual qualifier are listed.
+        elsif (match = line.match(/\A(?<first>[\p{L}\p{N}\/\-]+(?: [\p{L}\p{N}\/\-]+){0,4}(?:, [\p{L}\p{N}\/\-]+(?: [\p{L}\p{N}\/\-]+){0,4})+) и (?<last>[\p{L}\p{N}\/\-]+(?: [\p{L}\p{N}\/\-]+){0,4}) (?<label>пока не проверены)[.;]?\z/u))
+          parts << { "kind" => "list", "label" => match[:label].capitalize,
+                     "items" => match[:first].split(", ") + [match[:last]] }
+        else
+          parts << { "kind" => "paragraph", "text" => line }
+        end
+      end
+      parts
     end
 
     # Nullable provider schema is distinct from the canonical stored package.
@@ -208,7 +245,9 @@ module InvitationDraft
               "status_label" => statuses.fetch(STATES.index(block.fetch("status"))),
               "section_icon" => SECTION_ICONS.fetch(block.fetch("section")),
               "status" => block.fetch("status"),
-              "technology_mentions" => block.fetch("technical").scan(TECHNOLOGY_MENTION).uniq { |name| name.downcase }
+              "technology_mentions" => block.fetch("technical").scan(TECHNOLOGY_MENTION).uniq { |name| name.downcase },
+              "human_parts" => Protocol.presentation_parts(block.fetch("human")),
+              "technical_parts" => Protocol.presentation_parts(block.fetch("technical"))
             )
             if (kind = block["decision_kind"])
               projected["decision_label"] = DecisionCatalog.heading(locale: locale)

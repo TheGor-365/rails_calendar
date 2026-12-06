@@ -731,14 +731,23 @@ body.app-shell {
   display: grid; gap: .75rem; min-width: 0; border: 0; padding: 0; margin: 0;
 }
 .wa-inv-workspace .wa-inv-workspace__perspectives {
-  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; align-items: stretch;
+  max-width: 26rem; width: 100%; margin-inline: auto;
 }
 .wa-inv-workspace .wa-inv-workspace__perspective {
-  display: inline-grid; place-items: center; min-width: 44px; min-height: 44px;
-  padding: .5rem; font-size: 1.1rem; cursor: pointer; margin: 0;
+  display: grid; justify-items: center; align-content: center; gap: .38rem;
+  min-width: 0; min-height: 72px; padding: .5rem; cursor: pointer; margin: 0;
+  text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+.wa-inv-workspace .wa-inv-workspace__perspective > .wa-record-row__icon {
+  width: 40px; height: 40px; display: grid; place-items: center; margin: 0;
+}
+.wa-inv-workspace .wa-inv-workspace__perspective > .wa-record-row__icon .bi {
+  font-size: 1.35rem; line-height: 1; display: grid; place-items: center;
 }
 .wa-inv-workspace .wa-inv-workspace__perspectives input:checked + label {
-  background: var(--ws-teal); border-color: var(--ws-teal); color: var(--ws-paper);
+  background: var(--ws-teal-wash); border-color: var(--ws-teal);
+  box-shadow: inset 0 0 0 1px var(--ws-teal); color: var(--ws-teal-deep);
 }
 .wa-inv-workspace .wa-inv-workspace__perspectives input:focus-visible + label {
   outline: 2px solid var(--ws-teal); outline-offset: 2px;
@@ -762,9 +771,6 @@ body.app-shell {
   }
   .wa-inv-workspace__technology { display: grid; gap: .35rem; margin-bottom: .65rem; }
   .wa-inv-workspace__technology-label { color: var(--ws-muted); font-size: .75rem; font-weight: 650; }
-  .ws-owner-skill-chip.wa-inv-workspace__technology-chip {
-    background: var(--ws-soft); border-color: var(--ws-border); color: var(--ws-ink); overflow-wrap: anywhere;
-  }
   .wa-inv-workspace__decision-preview {
     background: var(--ws-canvas); border-radius: 10px; padding: .75rem; min-width: 0;
   }
@@ -783,4 +789,35 @@ body.app-shell {
   .wa-inv-workspace__secondary > summary > span { min-width: 0; }
   .wa-inv-workspace__secondary > .wa-inv-workspace__disclosure-body { padding: 0 .75rem .75rem; }
   .wa-inv-workspace__info > summary:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; border-radius: 8px; }
+}
+
+// WA V2.7: shared document navigation and semantic text.
+// Canonical profile chip family remains unchanged.
+.wa-inv-workspace, .wa-client-document {
+  .wa-inv-workspace__reader, .wa-inv-workspace__reader-toolbar,
+  .wa-inv-workspace__outline { display: grid; min-width: 0; gap: .6rem; }
+  .wa-inv-workspace__reader > [hidden] { display: none !important; }
+  .wa-inv-workspace__reader-nav {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center; gap: .75rem;
+  }
+  .wa-inv-workspace__reader-nav > .rc-action {
+    display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: .5rem;
+  }
+  .wa-inv-workspace__reader-position {
+    text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--ws-teal-deep);
+  }
+  .wa-inv-workspace__reader-index {
+    border: 1px solid var(--ws-border); border-radius: 10px; padding-inline: .75rem;
+  }
+  .wa-inv-workspace__reader-index .wa-record-list { padding-bottom: .75rem; }
+  .wa-inv-workspace__reader-index .wa-record-row[aria-current="step"] {
+    background: var(--ws-teal-wash); border-color: var(--ws-teal);
+  }
+  .wa-inv-workspace__outline-label {
+    margin: 0; font-size: .85rem; font-weight: 780; color: var(--ws-teal-deep);
+    overflow-wrap: anywhere;
+  }
+  .wa-inv-workspace__outline-list { padding-inline-start: 1.3rem; }
+  .wa-inv-workspace__outline-list li + li { margin-top: .25rem; }
 }

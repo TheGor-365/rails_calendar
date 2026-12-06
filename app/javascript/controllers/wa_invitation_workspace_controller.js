@@ -1121,21 +1121,33 @@ export default class extends Controller {
     return details
   }
 
-  documentField(value, mentions = []) {
+  documentField(value, mentions = [], parts = []) {
     const group = this.node("div", "", "wa-inv-workspace__document-field")
     if (Array.isArray(mentions) && mentions.length) {
       const tech = this.node("div", "", "wa-inv-workspace__technology")
       tech.append(this.node("span", this.t("technologies_mentioned"), "wa-inv-workspace__technology-label"))
       const list = this.node("div", "", "ws-owner-skill-list")
       for (const name of mentions) {
-        const chip = this.node("span", "", "ws-owner-skill-chip wa-inv-workspace__technology-chip")
+        const chip = this.node("span", "", "ws-owner-skill-chip")
         chip.append(this.glyph("code-slash"), this.node("span", name))
         list.append(chip)
       }
       tech.append(list)
       group.append(tech)
     }
-    group.append(this.node("p", value, "wa-prose"))
+    const outline = this.node("div", "", "wa-inv-workspace__outline")
+    for (const part of parts.length ? parts : [{ kind: "paragraph", text: value }]) {
+      if (part.kind === "list") {
+        if (part.label) outline.append(this.node("h6", part.label, "wa-inv-workspace__outline-label"))
+        const list = this.node("ul", "", "wa-prose wa-inv-workspace__outline-list")
+        for (const item of part.items) list.append(this.node("li", item))
+        outline.append(list)
+      } else {
+        outline.append(this.node(part.kind === "heading" ? "h6" : "p", part.text,
+          part.kind === "heading" ? "wa-inv-workspace__outline-label" : "wa-prose"))
+      }
+    }
+    group.append(outline)
     return group
   }
 
@@ -1146,8 +1158,15 @@ export default class extends Controller {
       return
     }
     target.append(this.node("h4", presentation.title, "wa-inv-workspace__document-title"))
+    const reader = this.node("div", "", "wa-inv-workspace__reader")
+    reader.dataset.controller = "wa-document-reader"
+    reader.dataset.waDocumentReaderLabelValue = this.t("document_sections")
+    reader.dataset.waDocumentReaderPreviousValue = this.t("previous_section")
+    reader.dataset.waDocumentReaderNextValue = this.t("next_section")
+    target.append(reader)
     for (const block of presentation.blocks) {
       const card = this.node("section", "", "wa-inv-workspace__requirement")
+      card.dataset.waDocumentReaderTarget = "section"
       const heading = this.node("div", "", "wa-inv-workspace__requirement-head")
       const title = this.node("h5", "", "wa-inv-workspace__requirement-title")
       title.append(this.glyph(block.section_icon || "file-earmark-text", true),
@@ -1157,8 +1176,8 @@ export default class extends Controller {
       heading.append(title, state)
       card.append(heading)
       const owner = audience === "owner"
-      const human = this.documentField(block.human)
-      const technical = this.documentField(block.technical, block.technology_mentions)
+      const human = this.documentField(block.human, [], block.human_parts || [])
+      const technical = this.documentField(block.technical, block.technology_mentions, block.technical_parts || [])
       card.append(owner ? technical : human)
       if (Array.isArray(block.decision_options) && block.decision_options.length) {
         const group = this.node("div", "", "wa-inv-workspace__document-field wa-inv-workspace__decision-preview")
@@ -1177,7 +1196,7 @@ export default class extends Controller {
         owner ? presentation.human_label : presentation.technical_label,
         owner ? "person" : "code-slash", owner ? human : technical,
         "wa-inv-workspace__secondary"))
-      target.append(card)
+      reader.append(card)
     }
     target.append(this.documentDisclosure(this.t("document_source"), "file-earmark-text",
       this.node("pre", raw, "wa-inv-workspace__doc"), "wa-inv-workspace__document-source"))

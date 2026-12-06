@@ -104,3 +104,6 @@ application.register("wa-invitation-workspace", WaInvitationWorkspaceController)
 
 import WaTaskPlanController from "./wa_task_plan_controller"
 application.register("wa-task-plan", WaTaskPlanController)
+
+import WaDocumentReaderController from "./wa_document_reader_controller"
+application.register("wa-document-reader", WaDocumentReaderController)

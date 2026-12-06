@@ -5,8 +5,12 @@
     <span class="wa-inv-workspace__requirement-state"><%= t("invitation_workspace.version_prefix") %> <%= number %></span>
   </div>
   <div class="wa-inv-workspace__document-body">
+    <div class="wa-inv-workspace__reader" data-controller="wa-document-reader"
+         data-wa-document-reader-label-value="<%= t("invitation_workspace.document_sections") %>"
+         data-wa-document-reader-previous-value="<%= t("invitation_workspace.previous_section") %>"
+         data-wa-document-reader-next-value="<%= t("invitation_workspace.next_section") %>">
     <% presentation.fetch(:blocks).each do |block| %>
-      <section class="wa-inv-workspace__requirement">
+      <section class="wa-inv-workspace__requirement" data-wa-document-reader-target="section">
         <div class="wa-inv-workspace__requirement-head">
           <h4 class="wa-inv-workspace__requirement-title">
             <i class="bi bi-<%= block.fetch("section_icon", "file-earmark-text") %> wa-inv-workspace__glyph" aria-hidden="true"></i>
@@ -15,7 +19,7 @@
           <span class="wa-inv-workspace__requirement-state" data-requirement-status="<%= block["status"] %>"><%= block.fetch("status_label") %></span>
         </div>
         <div class="wa-inv-workspace__document-field">
-          <p class="wa-prose"><%= block.fetch("human") %></p>
+          <%= render "shared/invitation_document_outline", parts: block.fetch("human_parts", [{ "kind" => "paragraph", "text" => block.fetch("human") }]) %>
         </div>
         <% if block["decision_options"].present? %>
           <div class="wa-inv-workspace__document-field wa-inv-workspace__decision-preview">
@@ -37,17 +41,18 @@
                   <span class="wa-inv-workspace__technology-label"><%= t("invitation_workspace.technologies_mentioned") %></span>
                   <div class="ws-owner-skill-list">
                     <% block.fetch("technology_mentions").each do |name| %>
-                      <span class="ws-owner-skill-chip wa-inv-workspace__technology-chip"><i class="bi bi-code-slash" aria-hidden="true"></i><span><%= name %></span></span>
+                      <span class="ws-owner-skill-chip"><i class="bi bi-code-slash" aria-hidden="true"></i><span><%= name %></span></span>
                     <% end %>
                   </div>
                 </div>
               <% end %>
-              <p class="wa-prose"><%= block.fetch("technical") %></p>
+              <%= render "shared/invitation_document_outline", parts: block.fetch("technical_parts", [{ "kind" => "paragraph", "text" => block.fetch("technical") }]) %>
             </div>
           </div>
         </details>
       </section>
     <% end %>
+    </div>
     <details class="wa-inv-workspace__info wa-inv-workspace__document-source" data-controller="wa-accordion">
       <summary data-action="click->wa-accordion#toggle"><%= rc_icon_label("file-earmark-text", t("invitation_workspace.document_source")) %></summary>
       <div data-wa-accordion-target="content"><pre class="wa-inv-workspace__doc" data-approved-client-document><%= source %></pre></div>

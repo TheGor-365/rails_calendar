@@ -56,6 +56,30 @@ class InvitationDraftProtocolTest < ActiveSupport::TestCase
     assert_equal payload, package.payload
   end
 
+  test "structured layout preserves original canonical text and only projects explicit meaning" do
+    raw = "Воспроизвести сбой существующего Rails/PostgreSQL приложения. Версии, схема, фактический HTTP-ответ и причина пока не проверены; не предполагать конкретную ошибку в коде."
+    payload = { "title" => "Repair booking", "blocks" => [{
+      "id" => "R-1", "section" => "objective", "status" => "proposed",
+      "human" => "Цель:\n- Восстановить запись\n- Сохранить интерфейс",
+      "technical" => raw, "evidence_ids" => []
+    }] }
+    package = InvitationDraft::Protocol::Package.new(payload, allowed_evidence_ids: [])
+    original = package.documents(locale: :ru)
+    digest = package.digest
+    block = package.presentation(locale: :ru).fetch(:blocks).first
+    assert_equal ["paragraph", "list", "paragraph"], block.fetch("technical_parts").map { |part| part.fetch("kind") }
+    assert_equal ["Версии", "схема", "фактический HTTP-ответ", "причина"], block.fetch("technical_parts").second.fetch("items")
+    assert_equal "Пока не проверены", block.fetch("technical_parts").second.fetch("label")
+    assert_equal "не предполагать конкретную ошибку в коде.", block.fetch("technical_parts").last.fetch("text")
+    assert_equal ["heading", "list"], block.fetch("human_parts").map { |part| part.fetch("kind") }
+    assert_equal [{ "kind" => "paragraph", "text" => "Check data, but do not change the schema." }],
+      InvitationDraft::Protocol.presentation_parts("Check data, but do not change the schema.")
+    assert_equal raw, block.fetch("technical")
+    assert_equal payload, package.payload
+    assert_equal digest, package.digest
+    assert_equal original, package.documents(locale: :ru)
+  end
+
   test "typed unknown decision is bound into both exact documents and rejects incompatible sources" do
     block = { "id" => "R-1", "section" => "functions", "status" => "unknown",
       "human" => "How many bookings can a slot accept?", "technical" => "Confirm capacity before implementation.",
