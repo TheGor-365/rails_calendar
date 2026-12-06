@@ -1,0 +1,18 @@
+en:
+  r1b_cabinet:
+    path: "Private workspace / owner"
+    title: "Owner cabinet"
+    profile: "Profile"
+    interview: "Interview"
+    approved: "Approved version"
+    none: "Not approved"
+    version: "Version %{number}"
+    states:
+      not_started: "Not started"
+      draft: "Draft"
+      approved: "Approved"
+    context: "Professional context"
+    no_context: "No approved profile yet."
+    pending: "Draft changes do not replace the approved version."
+    private: "Private data"
+    boundary: "Your profile and answers are private. Nothing is published automatically."

@@ -30,7 +30,9 @@ class R1bLegacyAccessBoundaryTest < ActionDispatch::IntegrationTest
     post start_owner_setup_path
     assert_response :success
     get workspace_path
-    assert_response :forbidden
+    assert_response :success
+    assert_select "#r1b-scoped-cabinet", count: 1
+    assert_select ".ws-hub-tools", count: 0
     get root_path
     assert_redirected_to admin_login_path
     get calendar_day_path(date: @consultation.start_time.to_date.iso8601)
@@ -76,7 +78,9 @@ class R1bLegacyAccessBoundaryTest < ActionDispatch::IntegrationTest
   test "legacy owner access requires explicit canonical id; credential administrator remains separate" do
     sign_in(@owner)
     get workspace_path
-    assert_response :forbidden
+    assert_response :success
+    assert_select "#r1b-scoped-cabinet", count: 1
+    assert_select ".ws-hub-tools", count: 0
     ENV["RC_LEGACY_OWNER_ADMIN_ID"] = "0"
     get consultations_path
     assert_redirected_to admin_login_path
