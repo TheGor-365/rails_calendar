@@ -87,6 +87,8 @@ Rails.application.routes.draw do
     post :apply_refinement, on: :member
     post :discard_refinement, on: :member
     get "revisions/:number/preview", action: :preview, as: :preview, on: :member
+    get "revisions/:number/notes", action: :private_notes, as: :private_notes, on: :member
+    patch "revisions/:number/notes", action: :save_private_note, on: :member
     patch :update_selection, on: :member
     get :selection_checkpoint, on: :member
     patch :save_selection_checkpoint, on: :member

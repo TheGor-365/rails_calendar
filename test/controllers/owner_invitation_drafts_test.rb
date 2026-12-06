@@ -1390,6 +1390,107 @@ class OwnerInvitationDraftsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "private card notes are explicit, versioned and never enter approved documents or other roles" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic booking review", goal: "Resolve concurrent booking duplicates",
+      locale: "en", state: "ready")
+    context = InvitationDraft::Context.new(owner: @owner, workspace: @workspace, allow_private_classifications: true)
+    payload = { "title" => draft.title, "blocks" => [
+      { "id" => "R-1", "section" => "scope", "status" => "proposed",
+        "human" => "Repair booking form", "technical" => "Reproduce duplicate bookings", "evidence_ids" => [] },
+      { "id" => "R-2", "section" => "acceptance", "status" => "proposed",
+        "human" => "Verify booking behavior", "technical" => "Check concurrency", "evidence_ids" => [] }
+    ] }
+    row = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.lock_version, context: context, payload: payload)
+    path = private_notes_owner_invitation_draft_path(draft, number: row.number)
+    input = { package_digest: row.package_digest, requirement_id: "R-1", base_version: 0,
+      private_note: "Private synthetic owner note" }
+    original = row.attributes
+    draft_original = draft.reload.attributes
+    assert_no_difference ["InvitationDraftNoteRevision.count", "AiSpendEntry.count", "ClientRequestInvitation.count"] do
+      get path
+      assert_response :unauthorized
+      patch path, params: input, as: :json
+      assert_response :unauthorized
+      login(@other)
+      get path
+      assert_response :not_found
+      patch path, params: input, as: :json
+      assert_response :not_found
+      delete sign_out_path
+      login(@client)
+      get path
+      assert_response :unauthorized
+      patch path, params: input, as: :json
+      assert_response :unauthorized
+      delete sign_out_path
+      login(@owner)
+      get path
+      assert_response :success
+      assert_equal({}, data.fetch("notes"))
+      assert_equal true, data.fetch("editable")
+      assert_equal "no-store", response.headers["Cache-Control"]
+      patch path, params: input.merge(requirement_id: "R-999"), as: :json
+      assert_response :unprocessable_entity
+      patch path, params: input.merge(private_note: "x" * 201), as: :json
+      assert_response :unprocessable_entity
+      patch path, params: input.merge(package_digest: "f" * 64), as: :json
+      assert_response :conflict
+    end
+
+    assert_difference "InvitationDraftNoteRevision.count", 1 do
+      patch path, params: input, as: :json
+      assert_response :success
+      assert_equal 1, data.fetch("notes").fetch("R-1").fetch("version")
+    end
+    assert_no_difference "InvitationDraftNoteRevision.count" do
+      patch path, params: input, as: :json
+      assert_response :conflict
+      patch path, params: input.merge(base_version: 1), as: :json
+      assert_response :success
+    end
+    assert_difference "InvitationDraftNoteRevision.count", 2 do
+      patch path, params: input.merge(base_version: 1, private_note: "Changed private note"), as: :json
+      assert_response :success
+      patch path, params: input.merge(requirement_id: "R-2", private_note: "Acceptance note"), as: :json
+      assert_response :success
+    end
+    get path
+    assert_equal "Changed private note", data.fetch("notes").fetch("R-1").fetch("note")
+    assert_equal "Acceptance note", data.fetch("notes").fetch("R-2").fetch("note")
+    assert_equal 2, data.fetch("notes").fetch("R-1").fetch("version")
+    assert_difference "InvitationDraftNoteRevision.count", 1 do
+      patch path, params: input.merge(base_version: 2, private_note: ""), as: :json
+      assert_response :success
+      assert_equal "", data.fetch("notes").fetch("R-1").fetch("note")
+      assert_equal 3, data.fetch("notes").fetch("R-1").fetch("version")
+    end
+    assert_equal ["Private synthetic owner note", "Changed private note", ""],
+      InvitationDraftNoteRevision.where(invitation_draft_revision: row, requirement_id: "R-1").order(:version).pluck(:note)
+    assert_equal original, row.reload.attributes
+    assert_equal draft_original, draft.reload.attributes
+    get preview_owner_invitation_draft_path(draft, number: row.number)
+    assert_response :success
+    refute_includes response.body, "Acceptance note"
+    get owner_invitation_draft_path(draft, ai_context: 1)
+    assert_response :success
+    refute_includes response.body, "Acceptance note"
+    assert_equal 0, draft.ai_spend_entries.count
+
+    revised_payload = Marshal.load(Marshal.dump(payload))
+    revised_payload.fetch("blocks").first["technical"] = "Reproduce concurrent duplicate submissions"
+    latest = InvitationDraft::RevisionWriter.persist!(draft: draft, revision: draft.reload.lock_version,
+      context: context, payload: revised_payload)
+    get path
+    assert_response :success
+    assert_equal false, data.fetch("editable")
+    patch path, params: input.merge(base_version: 3, private_note: "Stale write"), as: :json
+    assert_response :conflict
+    get private_notes_owner_invitation_draft_path(draft, number: latest.number)
+    assert_response :success
+    assert_equal({}, data.fetch("notes"))
+  end
+
   private
 
   def attributes

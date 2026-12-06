@@ -1,7 +1,7 @@
 # Local commercial pilot only. JSON API for the forthcoming single-screen composer.
 class OwnerInvitationDraftsController < ApplicationController
   before_action :require_draft_owner!
-  before_action :load_draft, only: %i[show delivery_preview delivery_review task_plan_page task_context_review task_plan task_plan_result deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
+  before_action :load_draft, only: %i[show delivery_preview delivery_review task_plan_page task_context_review task_plan task_plan_result deliver update_selection selection_checkpoint save_selection_checkpoint discard_selection_checkpoint discover followup recover answer revisions document compose recover_composition preview private_notes save_private_note refine refinement_candidate apply_refinement discard_refinement authorize_ai revoke_ai]
   rescue_from InvitationDraftSession::Conflict, with: :conflict
   rescue_from InvitationDraftSession::Invalid, ActiveRecord::RecordInvalid, with: :invalid
 
@@ -252,6 +252,24 @@ class OwnerInvitationDraftsController < ApplicationController
       delivery_defaults: InvitationDraft::DeliveryDefaults.call(draft: @draft, row: row) }
   rescue InvitationDraftRevision::IntegrityError, ArgumentError, KeyError, TypeError
     head :conflict
+  end
+
+  def private_notes
+    number = params[:number].to_s
+    return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
+    render json: InvitationDraft::PrivateNotes.new(owner: current_user, draft: @draft).read(number: number.to_i)
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  end
+
+  def save_private_note
+    number = params[:number].to_s
+    return head :not_found unless number.match?(/\A[1-9][0-9]{0,8}\z/)
+    render json: InvitationDraft::PrivateNotes.new(owner: current_user, draft: @draft).save!(
+      number: number.to_i, package_digest: params[:package_digest], requirement_id: params[:requirement_id],
+      base_version: params[:base_version], note: params[:private_note])
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
   end
 
   def refine
