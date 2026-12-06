@@ -1,9 +1,6 @@
 <div class="container ws-hub my-4 my-sm-5" id="r1b-scoped-cabinet">
   <% actions = capture do %>
     <%= link_to rc_icon_label("list-check", t("r1b_interview.title")), owner_setup_path(format: :html), class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
-    <% if @profile&.interview_complete? %>
-      <%= link_to rc_icon_label("person-vcard", t("r1b_review.title")), owner_setup_review_page_path, class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
-    <% end %>
   <% end %>
   <%= render "shared/wa_banner", actions: actions, icon: "person-badge", path: t("r1b_cabinet.path"), title: t("r1b_cabinet.title") %>
 
@@ -28,6 +25,9 @@
   <section class="ws-hub-panel mt-3" id="r1b-cabinet-context" data-wa-dialog-refresh aria-labelledby="r1b-context-heading">
     <div class="ws-hub-panel-head">
       <h2 id="r1b-context-heading"><%= t("r1b_cabinet.context") %></h2>
+      <% if @profile&.interview_complete? %>
+        <%= link_to rc_icon_label("person-vcard", t("r1b_review.title")), owner_setup_review_page_path, class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
+      <% end %>
     </div>
     <% if @snapshot %>
       <p class="mb-0"><%= @snapshot.payload.fetch("headline") %></p>

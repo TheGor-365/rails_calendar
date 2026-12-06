@@ -92,6 +92,7 @@ export default class extends Controller {
     } else {
       this.onMessage = event => this.receiveMessage(event)
       window.addEventListener("message", this.onMessage)
+      this.connectDirectWorkflow()
     }
   }
 
@@ -110,8 +111,90 @@ export default class extends Controller {
       window.removeEventListener("scroll", this.onScroll)
     } else {
       window.removeEventListener("message", this.onMessage)
+      this.disconnectDirectWorkflow()
       this.reset()
     }
+  }
+
+  // Direct access to the same private workflow must protect provisional input
+  // too. Use the existing branded confirmation for link/Turbo departures;
+  // reload, tab close and browser history use the browser's unload guard.
+  connectDirectWorkflow() {
+    this.directRoot = this.element.querySelector("#r1b-interview, #r1b-profile-review")
+    if (!this.directRoot) return
+    this.directDirty = Boolean(this.directRoot.querySelector("form[data-wa-invalid-draft=true]"))
+    this.directSubmitting = false
+    this.directEdit = event => {
+      if (event.target.matches?.("input:not([type=hidden]), textarea, select") &&
+          this.directRoot.contains(event.target.form)) this.directDirty = true
+    }
+    // Native HTML form navigation gives validation/conflict responses their own
+    // document and avoids treating an unpersisted preview as a Turbo save.
+    for (const form of this.directRoot.querySelectorAll("form")) form.dataset.turbo = "false"
+    this.directSubmit = event => {
+      if (!this.directRoot.contains(event.target) || event.defaultPrevented) return
+      this.directSubmitting = true
+      window.clearTimeout(this.directSubmitTimer)
+      this.directSubmitTimer = window.setTimeout(() => { this.directSubmitting = false }, 5000)
+    }
+    this.directUnload = event => {
+      if (!this.directDirty || this.directSubmitting) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    this.directVisit = event => {
+      if (!this.directDirty || this.directSubmitting || !event.detail?.url) return
+      const url = new URL(event.detail.url, location.href)
+      if (url.origin !== location.origin || url.href === location.href) return
+      event.preventDefault()
+      this.confirmDirectDeparture(url)
+    }
+    this.directClick = event => {
+      const link = event.target.closest?.("a[href]")
+      if (!this.directDirty || this.directSubmitting || !eligibleLink(link, event) || link.hasAttribute("download")) return
+      const url = new URL(link.href, location.href)
+      if (url.origin !== location.origin || url.href === location.href ||
+          (url.pathname === location.pathname && url.search === location.search && url.hash)) return
+      event.preventDefault()
+      this.confirmDirectDeparture(url)
+    }
+    this.element.addEventListener("input", this.directEdit, true)
+    this.element.addEventListener("change", this.directEdit, true)
+    this.element.addEventListener("submit", this.directSubmit, true)
+    this.element.addEventListener("click", this.directClick, true)
+    document.addEventListener("turbo:before-visit", this.directVisit)
+    window.addEventListener("beforeunload", this.directUnload)
+  }
+
+  async confirmDirectDeparture(url) {
+    if (!this.directRoot?.isConnected || this.directSubmitting || confirmationPending(document)) return
+    const root = this.directRoot
+    const dialog = this.confirmationTarget
+    const current = () => root.isConnected && this.directRoot === root && !this.directSubmitting
+    const approved = await requestConfirmation(document, {
+      kind: "discard",
+      title: dialog.querySelector("#wa-discard-title")?.textContent,
+      message: dialog.querySelector("#wa-discard-description")?.textContent,
+      cancel: this.keepEditingTarget.textContent,
+      approve: dialog.querySelector("[data-action='wa-page-dialog#confirmDiscard']")?.textContent,
+      isCurrent: current
+    })
+    if (approved && current()) {
+      this.directDirty = false
+      window.location.assign(url.href)
+    }
+  }
+
+  disconnectDirectWorkflow() {
+    if (!this.directRoot) return
+    this.element.removeEventListener("input", this.directEdit, true)
+    this.element.removeEventListener("change", this.directEdit, true)
+    this.element.removeEventListener("submit", this.directSubmit, true)
+    this.element.removeEventListener("click", this.directClick, true)
+    document.removeEventListener("turbo:before-visit", this.directVisit)
+    window.removeEventListener("beforeunload", this.directUnload)
+    window.clearTimeout(this.directSubmitTimer)
+    this.directRoot = null
   }
 
   openLink(event) {
@@ -360,6 +443,7 @@ export default class extends Controller {
   // Keep the actual URL for stale-message checks and returning to the last step.
   historyKey(url) {
     if (/^\/workspace\/setup(?:\.html)?\/?$/.test(url.pathname)) return "/workspace/setup"
+    if (/^\/workspace\/setup\/review(?:\.html)?\/?$/.test(url.pathname)) return "/workspace/setup/review"
     return this.pageKey(url)
   }
 

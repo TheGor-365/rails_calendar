@@ -35,13 +35,18 @@
         <%= link_to rc_icon_label("pencil-square", t("r1b_review.edit")), owner_setup_review_page_path(edit: "1"), class: "rc-action rc-action--quiet" %>
       <% else %>
         <p class="rc-hint mt-3"><%= t("r1b_review.confirm_hint") %></p>
-        <%= form_with url: owner_setup_approve_path(format: :html), method: :post, class: "ws-owner-form" do %>
+        <%= form_with url: owner_setup_approve_path(format: :html), method: :post, class: "ws-owner-form", data: { wa_invalid_draft: "true" } do %>
           <%= hidden_field_tag "professional_profile[headline]", @payload.fetch("headline") %>
           <%= hidden_field_tag "professional_profile[private_summary]", @payload.fetch("private_summary") %>
           <%= hidden_field_tag "professional_profile[public_summary]", @payload.fetch("public_summary_draft") %>
           <%= hidden_field_tag :review_token, @review_token %>
           <%= button_tag rc_icon_label("shield-check", t("r1b_review.approve")), type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
-          <%= link_to rc_icon_label("pencil-square", t("r1b_review.edit")), owner_setup_review_page_path(edit: "1"), class: "rc-action rc-action--quiet" %>
+        <% end %>
+        <%= form_with url: owner_setup_review_path(format: :html), method: :post, class: "mt-2", data: { turbo: false } do %>
+          <%= hidden_field_tag "professional_profile[headline]", @payload.fetch("headline"), id: nil %>
+          <%= hidden_field_tag "professional_profile[private_summary]", @payload.fetch("private_summary"), id: nil %>
+          <%= hidden_field_tag "professional_profile[public_summary]", @payload.fetch("public_summary_draft"), id: nil %>
+          <%= button_tag rc_icon_label("pencil-square", t("r1b_review.edit")), type: "submit", name: "edit_preview", value: "1", class: "rc-action rc-action--quiet" %>
         <% end %>
       <% end %>
     </section>
@@ -54,7 +59,7 @@
       <section class="ws-owner-question-panel">
         <h2><%= t("r1b_review.edit") %></h2>
         <p class="rc-hint"><%= t("r1b_review.not_public") %></p>
-        <%= form_with url: owner_setup_review_path(format: :html), method: :post, class: "ws-owner-form", data: { turbo: false, wa_invalid_draft: (@review_error ? "true" : nil) } do %>
+        <%= form_with url: owner_setup_review_path(format: :html), method: :post, class: "ws-owner-form", data: { turbo: false, wa_invalid_draft: ((@review_error || @provisional_edit) ? "true" : nil) } do %>
           <div class="ws-owner-field">
             <%= label_tag "r1b-headline", t("r1b_review.headline"), class: "rc-field-label" %>
             <%= text_field_tag "professional_profile[headline]", @text.fetch(:headline), id: "r1b-headline", required: true, minlength: 5, maxlength: 160, class: "rc-input" %>

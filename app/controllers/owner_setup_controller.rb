@@ -58,6 +58,13 @@ class OwnerSetupController < ApplicationController
   def review
     proposal = service.preview(**profile_text)
     if request.format.html?
+      if params[:edit_preview] == "1"
+        prepare_review
+        payload = proposal.fetch(:payload)
+        @text = { headline: payload.fetch("headline"), private_summary: payload.fetch("private_summary"), public_summary: payload.fetch("public_summary_draft") }
+        @provisional_edit = true
+        return render :profile_review
+      end
       @payload = proposal.fetch(:payload)
       @review_token = proposal.fetch(:review_token)
       return render :profile_review
