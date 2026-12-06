@@ -5,6 +5,9 @@ umask 077
 target=9fc18c5b8cf8a7afcacf62069bda5ed5baa0b6a2
 source_sha=9ad84140d1bccf2808e653a10ab51e8a5dbd4405
 source="$HOME/rails_calendar_ai32_rehearsal_20261201"
+donor="$HOME/rails_calendar_c25a_ia_review_20261123"
+donor_sha=0307d924888bf41518c522959734a6f5a63ffa3c
+cache="$donor/node_modules"
 private="$HOME/.local/share/rails-calendar"
 ruby="$HOME/.asdf/installs/ruby/3.4.13/bin"
 node="$HOME/.asdf/installs/nodejs/22.23.4/bin"
@@ -18,7 +21,17 @@ stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 for f in "$ruby/ruby" "$ruby/bundle" "$node/npm" "$pg/psql" "$pg/createdb"; do
   [[ -x "$f" ]] || stop "Required runtime unavailable: $f"
 done
-[[ -d "$source/node_modules" && ! -L "$source/node_modules" ]] || stop "Source dependency cache unavailable"
+# The observed B1 symlink is intentional. Only its exact audited donor may supply a copy.
+donor_guard() {
+  [[ -d "$donor" && ! -L "$donor" && -O "$donor" ]] || stop "Donor checkout unavailable"
+  [[ $(git -C "$donor" rev-parse HEAD) == "$donor_sha" ]] || stop "Donor checkout drift"
+  [[ -d "$cache" && ! -L "$cache" && -O "$cache" ]] || stop "Donor cache unavailable"
+  [[ -L "$source/node_modules" && $(realpath -e "$source/node_modules") == "$cache" ]] || stop "B1 dependency link drift"
+  for f in package.json yarn.lock; do
+    cmp -s "$source/$f" "$donor/$f" || stop "Donor manifest mismatch: $f"
+  done
+}
+donor_guard
 [[ $("$ruby/ruby" -e 'print RUBY_VERSION') == 3.4.13 ]] || stop "Ruby version"
 [[ $("$pg/psql" --version) == *' 16.'* ]] || stop "PG16 client"
 listeners() { ss -H -ltnp "sport = :$1"; }
@@ -27,9 +40,19 @@ source_guard() {
   [[ $(listeners 3003) == *pid=20484,* && $(listeners 3004) == *pid=3887721,* ]] || stop "Existing listener changed"
   [[ $(git -C "$source" rev-parse HEAD) == "$source_sha" ]] || stop "B1 checkout changed"
   [[ $(http 3003 /sign_in) == 200 && $(http 3004 /sign_in) == 200 ]] || stop "B1 source/review health drift"
+  donor_guard
 }
 source_guard
 [[ -z $(listeners "$port") ]] || stop "Chosen isolated port occupied; no process stopped"
+# Do not allocate a second environment over an unresolved prior attempt.
+shopt -s nullglob
+previous=("$private"/r1b_review_*)
+(( ${#previous[@]} == 0 )) || stop "Previous R1B attempt exists; inspect before retry"
+# Estimate clone/cache allocation and leave at least 2 GiB working headroom.
+available=$(df -B1 --output=avail "$private" | tail -n 1)
+repo_bytes=$(du -s -B1 "$source/.git" | cut -f1)
+cache_bytes=$(du -s -B1 "$cache" | cut -f1)
+(( available >= repo_bytes + cache_bytes + 2147483648 )) || stop "Insufficient space for independent review"
 work=$(mktemp -d "$private/r1b_review_XXXXXXXX")
 printf 'PRIVATE_R1B_DIR: %s\n' "$work"
 app="$work/app"
@@ -50,18 +73,25 @@ for f in Gemfile Gemfile.lock .ruby-version package.json yarn.lock; do
   cmp -s "$source/$f" "$app/$f" || stop "Dependency working-file mismatch: $f"
 done
 # Independent copy, no symlink to live dependency directory or shared writable files.
-cp -a "$source/node_modules" "$app/node_modules"
-[[ ! -L "$app/node_modules" ]] || stop "Dependency directory symlink"
-python3 - "$app/node_modules" <<'PY'
+donor_guard
+[[ ! -e "$app/node_modules" && ! -L "$app/node_modules" ]] || stop "Unexpected existing dependency directory"
+cp -a "$cache" "$app/node_modules"
+[[ -d "$app/node_modules" && ! -L "$app/node_modules" ]] || stop "Dependency directory symlink"
+python3 - "$cache" "$app/node_modules" <<'PY'
 import os, sys
 from pathlib import Path
-root = Path(sys.argv[1]).resolve()
-for directory, dirs, files in os.walk(root, followlinks=False):
-    for name in dirs + files:
-        p = Path(directory) / name
-        if p.is_symlink() and not p.resolve().is_relative_to(root):
-            raise SystemExit("STOP: external dependency symlink")
+def fail(error):
+    raise error
+for argument in sys.argv[1:]:
+    root = Path(argument).resolve(strict=True)
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail):
+        for name in dirs + files:
+            p = Path(directory) / name
+            if p.is_symlink() and (not p.exists() or not p.resolve(strict=True).is_relative_to(root)):
+                raise SystemExit("STOP: broken/external dependency symlink")
 PY
+donor_guard
+printf 'R1B_INDEPENDENT_DEPENDENCY_COPY=PASS\n'
 printf 'R1B_PINNED_CHECKOUT_AND_MANIFESTS=PASS\n'
 phase "Fresh empty local PG16 database"
 pgcmd() { env -i HOME="$HOME" PATH=/usr/bin:/bin "$@"; }
