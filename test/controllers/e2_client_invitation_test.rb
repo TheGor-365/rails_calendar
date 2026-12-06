@@ -1914,6 +1914,13 @@ class E2ClientInvitationTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "[data-contextual-progress] strong", text: "1 / 1"
       assert_select "input[name=review_digest]", count: 1
+      assert_select "details.wa-contextual-decisions-list[open][data-controller='wa-accordion'] > summary" do
+        assert_select ".wa-record-row__icon > i.bi-clipboard-check[aria-hidden='true']", count: 1
+        assert_select ".wa-contextual-decisions-list__title", text: I18n.t("contextual_intake.all_decisions")
+        assert_select "i.bi-chevron-down[aria-hidden='true']", count: 1
+      end
+      assert_select ".wa-contextual-submit > p.rc-hint", count: 0
+      assert_select ".wa-contextual-submit details.wa-contextual-submit__info:not([open]) p", text: I18n.t("contextual_intake.submit_hint")
       receipt_digest = Intake::ContextualDiscovery.receipt_digest(service.review)
       assert_no_difference ["IntakeAnswer.count", "IntakeAnswerRevision.count"] do
         patch client_request_path(intake), params: { context_digest: plan.fetch("digest"), question_id: question.fetch("id"),

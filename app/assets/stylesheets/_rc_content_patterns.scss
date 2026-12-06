@@ -548,6 +548,37 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-client-form #contextual-decisions .wa-contextual-choice { background: var(--ws-soft); }
 .wa-client-form #contextual-decisions .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); }
 .wa-client-form #contextual-decisions .wa-scope__progress { justify-content: flex-end; }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list {
+  border: 1px solid var(--ws-border); border-radius: 12px; background: var(--ws-canvas);
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list > summary {
+  display: flex; align-items: center; gap: 12px; min-height: 58px;
+  padding: 10px 12px; list-style: none; color: var(--ws-ink); border-radius: 12px;
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list > summary::-webkit-details-marker { display: none; }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__title {
+  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 780;
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__chevron {
+  flex: 0 0 auto; color: var(--ws-muted); transition: transform .18s var(--ws-easing);
+}
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list[open] > summary .wa-contextual-decisions-list__chevron { transform: rotate(180deg); }
+.wa-client-form #contextual-decisions .wa-contextual-decisions-list__body { padding: 0 12px 12px; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-submit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.wa-client-form #contextual-decisions .wa-contextual-submit > form { min-width: 0; max-width: 100%; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info { flex: 1 1 44px; min-width: 0; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; list-style: none;
+}
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary::-webkit-details-marker { display: none; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > summary:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+.wa-client-form #contextual-decisions .wa-contextual-submit__info > div { padding: 8px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 575.98px) {
+  .wa-client-form #contextual-decisions .wa-contextual-submit__info { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-client-form #contextual-decisions .wa-contextual-decisions-list__chevron { transition: none; }
+}
 .wa-client-form #contextual-decisions .wa-contextual-note { position: relative; min-width: 0; }
 .wa-client-form #contextual-decisions .wa-contextual-note > i {
   position: absolute; inset-inline-start: .8rem; top: .72rem;

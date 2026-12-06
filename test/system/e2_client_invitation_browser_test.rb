@@ -389,6 +389,39 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     refute ProjectIntake.submitted_for_owner.exists?(id: intake.id)
     visit edit_client_request_path(intake)
     assert_selector "[data-contextual-progress] strong", text: "3 / 3"
+    assert_selector "details.wa-contextual-decisions-list[open]"
+    [1440, 390, 320].each do |width|
+      page.driver.browser.manage.window.resize_to(width, 900)
+      geometry = page.evaluate_script(<<~JS)
+        (() => {
+          const summary = document.querySelector(".wa-contextual-decisions-list > summary");
+          const icon = summary.querySelector(".wa-record-row__icon").getBoundingClientRect();
+          const label = summary.querySelector(".wa-contextual-decisions-list__title").getBoundingClientRect();
+          const arrow = summary.querySelector(".wa-contextual-decisions-list__chevron").getBoundingClientRect();
+          const box = summary.getBoundingClientRect();
+          return {gap: label.left - icon.right, arrowGap: arrow.left - label.right,
+                  arrowInside: arrow.right <= box.right, height: box.height,
+                  page: document.documentElement.scrollWidth, viewport: innerWidth};
+        })()
+      JS
+      assert_operator geometry["gap"], :>=, 8
+      assert_operator geometry["arrowGap"], :>=, 8
+      assert geometry["arrowInside"]
+      assert_operator geometry["height"], :>=, 44
+      assert_operator geometry["page"], :<=, geometry["viewport"] + 1
+    end
+    find("details.wa-contextual-decisions-list > summary").click
+    assert_selector "details.wa-contextual-decisions-list:not([open])", wait: 5
+    assert_no_text "Duplicates with concurrent requests"
+    find("details.wa-contextual-decisions-list > summary").click
+    assert_selector "details.wa-contextual-decisions-list[open]", wait: 5
+    assert_text "Duplicates with concurrent requests"
+    assert_no_text I18n.t("contextual_intake.submit_hint")
+    find("details.wa-contextual-submit__info > summary").click
+    assert_text I18n.t("contextual_intake.submit_hint")
+    find("details.wa-contextual-submit__info > summary").click
+    assert_selector "details.wa-contextual-submit__info:not([open])", wait: 5
+    assert_nil invitation.reload.submitted_at
     click_button I18n.t("e2.submit_action")
     assert_current_path client_request_path(intake), wait: 10
     assert_selector "[data-submitted-contextual-decisions]", text: "Duplicates with concurrent requests"

@@ -52,9 +52,13 @@
       </fieldset>
     <% end %>
   <% end %>
-  <details class="wa-inv-workspace__info mt-3" data-controller="wa-accordion" <%= "open" unless @active_question %>>
-    <summary data-action="click->wa-accordion#toggle"><%= rc_icon_label("list-check", t("contextual_intake.all_decisions")) %></summary>
-    <div data-wa-accordion-target="content">
+  <details class="wa-context__original wa-contextual-decisions-list mt-3" data-controller="wa-accordion" <%= "open" unless @active_question %>>
+    <summary data-action="click->wa-accordion#toggle">
+      <span class="wa-record-row__icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+      <span class="wa-contextual-decisions-list__title"><%= t("contextual_intake.all_decisions") %></span>
+      <i class="bi bi-chevron-down wa-contextual-decisions-list__chevron" aria-hidden="true"></i>
+    </summary>
+    <div data-wa-accordion-target="content" class="wa-contextual-decisions-list__body">
       <div class="d-grid gap-2">
         <% @contextual_review.fetch("questions").each do |item| %>
           <%= link_to edit_client_request_path(@intake, question_id: item.fetch("id"), anchor: "contextual-decisions"), class: "wa-record-row", data: { contextual_question: item.fetch("id") } do %>
@@ -71,10 +75,13 @@
   </details>
   <% complete = @contextual_review.fetch("question_count").positive? && @contextual_review.fetch("answered_count") == @contextual_review.fetch("question_count") %>
   <% if complete && !@active_question %>
-    <div class="mt-3">
-      <p class="rc-hint"><%= t("contextual_intake.submit_hint") %></p>
+    <div class="wa-contextual-submit mt-3">
       <%= button_to rc_icon_label("send", t("e2.submit_action")), submit_client_request_path(@intake), method: :post,
             params: { review_digest: Intake::ContextualDiscovery.receipt_digest(@contextual_review) }, class: "rc-action rc-action--primary" %>
+      <details class="wa-contextual-submit__info" data-controller="wa-accordion">
+        <summary class="rc-action rc-action--quiet" aria-label="<%= t("contextual_intake.submit_hint") %>" data-action="click->wa-accordion#toggle"><i class="bi bi-info-circle" aria-hidden="true"></i></summary>
+        <div data-wa-accordion-target="content"><p class="rc-hint mb-0"><%= t("contextual_intake.submit_hint") %></p></div>
+      </details>
     </div>
   <% elsif complete %>
     <%= link_to t("contextual_intake.back_to_review"), edit_client_request_path(@intake, anchor: "contextual-decisions"), class: "rc-navigation-link mt-3" %>
