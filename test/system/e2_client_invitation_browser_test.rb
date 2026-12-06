@@ -430,7 +430,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_equal 3, intake.intake_answers.count
     assert_text I18n.t("contextual_intake.options.concurrent_booking")
     assert_equal 0, AiSpendEntry.count
-    assert_selector "header[data-wa-banner=standard] .wa-banner__path", text: intake.title
+    assert_selector "header[data-wa-banner=standard] .wa-banner__path", text: [I18n.t("client_requests.eyebrow"), intake.title].join(" / ").upcase, exact_text: true
     assert_selector ".wa-detail-shell__main #client-request-description[data-submitted-contextual-decisions]"
     assert_no_text I18n.t("contextual_intake.submit_hint")
     assert_no_text I18n.t("e2.owner_seed_warning")

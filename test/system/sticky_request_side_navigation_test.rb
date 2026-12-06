@@ -30,7 +30,7 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
     sign_in_as(@owner)
     visit project_intake_path(@intake)
     assert_selector ".wa-detail-shell[data-controller='wa-section-nav']"
-    assert_selector ".wa-detail-shell__aside .wa-detail-shell__link", count: 5
+    assert_selector ".wa-detail-shell__aside .wa-detail-shell__link[data-turbo='false']", count: 5
     assert_selector ".wa-detail-shell__link[href='#intake-current'][aria-current='location']"
     assert_no_selector ".wa-owner-intake__jump"
     %w[intake-current intake-workflow intake-brief intake-interview intake-review].each do |id|
@@ -48,8 +48,9 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
     assert_operator page.evaluate_script("document.querySelector('.wa-detail-shell__aside').getBoundingClientRect().top"), :>=, 0
 
     find(".wa-detail-shell__aside a[href='#intake-interview']").click
-    assert_equal "#intake-interview", page.evaluate_script("window.location.hash")
+    assert_current_path %r{#{Regexp.escape(project_intake_path(@intake))}#intake-interview\z}, url: true
     assert_selector ".wa-detail-shell__link[href='#intake-interview'][aria-current='location']"
+    assert_equal "#intake-interview", page.evaluate_script("window.location.hash")
 
     [390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 932)
@@ -157,7 +158,7 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
   test "client rail has only available links, reply navigation, and no horizontal overflow" do
     sign_in_as(@client)
     visit client_request_path(@intake)
-    assert_selector ".wa-detail-shell__aside .wa-detail-shell__link", count: 5
+    assert_selector ".wa-detail-shell__aside .wa-detail-shell__link[data-turbo='false']", count: 5
     assert_selector ".wa-detail-shell__link[href='#intake-current'][aria-current='location']"
     assert_selector ".wa-detail-shell__link[href='#client-request-description']"
     assert_selector ".wa-detail-shell__link[href='#client-request-conversation-heading']"
@@ -167,6 +168,7 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
     assert_no_selector ".wa-detail-shell__link[href='#client-request-milestones']"
 
     find(".wa-detail-shell__aside a[href='#client-request-reply']").click
+    assert_current_path %r{#{Regexp.escape(client_request_path(@intake))}#client-request-reply\z}, url: true
     assert_equal "#client-request-reply", page.evaluate_script("window.location.hash")
     assert_selector "form#client-reply-form"
     [390, 320].each do |width|
