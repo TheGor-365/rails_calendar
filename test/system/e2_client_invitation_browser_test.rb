@@ -337,8 +337,8 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector "[data-contextual-progress-track] .ws-owner-progress-segment", count: 3
     assert_no_selector "[data-contextual-progress-track] .is-complete"
     assert_selector ".wa-contextual-navigation", text: "Question 1 / 3"
-    assert_selector ".wa-card-steps .wa-card-step[data-card-state=pending]", count: 3
-    assert_selector ".wa-card-steps .wa-card-step[aria-current=step]", count: 1
+    assert_selector "#contextual-decisions .wa-card-steps .wa-card-step[data-card-state=pending]", count: 3
+    assert_selector "#contextual-decisions .wa-card-steps .wa-card-step[aria-current=step]", count: 1
     assert_selector "#option_id_custom"
     assert_selector "label.wa-contextual-choice:has(#option_id_custom) i.bi-pencil-square"
     assert_selector ".wa-contextual-navigation button[aria-label='Previous question'][disabled]"
@@ -416,7 +416,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "1 / 3", wait: 10
     assert_selector "[data-contextual-progress-track][aria-valuenow='1'] .is-complete", count: 1
-    assert_selector ".wa-card-steps .wa-card-step[data-card-state=saved]", count: 1
+    assert_selector "#contextual-decisions .wa-card-steps .wa-card-step[data-card-state=saved]", count: 1
     colors = page.evaluate_script(<<~JS)
       (() => {
         const track = document.querySelector("[data-contextual-progress-track]")
