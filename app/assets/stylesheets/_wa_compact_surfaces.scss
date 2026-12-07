@@ -1,0 +1,80 @@
+// White Atlas V2.11 — shared, opt-in compact role-parity components.
+.wa-authenticated-tools { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.wa-account-identity {
+  display: inline-flex; align-items: center; gap: .45rem;
+  max-width: 100%; min-width: 0; padding: .45rem .7rem; min-height: 36px;
+  border: 1px solid var(--ws-teal); border-radius: 10px;
+  background: var(--ws-teal-wash); color: var(--ws-teal-deep);
+  font-size: .78rem; font-weight: 700; white-space: normal;
+  transition: box-shadow .18s, background-color .18s;
+}
+.wa-account-identity:hover { box-shadow: 0 0 0 3px var(--ws-teal-wash), var(--ws-shadow-up); background: #fff; }
+.wa-account-identity > .bi { flex: 0 0 auto; }
+.wa-account-identity__address { min-width: 0; overflow-wrap: anywhere; white-space: normal; text-transform: none; }
+.wa-verified { color: var(--ws-teal); }
+.wa-compact-heading { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.wa-compact-heading > .bi { flex: 0 0 auto; color: var(--ws-teal); }
+.wa-compact-heading > span:not(.wa-compact-icon) { min-width: 0; overflow-wrap: anywhere; }
+.wa-compact-icon {
+  display: inline-grid; place-items: center; flex: 0 0 34px;
+  width: 34px; height: 34px; border-radius: 10px;
+  color: var(--ws-teal); background: var(--ws-teal-wash); font-size: 1.1rem;
+}
+.wa-compact-action-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .8rem; }
+.wa-compact-action-row > .wa-compact-heading { flex: 1 1 auto; }
+.wa-compact-action { flex: 0 0 auto; min-height: 44px; white-space: normal; }
+.wa-profile-state { font-size: .8rem; color: var(--ws-muted); }
+.wa-card-rail { min-width: 0; margin-bottom: .9rem; }
+.wa-card-rail__caption { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; font-weight: 700; color: var(--ws-muted); padding: 0 .15rem .3rem; }
+.wa-card-rail__track { min-width: 0; }
+.wa-card-rail__track:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 2px; border-radius: 10px; }
+.wa-compact-start .ws-hub-metrics, .wa-compact-start .ws-hub-panels { margin-bottom: 0; }
+.wa-compact-start .ws-hub-section { margin-bottom: .9rem; }
+.wa-compact-start .ws-hub-section-head { margin-bottom: .35rem; }
+.wa-compact-start .ws-hub-metric.wa-compact-metric { flex-direction: row; align-items: center; gap: .55rem; padding: .75rem; }
+.wa-compact-metric__label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.wa-compact-metric strong { flex: 0 0 auto; }
+.wa-compact-start .ws-hub-panel { padding: .75rem; }
+.wa-compact-start .ws-hub-panel-head { margin-bottom: 0; }
+.wa-compact-start .ws-hub-panel-head + .ws-hub-list { margin-top: .6rem; }
+.wa-compact-storefront { align-items: center; flex-wrap: nowrap; padding: .7rem .85rem; text-decoration: none; color: var(--ws-teal-deep); font-weight: 750; font-size: .85rem; }
+.wa-compact-storefront .rc-icon { margin-right: .15rem; }
+.wa-compact-account-banner { width: 100%; max-width: none; }
+.wa-compact-start .wa-banner__copy { flex: 1 1 0; min-width: 0; }
+.wa-compact-start .wa-banner__actions { flex: 0 0 auto; }
+.ws-account-page.wa-compact-start .ws-client-panel.ws-account-feature-panel { width: 100%; max-width: none; padding: .8rem; }
+.ws-account-page.wa-compact-start .ws-client-panel.ws-account-feature-panel h2 { margin: 0; }
+.wa-compact-start .ws-account-panel, .wa-compact-start .ws-account-side-panel { padding: .85rem; min-height: 0; }
+.wa-compact-start .wa-client-home__empty { min-height: 0; }
+.wa-compact-start .ws-account-side-panel p { font-size: .85rem; margin: .5rem 0; }
+.wa-compact-start .ws-account-fact { padding: .55rem 0; }
+.wa-compact-start .ws-account-fact strong .bi { font-size: 1rem; }
+@media (max-width: 767.98px) {
+  .app-nav > .wa-authenticated-tools.ms-auto { display: contents !important; }
+  .wa-authenticated-tools > :not(.wa-account-identity) { display: none !important; }
+  .app-nav .wa-account-identity { flex: 0 1 auto; }
+  .rc-mobile-dock--client:not(.rc-mobile-dock--client-pilot) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wa-compact-start .wa-banner { flex-wrap: nowrap; gap: .5rem; padding: .75rem; }
+  .wa-compact-start .wa-banner__copy { flex: 1 1 0; }
+  .wa-compact-start .wa-compact-action { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: .15rem; min-width: 54px; max-width: 108px; padding: .35rem .45rem; font-size: .7rem; line-height: 1.2; }
+  .wa-compact-start .wa-compact-action .rc-icon { font-size: 1.25rem; }
+  .wa-compact-start .wa-compact-action .rc-action-label { white-space: normal; overflow-wrap: anywhere; }
+  .wa-card-rail__track, .wa-compact-start .ws-hub-metrics.wa-card-rail__track, .wa-compact-start .ws-hub-panels.wa-card-rail__track, .wa-compact-start ul.wa-card-rail__track {
+    display: grid; grid-template-columns: none; grid-auto-flow: column;
+    grid-auto-columns: min(83%, 17rem); gap: .6rem;
+    overflow-x: auto; overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity; scroll-padding-inline: .15rem;
+    padding: .15rem .15rem .4rem; scrollbar-width: thin; scrollbar-color: var(--ws-teal) var(--ws-teal-wash);
+  }
+  .wa-card-rail__track > * { min-width: 0; grid-column: auto !important; scroll-snap-align: start; }
+  .wa-compact-start .ws-hub-panel-head { align-items: center; gap: .35rem; }
+  .wa-compact-start .wa-compact-account-banner { align-items: center; }
+  .wa-compact-start .wa-compact-account-banner .ws-account-avatar-frame {
+    display: grid; flex: 0 0 54px; width: 54px; min-width: 54px; height: 54px;
+  }
+  .wa-compact-start .ws-account-content { gap: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-account-identity, .wa-compact-action, .wa-compact-metric { transition: none !important; }
+  .wa-card-rail__track { scroll-behavior: auto; }
+}

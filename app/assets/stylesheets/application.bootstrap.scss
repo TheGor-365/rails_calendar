@@ -2002,3 +2002,6 @@ html.wa-embedded-page { scrollbar-width:thin; scrollbar-color:#a7cdc5 #f4f8f8; }
   .wa-confirm-dialog__actions { flex-direction: column; }
   .wa-confirm-dialog__actions .rc-action { width: 100%; }
 }
+
+// White Atlas V2.11 shared compact surfaces (after legacy responsive rules).
+@import "wa_compact_surfaces";

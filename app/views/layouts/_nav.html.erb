@@ -6,8 +6,7 @@
       <span class="ws-brand-name">Rails Calendar<small>AI Workspace</small></span>
     <% end %>
 
-    <%# Only the brand and this owner shortcut remain visible in the mobile header.
-        The existing .ms-auto utility group is intentionally hidden at 767px. %>
+    <%# The owner shortcut and shared account identity remain visible in the mobile header. %>
     <% if owner_signed_in? %>
       <%= link_to owner_ai_assistant_path,
                   class: "rc-action rc-action--soft wa-ai-header-shortcut",
@@ -103,11 +102,14 @@
       <% end %>
     </div>
 
-    <div class="ms-auto d-flex align-items-center gap-2">
+    <div class="ms-auto d-flex align-items-center gap-2 <%= 'wa-authenticated-tools' if owner_signed_in? || client_signed_in? %>">
       <%= render "shared/locale_switcher" %>
 
       <%= link_to services_path, class: "ws-header-services", aria: { label: t("nav.open_services") } do %>
         <%= rc_icon_label("grid-1x2", t("nav.services")) %>
+      <% end %>
+      <% if owner_signed_in? || client_signed_in? %>
+        <%= render "shared/wa_account_identity", user: current_user, verified: client_signed_in? && current_user.verified_client? %>
       <% end %>
       <% if owner_signed_in? %>
         <% if (avatar = local_owner_avatar_attachment(current_user)) %>
@@ -121,7 +123,6 @@
                data-wa-private-image-target="fallback" hidden></i>
           <% end %>
         <% end %>
-        <span class="rc-nav-admin d-none d-sm-inline" title="Owner session"><%= t("nav.owner") %>: <%= current_user.email %></span>
         <%= button_to rc_icon_label("box-arrow-right", t("nav.sign_out")), sign_out_path, method: :delete, class: "rc-action rc-action--quiet rc-action--small" %>
       <% elsif client_signed_in? %>
         <% if (avatar = local_client_avatar_attachment(current_user)) %>

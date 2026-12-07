@@ -8,22 +8,34 @@
 <% if client_signed_in? %>
 <% client_cabinet_active = [client_home_path, client_cabinet_path].include?(request.path) || (controller_path == "client_requests" && %w[show review].include?(action_name)) %>
 <% client_creation_active = controller_path == "client_requests" && %w[new create].include?(action_name) %>
-<nav class="rc-mobile-dock rc-mobile-dock--client" aria-label="<%= t("nav.client_navigation") %>">
-  <%= link_to rc_icon_label("grid-1x2", t("nav.client_home")), client_home_path,
-              class: "rc-mobile-dock-item #{'is-active' if client_cabinet_active}",
-              aria: { current: ("page" if [client_home_path, client_cabinet_path].include?(request.path)) } %>
-  <% if ClientRequestPilot.enabled?(request: request) %>
-          <% unread_invites = ClientRequestInvitation.unread_addressed_to(current_user).count %>
-          <%= link_to addressed_client_invitations_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'addressed_client_invitations'}", aria: { current: ("page" if controller_path == "addressed_client_invitations") } do %>
-            <%= rc_icon_label("inboxes", t("addressed_invitation.inbox")) %>
-            <span data-wa-badge="client_invites" class="wa-unread-count <%= "d-none" if unread_invites.zero? %>" <%= "hidden" if unread_invites.zero? %>><%= unread_invites > 99 ? "99+" : unread_invites %></span>
-          <% end %>
-    <%= link_to rc_icon_label("calendar3", t("nav.calendar")), client_calendar_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } %>
-    <%= link_to rc_icon_label("clipboard2-plus", t("nav.new")), new_client_request_path,
-                class: "rc-mobile-dock-item #{'is-active' if client_creation_active}",
-                aria: { label: t("client_requests.new_action"), current: ("page" if client_creation_active) } %>
+<% client_pilot = ClientRequestPilot.enabled?(request: request) %>
+<nav class="rc-mobile-dock rc-mobile-dock--client<%= ' rc-mobile-dock--client-pilot' if client_pilot %>" aria-label="<%= t("nav.client_navigation") %>">
+  <%= link_to client_home_path, class: "rc-mobile-dock-item #{'is-active' if client_cabinet_active}", aria: { current: ("page" if [client_home_path, client_cabinet_path].include?(request.path)) } do %>
+    <i class="bi bi-grid-1x2 rc-mobile-dock-icon" aria-hidden="true"></i>
+    <span class="rc-mobile-dock-label"><%= t("nav.client_home") %></span>
   <% end %>
-  <%= link_to rc_icon_label("globe", t("nav.overview")), services_path, class: "rc-mobile-dock-item" %>
+  <% if client_pilot %>
+    <% unread_invites = ClientRequestInvitation.unread_addressed_to(current_user).count %>
+    <%= link_to addressed_client_invitations_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'addressed_client_invitations'}", aria: { current: ("page" if controller_path == "addressed_client_invitations") } do %>
+      <span class="rc-mobile-dock-icon wa-unread-mobile-icon">
+        <i class="bi bi-inboxes" aria-hidden="true"></i>
+        <span data-wa-badge="client_invites" class="wa-unread-count wa-unread-count--mobile <%= "d-none" if unread_invites.zero? %>" <%= "hidden" if unread_invites.zero? %>><%= unread_invites > 99 ? "99+" : unread_invites %></span>
+      </span>
+      <span class="rc-mobile-dock-label"><%= t("addressed_invitation.inbox") %></span>
+    <% end %>
+    <%= link_to new_client_request_path, class: "rc-mobile-dock-item rc-mobile-dock-item--create #{'is-active' if client_creation_active}", aria: { label: t("client_requests.new_action"), current: ("page" if client_creation_active) } do %>
+      <span class="rc-mobile-dock-create-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span>
+      <span class="rc-mobile-dock-label"><%= t("nav.new") %></span>
+    <% end %>
+    <%= link_to client_calendar_path, class: "rc-mobile-dock-item #{'is-active' if controller_path == 'client_calendar'}", aria: { current: ("page" if controller_path == "client_calendar") } do %>
+      <i class="bi bi-calendar3 rc-mobile-dock-icon" aria-hidden="true"></i>
+      <span class="rc-mobile-dock-label"><%= t("nav.calendar") %></span>
+    <% end %>
+  <% end %>
+  <%= link_to services_path, class: "rc-mobile-dock-item" do %>
+    <i class="bi bi-globe rc-mobile-dock-icon" aria-hidden="true"></i>
+    <span class="rc-mobile-dock-label"><%= t("nav.overview") %></span>
+  <% end %>
 </nav>
 <% else %>
 <nav class="rc-mobile-dock<%= ' rc-mobile-dock--owner' if owner_signed_in? %>" aria-label="<%= t("nav.mobile_navigation") %>">

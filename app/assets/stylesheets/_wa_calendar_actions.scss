@@ -453,7 +453,6 @@ details:has(> summary .bi-chevron-down) > summary::marker { content: ""; }
   .wa-calendar .calendar-grid thead th { font-size: .61rem; }
 }
 @media (max-width: 575.98px) {
-  .rc-mobile-dock--client { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .wa-calendar .rc-hour-band { padding: 2px 4px; }
   .wa-calendar .wa-calendar-hour-preview { width: 43%; padding: .15rem .25rem; gap: .2rem; }
   .wa-calendar .wa-calendar-hour-preview__content strong { font-size: .59rem; }
