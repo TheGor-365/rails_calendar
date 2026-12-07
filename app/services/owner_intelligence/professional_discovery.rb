@@ -1,0 +1,117 @@
+module OwnerIntelligence
+  # J1b private persistence seam. Server-side callers only; no HTTP endpoint,
+  # provider invocation, approval, publishing or charge in this slice.
+  class ProfessionalDiscovery
+    class Conflict < StandardError; end
+    class Invalid < StandardError; end
+    VERSION = "professional_discovery_v1".freeze
+
+    def initialize(owner:, profile:)
+      @owner = owner
+      @profile = profile
+      authorize!
+    end
+
+    def read
+      scoped do |context, row|
+        { "revision" => row&.version || 0, "source_digest" => context.fetch("digest"),
+          "sources" => context.fetch("sources"),
+          "state" => row.nil? ? "empty" : (row.source_digest == context.fetch("digest") ? "draft" : "stale"),
+          "plan" => row&.payload,
+          "progress" => row && GuidedDiscovery::Plan.progress(row.payload) }
+      end
+    end
+
+    # Accepts a validated provider-shaped candidate from trusted server code.
+    # No browser-supplied plan application route. Source identity and base
+    # revision must have been captured before generation by the caller.
+    def append_round!(source_digest:, base_revision:, locale:, proposal:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        plan = row&.payload || GuidedDiscovery::Plan.empty(locale: locale).merge(
+          "source_manifest" => context.fetch("sources").map { |source| source.except("facts") })
+        raise Invalid, "Locale has changed" unless plan.fetch("locale") == locale
+        candidate = GuidedDiscovery::Plan.append(plan, proposal: proposal,
+          source_ids: context.fetch("sources").map { |source| source.fetch("id") })
+        persist!(row, context, candidate)
+      end
+    rescue GuidedDiscovery::Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def save_answer!(source_digest:, base_revision:, question_id:, selected:, note:)
+      scoped do |context, row|
+        raise Conflict, "No discovery plan" unless row
+        check_source!(context, row, source_digest)
+        candidate = GuidedDiscovery::Plan.answer(row.payload, question_id: question_id, selected: selected, note: note)
+        # Exact no-op and immediate identical replay are free; stale edits fail.
+        if base_revision.is_a?(Integer) && candidate == row.payload && [row.version, row.version - 1].include?(base_revision)
+          next row
+        end
+        raise Conflict, "Discovery revision changed" unless base_revision.is_a?(Integer) && base_revision == row.version
+        persist!(row, context, candidate)
+      end
+    rescue GuidedDiscovery::Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    private
+
+    def authorize!
+      unless @owner&.persisted? && @profile&.persisted? &&
+          User.where(id: @owner.id, role: "owner").exists? &&
+          Workspace.where(id: @profile.workspace_id, owner_user_id: @owner.id).exists?
+        raise ActiveRecord::RecordNotFound
+      end
+    end
+
+    def scoped
+      @profile.with_lock do
+        authorize!
+        row = ProfessionalDiscoveryRevision.where(professional_profile_id: @profile.id).order(version: :desc).first
+        if row && row.expected_digest != row.digest
+          raise Conflict, "Discovery history integrity failure"
+        end
+        yield context, row
+      end
+    end
+
+    # Fresh, minimum scoped projection. Historical IT answers and corrections
+    # bind freshness but are not sent or reinterpreted as current facts.
+    # An approved public draft is self-reported, never independently verified.
+    def context
+      snapshot = @profile.approved_snapshot
+      approved = @profile.onboarding_state == "approved" && @profile.professional_capability_corrections.none?
+      facts = approved && snapshot ? snapshot.payload.slice("headline", "public_summary_draft", "public_summary") : {}
+      sources = if facts.empty?
+        []
+      else
+        [{ "id" => "S-1", "type" => "professional_context_snapshot",
+           "record_id" => snapshot.id, "revision" => snapshot.version, "digest" => snapshot.digest,
+           "status" => "owner_self_reported", "facts" => facts }]
+      end
+      identity = [VERSION, @owner.id, @profile.id, @profile.workspace_id, @profile.onboarding_state,
+        snapshot&.id, snapshot&.version, snapshot&.digest, @profile.current_answer_digest, sources]
+      { "digest" => GuidedDiscovery::Plan.digest(identity), "sources" => sources }
+    end
+
+    def check_source!(context, row, digest)
+      unless digest.is_a?(String) && digest == context.fetch("digest") && (!row || row.source_digest == digest)
+        raise Conflict, "Professional source changed"
+      end
+    end
+
+    def check_current!(context, row, digest, version)
+      check_source!(context, row, digest)
+      raise Conflict, "Discovery revision changed" unless version.is_a?(Integer) && version == (row&.version || 0)
+    end
+
+    def persist!(row, context, payload)
+      revision = ProfessionalDiscoveryRevision.new(professional_profile: @profile, author: @owner,
+        version: (row&.version || 0) + 1, source_digest: context.fetch("digest"), payload: payload)
+      revision.digest = revision.expected_digest
+      revision.save!
+      revision
+    end
+  end
+end
