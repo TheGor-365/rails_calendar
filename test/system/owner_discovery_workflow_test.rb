@@ -1,0 +1,60 @@
+require "application_system_test_case"
+require_relative "../support/owner_service_catalogue_test_data"
+
+class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    @owner = make_test_owner("guided-profile-browser@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @service = OwnerIntelligence::ProfessionalDiscovery.new(owner: @owner, profile: @profile)
+    @service.append_round!(source_digest: @service.read.fetch("source_digest"), base_revision: 0, locale: "en", proposal: {
+      "questions" => [
+        { "text" => "Which photography assignments do you accept?", "options" => ["Product catalog photos", "Portrait sessions"], "multiple" => true, "source_ids" => [] },
+        { "text" => "Where do you deliver photography assignments?", "options" => ["Studio", "Client location"], "multiple" => false, "source_ids" => [] }
+      ]
+    })
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: OwnerServiceCatalogueTestData::PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+  end
+
+  test "saved answer advances in the existing modal and keeps local step history" do
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-practice"
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#wa-profile-discovery #contextual-decision-form"
+      check "Product catalog photos"
+      find("#contextual-decision-form button[type=submit]").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+      assert_selector "[role=progressbar][aria-valuenow='1']"
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[href*='question_id=Q-1']", match: :first).click
+      assert_checked_field "Product catalog photos"
+      assert_selector "input[name=question_id][value='Q-1']", visible: :all
+    end
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    assert_equal 1, @service.read.dig("progress", "answered")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "direct mobile workflow retains one card and fits narrow width" do
+    page.current_window.resize_to(390, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form", count: 1
+    assert_selector "#wa-profile-discovery textarea[rows='1']"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    check "Product catalog photos"
+    find("#contextual-decision-form button[type=submit]").click
+    assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    assert_selector "[role=progressbar][aria-valuenow='1']"
+  end
+end

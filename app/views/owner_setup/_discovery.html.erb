@@ -4,11 +4,10 @@
     <span class="ws-owner-data-icon"><i class="bi bi-stars" aria-hidden="true"></i></span>
     <h2 id="wa-profile-discovery-title"><%= t("wa_profile_discovery.title") %></h2>
   </div>
-  <% if alert.present? && !turbo_frame_request? %><p class="rc-notice rc-notice--error" role="alert"><%= alert %></p><% end %>
   <% if @discovery["state"] == "stale" %>
     <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.changed") %></p>
   <% elsif @discovery_questions.empty? %>
-    <p role="status" class="rc-hint mb-0"><%= t("wa_profile_discovery.provider_off") %></p>
+    <p role="status" class="rc-hint mb-0"><%= t(OwnerIntelligence::DiscoveryGeneration.enabled? ? "wa_profile_discovery.not_ready" : "wa_profile_discovery.provider_off") %></p>
   <% else %>
     <% total = @discovery_questions.size; done = @discovery_answers.size; progress = @discovery.fetch("progress") %>
     <div class="ws-owner-progress" aria-label="<%= t("owner_setup.progress_label") %>">
@@ -77,7 +76,7 @@
         <% end %>
       </div>
     <% else %>
-      <p class="rc-notice rc-notice--neutral" role="status"><%= t(progress.fetch("generation_complete") ? "wa_profile_discovery.review_ready" : "wa_profile_discovery.followup_pending") %></p>
+      <% unless progress["next_question_id"] %><p class="rc-notice rc-notice--neutral" role="status"><%= t(progress.fetch("generation_complete") ? "wa_profile_discovery.review_ready" : "wa_profile_discovery.followup_pending") %></p><% end %>
       <% if progress["next_question_id"] %>
         <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--primary" %>
       <% end %>
@@ -89,7 +88,7 @@
           <% saved = @discovery_answers[card.fetch("id")]; labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
           <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: card.fetch("id")), class: "wa-record-row",
                 aria: { current: ("step" if card == @discovery_question) } do %>
-            <span class="wa-record-row__icon"><i class="bi bi-<%= saved ? "check2" : "circle" %>" aria-hidden="true"></i></span>
+            <span class="wa-record-row__icon"><i class="bi bi-<%= saved ? ((saved.fetch("selected") & GuidedDiscovery::Plan::SPECIAL).any? ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i></span>
             <span class="wa-record-row__title"><%= card.fetch("text") %><% if saved && saved["note"].present? %><small class="d-block text-break"><%= saved["note"] %></small><% end %></span>
             <span class="wa-record-row__meta"><%= saved ? saved.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") : t("contextual_intake.unanswered") %></span>
             <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
