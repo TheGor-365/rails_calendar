@@ -119,6 +119,7 @@ Rails.application.routes.draw do
   post "/workspace/setup/suggest", to: "owner_setup#suggest", as: :owner_setup_suggest
   post "/workspace/setup/approve", to: "owner_setup#approve", as: :owner_setup_approve
   get "/workspace/practice", to: "owner_setup#practice", as: :owner_practice
+  patch "/workspace/practice/discovery/answer", to: "owner_setup#save_discovery_answer", as: :owner_discovery_answer
 
   # RC055.1f: owner-only, consented and reviewable AI draft generator.
   get "/workspace/assistant", to: "owner_ai_assistant#show", as: :owner_ai_assistant

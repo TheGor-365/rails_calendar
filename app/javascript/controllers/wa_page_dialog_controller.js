@@ -381,6 +381,7 @@ export default class extends Controller {
   // Keep the actual URL for stale-message checks and returning to the last step.
   historyKey(url) {
     if (/^\/workspace\/setup\/?$/.test(url.pathname)) return "/workspace/setup"
+    if (/^\/workspace\/practice\/?$/.test(url.pathname) && url.searchParams.get("workflow") === "profile_discovery") return "/workspace/practice?workflow=profile_discovery"
     return this.pageKey(url)
   }
 

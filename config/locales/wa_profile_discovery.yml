@@ -1,5 +1,13 @@
 ru:
   wa_profile_discovery:
+    changed: "Контекст изменился. Сохранённая история недоступна для редактирования до обновления черновика."
+    invalid_answer: "Выберите допустимый вариант. Для собственного ответа добавьте пояснение."
+    review_ready: "Черновик готов к проверке. Профиль не утверждён."
+    followup_pending: "Следующий раунд ещё не сформирован. Профиль не утверждён."
+    choices:
+      unknown: "Не знаю"
+      delegate: "Делегировать"
+      custom: "Свой вариант"
     fill: "Заполнить с ИИ"
     fill_profile: "Заполнить профиль с ИИ"
     title: "Заполнение профиля"
@@ -9,6 +17,14 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    changed: "Context changed. Saved history cannot be edited until the draft is refreshed."
+    invalid_answer: "Choose a valid option. Add a note for a custom answer."
+    review_ready: "Draft ready for review. Profile is not approved."
+    followup_pending: "The next round has not been generated. Profile is not approved."
+    choices:
+      unknown: "Not sure"
+      delegate: "Delegate"
+      custom: "Custom option"
     fill: "Fill with AI"
     fill_profile: "Fill profile with AI"
     title: "Profile completion"
@@ -18,6 +34,14 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    changed: "Համատեքստը փոխվել է։ Պահված պատմությունը հնարավոր չէ խմբագրել մինչև սևագրի թարմացումը։"
+    invalid_answer: "Ընտրեք թույլատրելի տարբերակ։ Սեփական պատասխանի համար ավելացրեք նշում։"
+    review_ready: "Սևագիրը պատրաստ է վերանայման։ Պրոֆիլը հաստատված չէ։"
+    followup_pending: "Հաջորդ փուլը դեռ չի ստեղծվել։ Պրոֆիլը հաստատված չէ։"
+    choices:
+      unknown: "Չգիտեմ"
+      delegate: "Պատվիրակել"
+      custom: "Սեփական տարբերակ"
     fill: "Լրացնել ԱԲ-ով"
     fill_profile: "Լրացնել պրոֆիլը ԱԲ-ով"
     title: "Պրոֆիլի լրացում"
@@ -27,6 +51,14 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    changed: "El contexto ha cambiado. El historial guardado no se puede editar hasta actualizar el borrador."
+    invalid_answer: "Elige una opción válida. Añade una nota para una respuesta personalizada."
+    review_ready: "Borrador listo para revisar. El perfil no está aprobado."
+    followup_pending: "La siguiente ronda aún no se ha generado. El perfil no está aprobado."
+    choices:
+      unknown: "No lo sé"
+      delegate: "Delegar"
+      custom: "Otra opción"
     fill: "Completar con IA"
     fill_profile: "Completar perfil con IA"
     title: "Completar perfil"

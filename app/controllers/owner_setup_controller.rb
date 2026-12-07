@@ -136,6 +136,33 @@ class OwnerSetupController < ApplicationController
     @snapshot = @profile.approved_snapshot
     @capabilities = @snapshot ? @profile.professional_capabilities.where(snapshot_version: @snapshot.version).order(:domain) : []
     @policy = @snapshot ? @profile.work_policies.find_by(snapshot_version: @snapshot.version) : nil
+    load_discovery if params[:workflow] == "profile_discovery"
+  end
+
+  # Only saved choices from the current owner's canonical plan are accepted.
+  # This endpoint never accepts model output or invokes a paid provider.
+  def save_discovery_answer
+    permitted = params.permit(:source_digest, :base_revision, :question_id, :option_id, :note, option_ids: [])
+    version = Integer(permitted[:base_revision].to_s, 10, exception: false)
+    return head :unprocessable_entity unless version && version.positive? && version <= 1_000_000
+    return head :unprocessable_entity if permitted[:option_id].present? && permitted[:option_ids].present?
+    selected = permitted[:option_id].present? ? [permitted[:option_id]] : Array(permitted[:option_ids]).reject(&:blank?)
+    discovery_service.save_answer!(source_digest: permitted[:source_digest],
+      base_revision: version, question_id: permitted[:question_id], selected: selected, note: permitted[:note].to_s)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.changed")
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    @snapshot = @profile.approved_snapshot
+    @capabilities = @snapshot ? @profile.professional_capabilities.where(snapshot_version: @snapshot.version).order(:domain) : []
+    @policy = @snapshot ? @profile.work_policies.find_by(snapshot_version: @snapshot.version) : nil
+    params[:workflow] = "profile_discovery"
+    load_discovery(question_id: permitted[:question_id])
+    @discovery_attempt = { "selected" => selected || [], "note" => permitted[:note].to_s.first(GuidedDiscovery::Plan::MAX_NOTE) }
+    flash.now[:alert] = t("wa_profile_discovery.invalid_answer")
+    render :practice, status: :unprocessable_entity
   end
 
   def cabinet
@@ -159,6 +186,20 @@ class OwnerSetupController < ApplicationController
   end
 
   private
+
+  def discovery_service
+    OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: @profile)
+  end
+
+  def load_discovery(question_id: params[:question_id])
+    @discovery = discovery_service.read
+    @discovery_questions = @discovery.dig("plan", "questions") || []
+    @discovery_answers = @discovery.dig("plan", "answers") || {}
+    return unless @discovery["state"] == "draft"
+    return if params[:review] == "1" && question_id.blank?
+    requested = question_id.presence || @discovery.dig("progress", "next_question_id")
+    @discovery_question = @discovery_questions.find { |card| card.fetch("id") == requested }
+  end
 
   def render_invalid_answer(key, choices, notes, unsure, message)
     @answers = @profile.owner_interview_answers.reload.index_by(&:section_key)

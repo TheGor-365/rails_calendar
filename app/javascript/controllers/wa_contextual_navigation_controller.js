@@ -18,7 +18,8 @@ export default class extends Controller {
       const response = event.detail?.fetchResponse
       if (this.pending && response?.succeeded && response.redirected && response.isHTML) {
         const url = response.location
-        if (url.origin === location.origin && url.pathname === new URL(this.form.action).pathname + "/edit") this.redirect = url
+        const destination = this.form.dataset.waRedirectPath || new URL(this.form.action).pathname + "/edit"
+        if (url.origin === location.origin && url.pathname === destination) this.redirect = url
       }
     }
     this.onEnd = event => {
