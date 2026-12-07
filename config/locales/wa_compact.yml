@@ -1,0 +1,36 @@
+ru:
+  wa_compact:
+    profile_empty: "Профиль не заполнен"
+    profile_incomplete: "Завершите заполнение профиля"
+    cabinet: "Личный кабинет"
+    email: "Почта"
+    client_privacy: "Черновики видны только вам. После отправки заявка доступна исполнителю. Алгоритмы и ИИ помогают её сформировать; передача данных ИИ — с разрешения."
+    card_count: "Карточки: %{count}"
+    recent: "Недавние записи"
+en:
+  wa_compact:
+    profile_empty: "Profile not completed"
+    profile_incomplete: "Complete your profile"
+    cabinet: "My account"
+    email: "Email"
+    client_privacy: "Drafts are private. Submitted requests are visible to your provider. App logic and AI can assist; sharing data with AI requires permission."
+    card_count: "Cards: %{count}"
+    recent: "Recent records"
+hy:
+  wa_compact:
+    profile_empty: "Պրոֆիլը լրացված չէ"
+    profile_incomplete: "Ավարտեք պրոֆիլի լրացումը"
+    cabinet: "Անձնական էջ"
+    email: "Էլ․ փոստ"
+    client_privacy: "Սևագրերը տեսանելի են միայն ձեզ։ Ուղարկված հայտը հասանելի է կատարողին։ Ալգորիթմներն ու ԱԲ-ն կարող են օգնել, իսկ տվյալների փոխանցումը ԱԲ-ին պահանջում է թույլտվություն։"
+    card_count: "Քարտեր՝ %{count}"
+    recent: "Վերջին գրառումները"
+es:
+  wa_compact:
+    profile_empty: "Perfil sin completar"
+    profile_incomplete: "Completa tu perfil"
+    cabinet: "Mi cuenta"
+    email: "Correo"
+    client_privacy: "Los borradores son privados. Las solicitudes enviadas son visibles para tu profesional. Los algoritmos y la IA pueden ayudar; compartir datos con la IA requiere permiso."
+    card_count: "Tarjetas: %{count}"
+    recent: "Registros recientes"
