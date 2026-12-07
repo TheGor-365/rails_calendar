@@ -108,6 +108,7 @@ class OwnerAiAssistantController < ApplicationController
     else
       redirect_to path, **messages
     end
+  end
 
   def owner_entries
     @profile ? @profile.ai_spend_entries.where(operation: OwnerAi::Composer::VERSION, status: "settled") :
