@@ -41,7 +41,7 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_equal "draft", @profile.reload.onboarding_state
     assert_empty first.reload.payload.fetch("answers")
     assert first.readonly?
-    assert_raises(ActiveRecord::ReadOnlyError) { first.update_column(:version, 8) }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { first.update_column(:version, 8) }
     assert_raises(ActiveRecord::ReadOnlyError) { first.destroy }
     assert_raises(Service::Conflict) { @service.save_answer!(**args.merge(selected: ["O-2"])) }
   end
