@@ -48,7 +48,10 @@ class AccountCabinetsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#client-cabinet h1", text: I18n.t("nav.client_home")
     assert_select ".ws-client-panel h2", text: I18n.t("client.panel_title")
-    assert_select ".ws-client-heading .rc-muted", text: I18n.t("client.description")
+    assert_select ".ws-client-heading .rc-muted", count: 0
+    assert_select ".wa-account-identity__address", text: @client.email, count: 1
+    assert_select ".wa-account-identity .wa-verified", count: 1
+    assert_select ".ws-client-heading .ws-account-chip", count: 0
     assert_select "header.app-header .rc-nav-group a[href=?]", client_home_path, count: 1
     assert_select "header.app-header .rc-nav-group a[href=?]", client_cabinet_path, count: 0
     assert_no_match(/cabinet-owner@example.test/, response.body)

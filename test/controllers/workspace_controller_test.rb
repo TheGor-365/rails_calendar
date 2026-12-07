@@ -16,6 +16,11 @@ class WorkspaceControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: "Workspace"
     assert_select ".ws-hub-metric", count: 3
+    assert_select ".ws-hub-metric small", count: 0
+    assert_select ".wa-account-identity__address", text: owner.email, count: 1
+    assert_select ".ws-hub-metrics.wa-card-rail__track", count: 1
+    assert_select "#owner-practice-progress .wa-profile-state", text: I18n.t("wa_compact.profile_empty")
+    assert_select ".ws-hub-empty", count: 0
     assert_select ".ws-hub-tools", count: 0
     assert_select ".ws-hub-header a[href=?]", admin_project_intakes_path, count: 1
     assert_select ".ws-hub-panel a[href=?]", consultations_path
@@ -63,6 +68,7 @@ class WorkspaceControllerTest < ActionDispatch::IntegrationTest
       assert_select "nav.rc-mobile-dock--client a[href=?]", client_calendar_path, count: 1
       assert_select "nav.rc-mobile-dock--client a[href=?]", addressed_client_invitations_path, count: 1
       assert_select "nav.rc-mobile-dock--client a[href=?]", new_client_request_path, count: 1
+      assert_select "nav.rc-mobile-dock--client a.rc-mobile-dock-item:nth-child(3).rc-mobile-dock-item--create[href=?]", new_client_request_path, count: 1
       assert_select "nav.rc-mobile-dock--client form[action=?]", sign_out_path, count: 0
     ensure
       ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = old_pilot

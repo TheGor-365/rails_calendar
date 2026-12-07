@@ -78,3 +78,7 @@
   .wa-account-identity, .wa-compact-action, .wa-compact-metric { transition: none !important; }
   .wa-card-rail__track { scroll-behavior: auto; }
 }
+
+.wa-compact-start .ws-account-aside { grid-template-columns: minmax(0, 1fr); }
+.wa-compact-start .wa-compact-metric > .wa-compact-icon { color: var(--ws-teal); font-size: 1.1rem; }
+.wa-compact-start .wa-compact-storefront .rc-action-label { margin-inline-start: .15rem; }
