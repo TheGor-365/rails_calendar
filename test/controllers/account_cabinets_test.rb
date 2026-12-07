@@ -33,7 +33,7 @@ class AccountCabinetsTest < ActionDispatch::IntegrationTest
     assert_no_match(/cabinet-client@example.test/, response.body)
     get workspace_path
     assert_response :success
-    assert_select "a[href=?]", owner_setup_path
+    assert_select "a[data-wa-page-dialog][href=?]", owner_practice_path(workflow: "profile_discovery")
 
     # Service management remains discoverable under the canonical Requests
     # area after removing duplicate app links from the cabinet.

@@ -1,7 +1,7 @@
 <div class="container ws-account-page my-4 my-sm-5" id="owner-cabinet">
   <% banner_actions = capture do %>
     <%= link_to rc_icon_label("person-vcard", t("account_hub.open_profile")), owner_practice_path, class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
-        <%= link_to rc_icon_label("stars", t("account_hub.interview")), owner_setup_path(step: "A"), class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
+        <%= owner_profile_fill_link %>
   <% end %>
   <% banner_metadata = capture do %>
     <div class="ws-account-meta">
@@ -121,7 +121,7 @@
         <%# Identity and account settings only: operational areas have canonical homes. %>
         <%= link_to owner_setup_path(step: "A"), class: "ws-account-tool", data: { wa_page_dialog: "frame" } do %>
           <span class="ws-account-tool-icon"><i class="bi bi-chat-square-dots" aria-hidden="true"></i></span>
-          <strong><%= t("account_hub.interview") %></strong><small><%= t("account_hub.interview_desc") %></small>
+          <strong><%= t("wa_profile_discovery.manual_it") %></strong>
           <span class="ws-account-tool-arrow"><i class="bi bi-arrow-up-right" aria-hidden="true"></i></span>
         <% end %>
         <%= link_to owner_capabilities_path, class: "ws-account-tool", data: { wa_page_dialog: "frame" } do %>

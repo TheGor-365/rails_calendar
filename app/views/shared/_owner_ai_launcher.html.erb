@@ -58,7 +58,7 @@
       <div class="wa-ai-dock__find-body">
         <%# Only the wired, allowlisted page navigator is presented here.
             File/date/task/archive provider plugins require independent server policies. %>
-        <%= form_with url: navigate_owner_ai_path, method: :post, class: "wa-ai-dock__navigation" do %>
+        <%= form_with url: navigate_owner_ai_path, method: :post, class: "wa-ai-dock__navigation", data: { action: "submit->wa-ai-dock#navigate", wa_navigation_error: t("wa_profile_discovery.navigation_error") } do %>
           <%= label_tag "wa-dock-command", t("owner_ai_assistant.navigate_label"), class: "visually-hidden" %>
           <%= text_field_tag :command, nil, id: "wa-dock-command", class: "rc-input",
                 maxlength: 120, required: true, placeholder: t("owner_ai_assistant.navigate_placeholder") %>
@@ -66,9 +66,11 @@
             <%= rc_icon_label("signpost-split", t("owner_ai_assistant.navigate_button")) %>
           <% end %>
         <% end %>
+        <p class="rc-hint mb-0" role="status" data-wa-navigation-status></p>
       </div>
     </details>
     <nav class="wa-ai-dock__links" aria-label="<%= t("owner_ai_assistant.navigation") %>">
+      <%= owner_profile_fill_link(css_class: "rc-action rc-action--quiet rc-action--small", full_label: true) %>
       <% if ClientRequestPilot.enabled?(request: request) %>
         <% if controller_name == "owner_invitation_drafts" && action_name == "composer" %>
           <a data-wa-task-plan-link data-wa-page-dialog="frame" hidden><i class="bi bi-diagram-3" aria-hidden="true"></i><%= t("task_plan.title") %></a>

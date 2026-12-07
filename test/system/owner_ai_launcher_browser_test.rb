@@ -47,6 +47,41 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
   ensure
     page.driver.browser.manage.window.resize_to(1400, 900)
   end
+  test "profile fill from workspace and floating navigation keeps the parent page" do
+    owner = make_test_owner("ai-profile-fill-browser@example.test")
+    visit sign_in_path
+    fill_in "Email address", with: owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+
+    find("#owner-practice-progress a[data-wa-navigation-action='profile_fill']").click
+    assert_selector "dialog.wa-page-dialog[open]"
+    assert_current_path workspace_path
+    within_frame(find("dialog.wa-page-dialog iframe")) do
+      assert_selector "#owner-practice #wa-profile-discovery"
+      assert_no_selector "#owner-setup"
+    end
+    find("dialog.wa-page-dialog [data-action='wa-page-dialog#close']").click
+    assert_no_selector "dialog.wa-page-dialog[open]"
+    assert_current_path workspace_path
+
+    visit owner_cabinet_path
+    find("#owner-ai-dock > summary").click
+    find("#owner-ai-dock .wa-ai-dock__find > summary").click
+    within(".wa-ai-dock__navigation") do
+      fill_in "wa-dock-command", with: "заполнить профиль"
+      click_button "Navigate"
+    end
+    assert_selector "dialog.wa-page-dialog[open]"
+    assert_current_path owner_cabinet_path
+    within_frame(find("dialog.wa-page-dialog iframe")) do
+      assert_selector "#wa-profile-discovery"
+    end
+    assert_equal 0, AiSpendEntry.count
+    assert_equal 0, OwnerInterviewAnswer.count
+  end
+
   test "bare service stem navigates from floating owner panel without AI consent or model call" do
     owner = make_test_owner("ai-navigation-stem-browser@example.test")
     approved_profile_for(owner)

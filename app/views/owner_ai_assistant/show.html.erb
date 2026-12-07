@@ -47,8 +47,12 @@
         <p class="rc-hint"><%= t("owner_ai_assistant.navigation_select_hint") %></p>
         <nav class="wa-ai-nav-results__links" aria-label="<%= t("owner_ai_assistant.navigation_results") %>">
           <% @navigation_result.candidates.each do |page| %>
-            <%= link_to page.path, class: "rc-action rc-action--quiet wa-ai-nav-results__link" do %>
-              <%= rc_icon_label("arrow-up-right", page.label) %>
+            <% if page.key == "profile_fill" %>
+              <%= owner_profile_fill_link(css_class: "rc-action rc-action--quiet wa-ai-nav-results__link", full_label: true) %>
+            <% else %>
+              <%= link_to page.path, class: "rc-action rc-action--quiet wa-ai-nav-results__link" do %>
+                <%= rc_icon_label("arrow-up-right", page.label) %>
+              <% end %>
             <% end %>
           <% end %>
         </nav>

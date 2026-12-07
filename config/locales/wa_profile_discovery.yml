@@ -1,0 +1,36 @@
+ru:
+  wa_profile_discovery:
+    fill: "Заполнить с ИИ"
+    fill_profile: "Заполнить профиль с ИИ"
+    title: "Заполнение профиля"
+    provider_off: "ИИ отключён. Адаптивное заполнение пока недоступно."
+    not_ready: "Адаптивное заполнение пока недоступно."
+    manual_it: "Ручная анкета (IT)"
+    navigation_error: "Не удалось открыть раздел."
+en:
+  wa_profile_discovery:
+    fill: "Fill with AI"
+    fill_profile: "Fill profile with AI"
+    title: "Profile completion"
+    provider_off: "AI is disabled. Adaptive profile completion is unavailable."
+    not_ready: "Adaptive profile completion is not yet available."
+    manual_it: "Manual questionnaire (IT)"
+    navigation_error: "Could not open the section."
+hy:
+  wa_profile_discovery:
+    fill: "Լրացնել ԱԲ-ով"
+    fill_profile: "Լրացնել պրոֆիլը ԱԲ-ով"
+    title: "Պրոֆիլի լրացում"
+    provider_off: "ԱԲ-ն անջատված է։ Հարմարվող լրացումը հասանելի չէ։"
+    not_ready: "Հարմարվող լրացումը դեռ հասանելի չէ։"
+    manual_it: "Ձեռքով հարցաթերթ (IT)"
+    navigation_error: "Չհաջողվեց բացել բաժինը։"
+es:
+  wa_profile_discovery:
+    fill: "Completar con IA"
+    fill_profile: "Completar perfil con IA"
+    title: "Completar perfil"
+    provider_off: "La IA está desactivada. La opción adaptativa no está disponible."
+    not_ready: "La opción adaptativa aún no está disponible."
+    manual_it: "Cuestionario manual (TI)"
+    navigation_error: "No se pudo abrir la sección."

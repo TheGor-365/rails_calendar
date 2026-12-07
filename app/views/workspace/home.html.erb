@@ -11,7 +11,7 @@
         <div><h2 class="h6 mb-1"><%= t("owner_setup.practice_title") %></h2>
           <p class="mb-0 wa-profile-state"><%= t((@practice_profile&.completed_sections || 0).zero? ? "wa_compact.profile_empty" : "wa_compact.profile_incomplete") %></p></div>
       </div>
-      <%= link_to rc_icon_label("stars", t("owner_setup.start_setup")), owner_setup_path, class: "rc-action rc-action--primary wa-compact-action" %>
+      <%= owner_profile_fill_link(css_class: "rc-action rc-action--primary wa-compact-action") %>
     </section>
   <% end %>
   <% metric_cards = capture do %>

@@ -1,6 +1,6 @@
 class OwnerAiAssistantController < ApplicationController
   before_action :require_owner!
-  before_action :load_context
+  before_action :load_context, except: :navigate
 
   def show
     @operation = OwnerAi::OperationRegistry.fetch(params[:operation]) ? params[:operation] : "service_copy"
@@ -75,22 +75,39 @@ class OwnerAiAssistantController < ApplicationController
   def navigate
     query = params[:command].is_a?(String) ? params[:command].strip : ""
     if query.blank? || query.length > 120 || query.match?(%r{https?://|www\.|[/\\]|[<>]}i)
-      return redirect_to owner_ai_assistant_path, alert: t("owner_ai_assistant.unknown_destination")
+      return navigation_response(owner_ai_assistant_path, alert: t("owner_ai_assistant.unknown_destination"))
     end
-    result = OwnerAi::Navigator.search(query, workspace: @workspace, admin: admin_signed_in?)
+    result = OwnerAi::Navigator.search(query, workspace: current_user.owner_workspace, admin: admin_signed_in?)
     case result.status
     when :match
-      redirect_to result.target.path
+      action = OwnerAi::OperationRegistry.navigation_action(result.target.key, actor: current_user)
+      if action
+        navigation_response(action.fetch(:path), action: action)
+      else
+        navigation_response(result.target.path)
+      end
     when :ambiguous
-      redirect_to owner_ai_assistant_path(nav_query: query),
-                  notice: t("owner_ai_assistant.navigation_choose")
+      navigation_response(owner_ai_assistant_path(nav_query: query),
+                          notice: t("owner_ai_assistant.navigation_choose"))
     else
-      redirect_to owner_ai_assistant_path(nav_query: query),
-                  alert: t("owner_ai_assistant.unknown_destination")
+      navigation_response(owner_ai_assistant_path(nav_query: query),
+                          alert: t("owner_ai_assistant.unknown_destination"))
     end
   end
 
   private
+
+  def navigation_response(path, action: nil, **messages)
+    if request.format.json?
+      if action
+        render json: { action: action.fetch(:action), presentation: action.fetch(:presentation), path: path }
+      else
+        messages.each { |key, value| flash[key] = value }
+        render json: { presentation: "legacy", path: path }
+      end
+    else
+      redirect_to path, **messages
+    end
 
   def owner_entries
     @profile ? @profile.ai_spend_entries.where(operation: OwnerAi::Composer::VERSION, status: "settled") :

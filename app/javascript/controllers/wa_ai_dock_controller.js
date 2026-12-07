@@ -27,6 +27,52 @@ export default class extends Controller {
     document.removeEventListener("turbo:before-cache", this.onBeforeCache)
   }
 
+  // A workflow response must match an existing server-rendered anchor.
+  // The canonical page dialog owns navigation and return, not this dock.
+  async navigate(event) {
+    event.preventDefault()
+    if (this.navigationPending) return
+    const form = event.target
+    const field = form.elements.namedItem("command")
+    const button = event.submitter || form.querySelector("button[type=submit]")
+    const status = this.element.querySelector("[data-wa-navigation-status]")
+    const source = location.href
+    const command = field.value
+    const current = () => form.isConnected && this.element.open &&
+      location.href === source && field.value === command &&
+      !document.querySelector("dialog[open]")
+    const body = new FormData(form)
+    this.navigationPending = true
+    if (button) button.disabled = true
+    if (status) status.textContent = ""
+    try {
+      const response = await fetch(form.action, {
+        method: "POST", body, credentials: "same-origin", redirect: "error",
+        headers: { Accept: "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content || "" }
+      })
+      if (!response.ok) throw new Error("navigation")
+      const result = await response.json()
+      if (!current()) return
+      const url = new URL(result.path, location.href)
+      if (url.origin !== location.origin || !["http:", "https:"].includes(url.protocol)) throw new Error("destination")
+      if (result.presentation === "workflow") {
+        const link = Array.from(this.element.querySelectorAll("a[data-wa-navigation-action][data-wa-page-dialog]"))
+          .find(candidate => candidate.dataset.waNavigationAction === result.action && candidate.href === url.href)
+        if (!link) throw new Error("unregistered workflow")
+        link.click()
+      } else if (result.presentation === "legacy") {
+        window.location.assign(url.href)
+      } else {
+        throw new Error("presentation")
+      }
+    } catch (_) {
+      if (current() && status) status.textContent = form.dataset.waNavigationError
+    } finally {
+      this.navigationPending = false
+      if (button?.isConnected) button.disabled = false
+    }
+  }
+
   async confirmPaid(event) {
     const form = event.target
     if (this.approvedForm === form) {

@@ -401,7 +401,7 @@ class OwnerAiAssistantTest < ActionDispatch::IntegrationTest
 
       get owner_practice_path
       assert_response :success
-      assert_select "a[href=?]", owner_ai_assistant_path(operation: "client_reply")
+      assert_select "a[data-wa-navigation-action='profile_fill'][href=?]", owner_practice_path(workflow: "profile_discovery")
 
       get owner_capabilities_path
       assert_response :success
