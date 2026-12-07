@@ -1,5 +1,12 @@
 ru:
   wa_profile_discovery:
+    refresh_hint: "Обновление начнёт новый черновик на актуальном контексте. Прежние ответы сохранятся в истории, но не будут автоматически перенесены. Списаний нет."
+    refresh: "Обновить черновик без списания"
+    refreshed: "Черновик обновлён. Прежняя версия сохранена в истории."
+    recover_hint: "Сохранённый результат ИИ можно восстановить без нового запроса и списания."
+    recover: "Восстановить результат"
+    recovered: "Результат восстановлен без нового запроса."
+    recovery_unavailable: "Нет доступного результата для текущей версии."
     changed: "Контекст изменился. Сохранённая история недоступна для редактирования до обновления черновика."
     invalid_answer: "Выберите допустимый вариант. Для собственного ответа добавьте пояснение."
     review_ready: "Черновик готов к проверке. Профиль не утверждён."
@@ -17,6 +24,13 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    refresh_hint: "Refreshing starts a new draft with current context. Previous answers remain in history but are not automatically carried over. No charge."
+    refresh: "Refresh draft without charge"
+    refreshed: "Draft refreshed. Previous revision retained in history."
+    recover_hint: "A saved AI result can be restored without a new request or charge."
+    recover: "Restore saved result"
+    recovered: "Result restored without a new request."
+    recovery_unavailable: "No recoverable result for the current revision."
     changed: "Context changed. Saved history cannot be edited until the draft is refreshed."
     invalid_answer: "Choose a valid option. Add a note for a custom answer."
     review_ready: "Draft ready for review. Profile is not approved."
@@ -34,6 +48,13 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    refresh_hint: "Թարմացումը սկսում է նոր սևագիր արդի համատեքստով։ Նախորդ պատասխանները մնում են պատմության մեջ, բայց ինքնաբերաբար չեն փոխանցվում։ Առանց վճարի։"
+    refresh: "Թարմացնել սևագիրն առանց վճարի"
+    refreshed: "Սևագիրը թարմացվել է։ Նախորդ տարբերակը պահպանվել է պատմության մեջ։"
+    recover_hint: "Պահված ԱԲ արդյունքը հնարավոր է վերականգնել առանց նոր հարցման կամ վճարի։"
+    recover: "Վերականգնել արդյունքը"
+    recovered: "Արդյունքը վերականգնվել է առանց նոր հարցման։"
+    recovery_unavailable: "Ընթացիկ տարբերակի համար վերականգնվող արդյունք չկա։"
     changed: "Համատեքստը փոխվել է։ Պահված պատմությունը հնարավոր չէ խմբագրել մինչև սևագրի թարմացումը։"
     invalid_answer: "Ընտրեք թույլատրելի տարբերակ։ Սեփական պատասխանի համար ավելացրեք նշում։"
     review_ready: "Սևագիրը պատրաստ է վերանայման։ Պրոֆիլը հաստատված չէ։"
@@ -51,6 +72,13 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    refresh_hint: "Actualizar inicia un nuevo borrador con el contexto actual. Las respuestas anteriores se conservan en el historial, pero no se transfieren automáticamente. Sin coste."
+    refresh: "Actualizar borrador sin coste"
+    refreshed: "Borrador actualizado. La revisión anterior se conserva en el historial."
+    recover_hint: "Un resultado de IA guardado puede recuperarse sin una nueva solicitud ni coste."
+    recover: "Recuperar resultado"
+    recovered: "Resultado recuperado sin una nueva solicitud."
+    recovery_unavailable: "No hay un resultado recuperable para la revisión actual."
     changed: "El contexto ha cambiado. El historial guardado no se puede editar hasta actualizar el borrador."
     invalid_answer: "Elige una opción válida. Añade una nota para una respuesta personalizada."
     review_ready: "Borrador listo para revisar. El perfil no está aprobado."

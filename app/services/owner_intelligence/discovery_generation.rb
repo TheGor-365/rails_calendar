@@ -4,7 +4,7 @@ require "json"
 module OwnerIntelligence
   # One explicitly authorized round, not an autonomous loop. The existing
   # ledger holds the exact result; attachment revalidates the current source.
-  # No HTTP/controller exposure until the UI and cost-continuity gates pass.
+  # Only free recovery has HTTP exposure; paid generation is still gated.
   class DiscoveryGeneration
     class Unavailable < StandardError; end
     VERSION = "professional_discover_v1".freeze
@@ -50,21 +50,11 @@ module OwnerIntelligence
     def generate!(source_digest:, base_revision:, locale:, paid_consent:)
       raise Unavailable, "Explicit authorization required" unless paid_consent == true
       raise Unavailable, "Profile discovery provider disabled" unless self.class.enabled?
-      base = @discovery.generation_context!(source_digest: source_digest, base_revision: base_revision, locale: locale)
-      plan = base.fetch("plan")
-      sources = base.fetch("sources")
-      input = JSON.generate(
-        "locale" => locale,
-        "sources" => sources.map { |source| source.slice("id", "status", "facts") },
-        "questions_and_answers" => plan.fetch("questions").map do |card|
-          { "id" => card.fetch("id"), "question" => card.fetch("text"),
-            "options" => card.fetch("options"), "answer" => plan.fetch("answers")[card.fetch("id")] }
-        end,
-        "remaining_card_capacity" => GuidedDiscovery::Plan::MAX_QUESTIONS - plan.fetch("questions").size
-      )
-      raise Unavailable, "Discovery context too large" if input.bytesize > MAX_INPUT_BYTES
-      fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id,
-        source_digest, base_revision, locale, SYSTEM, input])
+      prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+      plan = prepared.fetch(:plan)
+      sources = prepared.fetch(:sources)
+      input = prepared.fetch(:input)
+      fingerprint = prepared.fetch(:fingerprint)
       # Serialize the pre-reservation check with profile edits, never hold a
       # database lock during a network call. Ledger uniqueness blocks duplicates.
       entry = nil
@@ -87,12 +77,7 @@ module OwnerIntelligence
           "base_revision" => base_revision, "locale" => locale
         })
       end
-      result = entry.reload.result
-      unless result["source_digest"] == source_digest && result["base_revision"] == base_revision && result["locale"] == locale
-        raise Unavailable, "Result binding invalid"
-      end
-      @discovery.append_round!(source_digest: source_digest, base_revision: base_revision,
-        locale: locale, proposal: result.fetch("proposal"))
+      attach!(entry, source_digest: source_digest, base_revision: base_revision, locale: locale)
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid
       raise
     rescue GuidedDiscovery::Plan::Invalid, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked,
@@ -103,7 +88,67 @@ module OwnerIntelligence
       raise Unavailable, "Professional discovery unavailable"
     end
 
+    # Free and read-only. Exact fingerprint, current owner/profile, operation,
+    # model, locale, source and revision are all required. No ledger reserve.
+    def recoverable?(source_digest:, base_revision:, locale:)
+      prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+      entry = settled_entry(prepared.fetch(:fingerprint))
+      entry && bound_result?(entry.result, source_digest: source_digest, base_revision: base_revision, locale: locale) ? true : false
+    rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable
+      false
+    end
+
+    # This intentionally works with the provider disabled. A settled request
+    # is never sent again. Do not allow a browser to choose an entry or payload.
+    def recover!(source_digest:, base_revision:, locale:)
+      @profile.with_lock do
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+        entry = settled_entry(prepared.fetch(:fingerprint))
+        raise Unavailable, "No recoverable result" unless entry
+        attach!(entry, source_digest: source_digest, base_revision: base_revision, locale: locale)
+      end
+    end
+
     private
+
+    def prepare(source_digest:, base_revision:, locale:)
+      base = @discovery.generation_context!(source_digest: source_digest, base_revision: base_revision, locale: locale)
+      plan = base.fetch("plan")
+      sources = base.fetch("sources")
+      input = JSON.generate(
+        "locale" => locale,
+        "sources" => sources.map { |source| source.slice("id", "status", "facts") },
+        "questions_and_answers" => plan.fetch("questions").map do |card|
+          { "id" => card.fetch("id"), "question" => card.fetch("text"),
+            "options" => card.fetch("options"), "answer" => plan.fetch("answers")[card.fetch("id")] }
+        end,
+        "remaining_card_capacity" => GuidedDiscovery::Plan::MAX_QUESTIONS - plan.fetch("questions").size
+      )
+      raise Unavailable, "Discovery context too large" if input.bytesize > MAX_INPUT_BYTES
+      fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id,
+        source_digest, base_revision, locale, SYSTEM, input])
+      { plan: plan, sources: sources, input: input, fingerprint: fingerprint }
+    end
+
+    def settled_entry(fingerprint)
+      @profile.ai_spend_entries.find_by(operation: VERSION, model: Grok::MODEL,
+        request_digest: fingerprint, status: "settled", project_intake_id: nil, invitation_draft_session_id: nil)
+    end
+
+    def bound_result?(result, source_digest:, base_revision:, locale:)
+      result.is_a?(Hash) && result["source_digest"] == source_digest &&
+        result["base_revision"] == base_revision && result["locale"] == locale &&
+        result["proposal"].is_a?(Hash)
+    end
+
+    def attach!(entry, source_digest:, base_revision:, locale:)
+      result = entry.reload.result
+      unless entry.status == "settled" && bound_result?(result, source_digest: source_digest, base_revision: base_revision, locale: locale)
+        raise Unavailable, "Result binding invalid"
+      end
+      @discovery.append_round!(source_digest: source_digest, base_revision: base_revision,
+        locale: locale, proposal: result.fetch("proposal"))
+    end
 
     def request(input)
       endpoint = Grok::ENDPOINT

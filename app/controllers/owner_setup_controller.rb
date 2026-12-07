@@ -165,6 +165,31 @@ class OwnerSetupController < ApplicationController
     render :practice, status: :unprocessable_entity
   end
 
+  def refresh_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version && version.positive?
+    return head :unprocessable_entity unless params[:confirmation] == "1"
+    discovery_service.refresh_stale!(source_digest: params[:source_digest], base_revision: version)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.refreshed"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.changed")
+  end
+
+  def recover_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version
+    discovery_generation.recover!(source_digest: params[:source_digest], base_revision: version,
+      locale: params[:discovery_locale])
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.recovered"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::DiscoveryGeneration::Unavailable
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.recovery_unavailable")
+  end
+
   def cabinet
     @snapshot = @profile.approved_snapshot
     @answered_count = @profile.completed_sections
@@ -191,10 +216,27 @@ class OwnerSetupController < ApplicationController
     OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: @profile)
   end
 
+  def discovery_generation
+    OwnerIntelligence::DiscoveryGeneration.new(owner: current_user, profile: @profile)
+  end
+
+  def discovery_base_revision
+    raw = params[:base_revision]
+    version = Integer(raw.to_s, 10, exception: false)
+    version if version && version.between?(0, 1_000_000)
+  end
+
   def load_discovery(question_id: params[:question_id])
     @discovery = discovery_service.read
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
+    @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
+    @discovery_recoverable = false
+    if @discovery["state"] != "stale" && !@discovery.dig("progress", "next_question_id") &&
+        !@discovery.dig("progress", "generation_complete")
+      @discovery_recoverable = discovery_generation.recoverable?(source_digest: @discovery.fetch("source_digest"),
+        base_revision: @discovery.fetch("revision"), locale: @discovery_locale)
+    end
     return unless @discovery["state"] == "draft"
     return if params[:review] == "1" && question_id.blank?
     requested = question_id.presence || @discovery.dig("progress", "next_question_id")

@@ -22,6 +22,25 @@ module OwnerIntelligence
       end
     end
 
+    # Explicitly rebase an outdated draft. Preserve its immutable history and
+    # monotonically increasing question IDs; never silently transfer answers
+    # or proposals from a source that is no longer current.
+    def refresh_stale!(source_digest:, base_revision:)
+      scoped do |context, row|
+        unless row && source_digest == context.fetch("digest") && base_revision.is_a?(Integer) &&
+            base_revision == row.version && row.source_digest != source_digest
+          raise Conflict, "No matching stale discovery"
+        end
+        plan = GuidedDiscovery::Plan.empty(locale: row.payload.fetch("locale")).merge(
+          "next_id" => row.payload.fetch("next_id"),
+          "source_manifest" => context.fetch("sources").map { |source| source.except("facts") },
+          "supersedes_revision" => row.version)
+        persist!(row, context, plan)
+      end
+    rescue GuidedDiscovery::Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
     def generation_context!(source_digest:, base_revision:, locale:)
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)

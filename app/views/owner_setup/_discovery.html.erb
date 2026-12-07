@@ -6,6 +6,10 @@
   </div>
   <% if @discovery["state"] == "stale" %>
     <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.changed") %></p>
+    <p class="rc-hint"><%= t("wa_profile_discovery.refresh_hint") %></p>
+    <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.refresh")), refresh_owner_discovery_path,
+          method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), confirmation: "1" },
+          class: "rc-action rc-action--quiet" %>
   <% elsif @discovery_questions.empty? %>
     <p role="status" class="rc-hint mb-0"><%= t(OwnerIntelligence::DiscoveryGeneration.enabled? ? "wa_profile_discovery.not_ready" : "wa_profile_discovery.provider_off") %></p>
   <% else %>
@@ -96,6 +100,14 @@
         <% end %>
       </div>
     </details>
+  <% end %>
+  <% if @discovery_recoverable && !@discovery_question %>
+    <div class="mt-3">
+      <p class="rc-hint"><%= t("wa_profile_discovery.recover_hint") %></p>
+      <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.recover")), recover_owner_discovery_path,
+            method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), discovery_locale: @discovery_locale },
+            class: "rc-action rc-action--primary" %>
+    </div>
   <% end %>
   <div class="mt-3">
     <%= link_to rc_icon_label("person-badge", t("owner_setup.my_practice")), owner_practice_path, class: "rc-action rc-action--quiet" %>

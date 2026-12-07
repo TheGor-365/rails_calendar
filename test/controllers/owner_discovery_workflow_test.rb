@@ -55,6 +55,35 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "explicit stale refresh is free, history is preserved and replay denied" do
+    login(@owner)
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "New source")
+    stale = @service.read
+    args = { source_digest: stale.fetch("source_digest"), base_revision: stale.fetch("revision") }
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count"] do
+      get workflow
+      assert_select "form[action=?]", refresh_owner_discovery_path
+      assert_select "#contextual-decision-form", count: 0
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        post refresh_owner_discovery_path, params: args
+        assert_response :unprocessable_entity
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        post refresh_owner_discovery_path, params: args.merge(confirmation: "1")
+        assert_redirected_to workflow
+      end
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        post refresh_owner_discovery_path, params: args.merge(confirmation: "1")
+        assert_redirected_to workflow
+        post recover_owner_discovery_path, params: args.merge(discovery_locale: "en")
+        assert_redirected_to workflow
+      end
+    end
+    assert_equal 2, @service.read.fetch("revision")
+    assert_empty @service.read.dig("plan", "questions")
+    assert_equal 2, @profile.professional_discovery_revisions.first.payload.fetch("questions").size
+  end
+
   test "invalid custom and stale or foreign requests do not change answers" do
     login(@owner)
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do

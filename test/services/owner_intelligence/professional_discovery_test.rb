@@ -66,6 +66,32 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "refresh of stale source preserves revision history without carrying outdated answers" do
+    source = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: source, base_revision: 0, locale: "en", proposal: proposal)
+    prior = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    current = @service.read
+    assert_equal "stale", current.fetch("state")
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count"] do
+      refreshed = nil
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        refreshed = @service.refresh_stale!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"))
+      end
+      assert_equal prior.version, refreshed.payload.fetch("supersedes_revision")
+      assert_equal "Portraits", prior.reload.payload.dig("answers", "Q-1", "note")
+      assert_empty refreshed.payload.fetch("answers")
+      assert_empty refreshed.payload.fetch("questions")
+      assert_equal 2, refreshed.payload.fetch("next_id")
+      assert_raises(Service::Conflict) do
+        @service.refresh_stale!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"))
+      end
+      next_round = @service.append_round!(source_digest: refreshed.source_digest, base_revision: refreshed.version,
+        locale: "en", proposal: proposal)
+      assert_equal "Q-2", next_round.payload.fetch("questions").sole.fetch("id")
+    end
+  end
+
   test "approved facts are scoped self-reports without private summary" do
     _, _, snapshot, = approved_profile_for(@owner)
     context = @service.read

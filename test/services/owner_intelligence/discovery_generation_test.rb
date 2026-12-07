@@ -104,6 +104,38 @@ class ProfessionalDiscoveryGenerationTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
   end
 
+  test "settled result can be recovered for exact revision with provider off and no new charge" do
+    requests = []
+    args = arguments
+    adapter_discovery = @service.instance_variable_get(:@discovery)
+    interrupted = ->(**_params) { raise Discovery::Conflict, "Synthetic interruption after settlement" }
+    mock_provider(proposal, requests) do
+      adapter_discovery.stub(:append_round!, interrupted) do
+        assert_raises(Discovery::Conflict) { @service.generate!(**args) }
+      end
+    end
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 0, @discovery.read.fetch("revision")
+    recovery = args.except(:paid_consent)
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+          assert @service.recoverable?(**recovery)
+          refute @service.recoverable?(**recovery.merge(locale: "ru"))
+          assert_raises(Generation::Unavailable) { @service.recover!(**recovery.merge(locale: "ru")) }
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            assert_equal 1, @service.recover!(**recovery).version
+          end
+          refute @service.recoverable?(**recovery)
+          assert_raises(Discovery::Conflict) { @service.recover!(**recovery) }
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal "settled", entry.reload.status
+  end
+
   test "a completed round can report no further gaps without profile approval" do
     requests = []
     mock_provider(proposal, requests) { @service.generate!(**arguments) }
