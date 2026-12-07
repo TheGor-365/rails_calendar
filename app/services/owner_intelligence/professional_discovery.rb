@@ -22,6 +22,20 @@ module OwnerIntelligence
       end
     end
 
+    def generation_context!(source_digest:, base_revision:, locale:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        plan = row&.payload || GuidedDiscovery::Plan.empty(locale: locale)
+        raise Invalid, "Locale has changed" unless plan.fetch("locale") == locale
+        progress = GuidedDiscovery::Plan.progress(plan)
+        raise Invalid, "Discovery cannot continue" if progress.fetch("remaining").positive? || progress.fetch("generation_complete")
+        { "plan" => plan, "sources" => context.fetch("sources"), "source_digest" => source_digest,
+          "base_revision" => base_revision }
+      end
+    rescue GuidedDiscovery::Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Accepts a validated provider-shaped candidate from trusted server code.
     # No browser-supplied plan application route. Source identity and base
     # revision must have been captured before generation by the caller.

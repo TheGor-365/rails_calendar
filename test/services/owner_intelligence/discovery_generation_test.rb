@@ -1,0 +1,118 @@
+require "test_helper"
+require_relative "../../support/owner_service_catalogue_test_data"
+
+class ProfessionalDiscoveryGenerationTest < ActiveSupport::TestCase
+  include OwnerServiceCatalogueTestData
+  Generation = OwnerIntelligence::DiscoveryGeneration
+  Discovery = OwnerIntelligence::ProfessionalDiscovery
+
+  setup do
+    owner = make_test_owner("discovery-generation@example.test")
+    @profile = owner.create_owner_workspace!.create_professional_profile!
+    @service = Generation.new(owner: owner, profile: @profile)
+    @discovery = Discovery.new(owner: owner, profile: @profile)
+    @old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+  end
+
+  teardown do
+    ENV["XAI_API_KEY"] = @old_key
+  end
+
+  def arguments
+    current = @discovery.read
+    { source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"),
+      locale: "en", paid_consent: true }
+  end
+
+  def proposal
+    { "questions" => [{ "text" => "Which professional fields do you work in?",
+      "options" => ["Photography", "Software engineering"], "multiple" => true, "source_ids" => [] }] }
+  end
+
+  def mock_provider(result, requests, before_response: nil)
+    response = Struct.new(:code, :body).new("200", JSON.generate(
+      status: "completed", id: "response-fictional",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }
+    ))
+    http = Object.new
+    http.define_singleton_method(:request) do |req|
+      requests << JSON.parse(req.body)
+      before_response&.call
+      response
+    end
+    Generation.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) { yield }
+    end
+  end
+
+  test "provider off and missing explicit consent do not reserve or write" do
+    requests = []
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+      Generation.stub(:enabled?, false) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**arguments) }
+      end
+      mock_provider(proposal, requests) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**arguments.merge(paid_consent: "true")) }
+      end
+    end
+    assert_empty requests
+  end
+
+  test "one mock round persists validated cards and exact replay does not bill" do
+    requests = []
+    args = arguments
+    mock_provider(proposal, requests) do
+      assert_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"], 1 do
+        row = @service.generate!(**args)
+        assert_equal 1, row.version
+        assert_equal "Photography", row.payload.fetch("questions").first.fetch("options").first.fetch("label")
+        assert_raises(Discovery::Conflict) { @service.generate!(**args) }
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal [], requests.first.fetch("tools")
+    assert_equal false, requests.first.fetch("store")
+    assert_equal "settled", @profile.ai_spend_entries.sole.status
+    assert_equal "draft", @profile.reload.onboarding_state
+  end
+
+  test "invalid model output is not persisted and uncertain charge is not retried" do
+    requests = []
+    bad = proposal
+    bad["questions"].first["source_ids"] = ["foreign"]
+    mock_provider(bad, requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        2.times { assert_raises(Generation::Unavailable) { @service.generate!(**arguments) } }
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal "uncertain", @profile.ai_spend_entries.sole.status
+  end
+
+  test "source changed during provider response preserves charge but denies attachment" do
+    requests = []
+    mutate = -> { @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "New legacy source") }
+    args = arguments
+    mock_provider(proposal, requests, before_response: mutate) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_raises(Discovery::Conflict) { @service.generate!(**args) }
+      end
+    end
+    assert_equal "settled", @profile.ai_spend_entries.sole.status
+    assert_equal 1, requests.size
+  end
+
+  test "a completed round can report no further gaps without profile approval" do
+    requests = []
+    mock_provider(proposal, requests) { @service.generate!(**arguments) }
+    current = @discovery.read
+    @discovery.save_answer!(source_digest: current.fetch("source_digest"),
+      base_revision: current.fetch("revision"), question_id: "Q-1", selected: ["O-1"], note: "")
+    mock_provider({ "questions" => [] }, requests) { @service.generate!(**arguments) }
+    assert @discovery.read.dig("progress", "generation_complete")
+    assert_equal "draft", @profile.reload.onboarding_state
+    assert_equal 2, requests.size
+  end
+end

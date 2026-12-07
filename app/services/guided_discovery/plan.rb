@@ -39,13 +39,18 @@ module GuidedDiscovery
       require_plan!(plan)
       raise Invalid, "Unanswered questions" unless plan.fetch("questions").all? { |q| plan.fetch("answers").key?(q.fetch("id")) }
       unless proposal.is_a?(Hash) && proposal.keys == ["questions"] &&
-          proposal["questions"].is_a?(Array) && proposal["questions"].size.between?(1, MAX_BATCH) &&
+          proposal["questions"].is_a?(Array) && proposal["questions"].size.between?(0, MAX_BATCH) &&
           plan.fetch("questions").size + proposal["questions"].size <= MAX_QUESTIONS &&
           plan.fetch("next_id") + proposal["questions"].size - 1 <= MAX_ID
         raise Invalid, "Invalid question round"
       end
       previous = plan.fetch("questions")
       answers = plan.fetch("answers")
+      raise Invalid, "Discovery already complete" if plan["generation_complete"] == true
+      if proposal.fetch("questions").empty?
+        raise Invalid, "Initial discovery cannot be empty" if previous.empty?
+        return plan.merge("generation_complete" => true, "needs_followup" => false)
+      end
       allowed = source_ids + answers.keys
       used_text = previous.map { |q| q.fetch("text").downcase }
       next_id = plan.fetch("next_id")
@@ -101,7 +106,7 @@ module GuidedDiscovery
         answers.delete(q.fetch("id")) unless valid
         valid
       end
-      plan.merge("questions" => retained, "answers" => answers,
+      plan.merge("questions" => retained, "answers" => answers, "generation_complete" => false,
         "needs_followup" => plan.fetch("needs_followup") || retained.size < plan.fetch("questions").size)
     end
 
@@ -113,6 +118,7 @@ module GuidedDiscovery
       { "answered" => answered, "total" => total, "remaining" => total - answered,
         "unresolved" => answers.count { |_, a| (a.fetch("selected") & SPECIAL).any? },
         "needs_followup" => plan.fetch("needs_followup"),
+        "generation_complete" => plan["generation_complete"] == true,
         "reviewable" => total.positive? && answered == total && !plan.fetch("needs_followup"),
         "next_question_id" => plan.fetch("questions").find { |q| !answers.key?(q.fetch("id")) }&.fetch("id") }
     end
