@@ -1,5 +1,6 @@
 ru:
   wa_profile_discovery:
+    capacity_exhausted: "Достигнут лимит вопросов. Сохранённые ответы доступны для проверки; новый платный раунд не предлагается. Это не означает завершения интервью или утверждения профиля."
     history: "История ревизий"
     current_draft: "Текущий черновик"
     history_readonly: "Исторический черновик только для чтения. Это не утверждённый профиль и не актуальные факты."
@@ -35,6 +36,7 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    capacity_exhausted: "Question limit reached. Saved answers remain available for review; no new paid round is offered. This does not mean discovery is complete or the profile approved."
     history: "Revision history"
     current_draft: "Current draft"
     history_readonly: "Read-only historical draft. Not an approved profile or current facts."
@@ -70,6 +72,7 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    capacity_exhausted: "Հարցերի սահմանաչափը սպառվել է։ Պահված պատասխանները հասանելի են վերանայման համար։ Նոր վճարովի փուլ չի առաջարկվում։ Սա չի նշանակում հարցազրույցի ավարտ կամ պրոֆիլի հաստատում։"
     history: "Տարբերակների պատմություն"
     current_draft: "Ընթացիկ սևագիր"
     history_readonly: "Պատմական սևագիր՝ միայն կարդալու համար։ Սա հաստատված պրոֆիլ կամ արդի փաստեր չեն։"
@@ -105,6 +108,7 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    capacity_exhausted: "Se alcanzó el límite de preguntas. Las respuestas guardadas siguen disponibles para revisión; no se ofrece otra ronda de pago. Esto no significa que la entrevista haya terminado ni que el perfil esté aprobado."
     history: "Historial de revisiones"
     current_draft: "Borrador actual"
     history_readonly: "Borrador histórico de solo lectura. No es un perfil aprobado ni hechos actuales."

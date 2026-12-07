@@ -44,6 +44,17 @@ class GuidedDiscoveryPlanTest < ActiveSupport::TestCase
     assert_equal Plan.digest({"b" => 1, "a" => 2}), Plan.digest({"a" => 2, "b" => 1})
   end
 
+  test "monotonic question id cap also bounds future rounds after invalidation" do
+    empty = Plan.empty(locale: "en").merge("next_id" => Plan::MAX_ID)
+    assert_equal 1, Plan.remaining_capacity(empty)
+    plan = Plan.append(empty, proposal: proposal("Final available identifier?", ["One", "Two"]), source_ids: [])
+    assert_equal 0, Plan.remaining_capacity(plan)
+    assert Plan.progress(plan).fetch("capacity_exhausted")
+    refute Plan.progress(plan).fetch("generation_complete")
+    answered = Plan.answer(plan, question_id: "Q-#{Plan::MAX_ID}", selected: ["O-1"], note: "")
+    assert_raises(Plan::Invalid) { Plan.append(answered, proposal: proposal("Extra?", ["A", "B"]), source_ids: []) }
+  end
+
   test "changing a source invalidates dependent descendants but not unrelated answers" do
     first = Plan.append(Plan.empty(locale: "en"), proposal: proposal("Profession?", ["Developer", "Designer"]), source_ids: [])
     first = Plan.answer(first, question_id: "Q-1", selected: ["O-1"], note: "")

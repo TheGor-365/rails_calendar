@@ -150,6 +150,33 @@ class ProfessionalDiscoveryGenerationTest < ActiveSupport::TestCase
     assert_equal "settled", entry.reload.status
   end
 
+  test "capacity exhaustion blocks new paid requests before reservation or quota" do
+    3.times do |batch|
+      current = @discovery.read
+      cards = 6.times.map do |index|
+        { "text" => "Fictional work question #{batch * 6 + index}?", "options" => ["Yes", "No"], "multiple" => false, "source_ids" => [] }
+      end
+      @discovery.append_round!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"),
+        locale: "en", proposal: { "questions" => cards })
+      6.times do
+        current = @discovery.read
+        @discovery.save_answer!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"),
+          question_id: current.dig("progress", "next_question_id"), selected: ["O-1"], note: "")
+      end
+    end
+    assert @discovery.read.dig("progress", "capacity_exhausted")
+    refute @discovery.read.dig("progress", "generation_complete")
+    requests = []
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+        refute @service.available?(**arguments.except(:paid_consent))
+        assert_raises(Generation::Unavailable) { @service.generate!(**arguments) }
+      end
+    end
+    assert_empty requests
+    assert_equal "draft", @profile.reload.onboarding_state
+  end
+
   test "a completed round can report no further gaps without profile approval" do
     requests = []
     mock_provider(proposal, requests) { @service.generate!(**arguments) }

@@ -26,7 +26,10 @@ en:
     from: "From"
     to: "To"
     live_hint: "Instant filtering, no page reload"
+    discovery_slice: "Latest 30 profile revisions. Open the full history for older versions."
+    discovery_readonly: "Read-only draft"
     kinds:
+      profile_discovery: "Profile draft revisions"
       all: "All"
       invitation: "Invitations"
       ai: "AI results"

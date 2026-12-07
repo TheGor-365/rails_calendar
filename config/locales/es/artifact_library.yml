@@ -26,7 +26,10 @@ es:
     from: "Desde"
     to: "Hasta"
     live_hint: "Búsqueda instantánea sin recargar"
+    discovery_slice: "Últimas 30 revisiones del perfil. Abre el historial completo para ver versiones anteriores."
+    discovery_readonly: "Borrador de solo lectura"
     kinds:
+      profile_discovery: "Revisiones del borrador de perfil"
       all: "Todos"
       invitation: "Invitaciones"
       ai: "Resultados de IA"

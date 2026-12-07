@@ -14,7 +14,7 @@
         <h2><i class="bi bi-funnel" aria-hidden="true"></i> <%= t("artifact_library.filters") %></h2>
         <p class="wa-library__side-caption"><%= t("artifact_library.category") %></p>
         <div class="wa-library__category-list">
-          <% icons = { "all" => "collection", "invitation_draft" => "file-earmark-text", "invitation" => "send-check", "ai" => "stars", "requirements" => "list-check", "conversation" => "chat-dots", "service" => "boxes" } %>
+          <% icons = { "all" => "collection", "invitation_draft" => "file-earmark-text", "invitation" => "send-check", "ai" => "stars", "requirements" => "list-check", "conversation" => "chat-dots", "service" => "boxes", "profile_discovery" => "person-badge" } %>
           <% @library_kinds.each do |kind| %>
             <% icon = icons.fetch(kind); count = kind == "all" ? @artifacts.size : @kind_counts[kind].to_i %>
             <button class="wa-library__category" type="button" data-wa-library-target="chip" data-action="click->wa-library#setKind"
@@ -85,8 +85,25 @@
           <%= link_to t("invitation_workspace.history_all_drafts"), owner_invitation_history_path, class: "rc-action rc-action--quiet rc-action--small" %>
         </p>
       <% end %>
+      <% if @library_kinds.include?("profile_discovery") %>
+        <p class="rc-hint d-flex align-items-center flex-wrap gap-2 mb-3">
+          <span><%= t("artifact_library.discovery_slice") %></span>
+          <%= link_to t("wa_profile_discovery.history"), owner_practice_path(workflow: "profile_discovery", history: 1), class: "rc-action rc-action--quiet rc-action--small" %>
+        </p>
+      <% end %>
       <div class="wa-requests__records">
         <% @artifacts.each do |item| %>
+          <% if item[:kind] == "profile_discovery" %>
+            <div class="wa-library__record" data-wa-library-target="item" data-kind="profile_discovery"
+                 data-date="<%= item[:created_at].to_date.iso8601 %>"
+                 data-search="<%= [item[:title], t("artifact_library.kinds.profile_discovery")].join(" ") %>"
+                 data-discovery-revision-id="<%= item[:id] %>">
+              <%= render "owner_invitation_drafts/record_link", title: item[:title], path: item[:path],
+                    state_label: t("artifact_library.discovery_readonly"),
+                    metadata: ["#{t("artifact_library.date")}: #{rc_local_datetime(item[:created_at])}"] %>
+            </div>
+            <% next %>
+          <% end %>
           <% if item[:kind] == "invitation_draft" %>
             <% draft = item.fetch(:draft) %>
             <div class="wa-library__record" data-wa-library-target="item" data-kind="invitation_draft"

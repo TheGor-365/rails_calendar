@@ -9,6 +9,9 @@ class OwnerArtifactsController < ApplicationController
       @library_kinds.insert(1, "invitation_draft")
       @saved_task_revision = Activity::SavedTaskRevision.for(workspace: workspace)
     end
+    discovery_rows = workspace.professional_profile&.professional_discovery_revisions
+      &.where(author_id: current_user.id)&.order(version: :desc)&.limit(30)&.pluck(:id, :version, :created_at) || []
+    @library_kinds << "profile_discovery" if discovery_rows.any? || params[:kind] == "profile_discovery"
     @kind = @library_kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @artifacts = collection
@@ -21,6 +24,14 @@ class OwnerArtifactsController < ApplicationController
       end
       @artifacts = @artifacts.sort_by { |item| [item[:sort_at] || item[:created_at], item[:id], item[:kind]] }.reverse
     end
+    # Independent bounded metadata slice. No payload, source digest or
+    # private notes in library HTML/search attributes or artifact exports.
+    discovery_rows.each do |id, version, created_at|
+      @artifacts << { kind: "profile_discovery", id: id, version: version, created_at: created_at,
+        title: t("activity_journal.discovery_revision", version: version),
+        path: owner_practice_path(workflow: "profile_discovery", revision_id: id) }
+    end
+    @artifacts.sort_by! { |item| [item[:sort_at] || item[:created_at], item[:id], item[:kind]] }.reverse!
     @kind_counts = @artifacts.group_by { |item| item[:kind] }.transform_values(&:size)
     @latest_at = @artifacts.map { |item| item[:sort_at] || item[:created_at] }.max
     response.headers["Cache-Control"] = "private, no-store"

@@ -11,7 +11,9 @@
           method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), confirmation: "1" },
           class: "rc-action rc-action--quiet" %>
   <% elsif @discovery_questions.empty? %>
-    <% unless @discovery_generate_available || @discovery_recoverable %><p role="status" class="rc-hint mb-0"><%= t("wa_profile_discovery.generation_blocked") %></p><% end %>
+    <% unless @discovery_generate_available || @discovery_recoverable %>
+      <p role="status" class="rc-hint mb-0"><%= t(@discovery.dig("progress", "capacity_exhausted") ? "wa_profile_discovery.capacity_exhausted" : "wa_profile_discovery.generation_blocked") %></p>
+    <% end %>
   <% else %>
     <% total = @discovery_questions.size; done = @discovery_answers.size; progress = @discovery.fetch("progress") %>
     <div class="ws-owner-progress" aria-label="<%= t("owner_setup.progress_label") %>">
@@ -80,7 +82,16 @@
         <% end %>
       </div>
     <% else %>
-      <% unless progress["next_question_id"] %><p class="rc-notice rc-notice--neutral" role="status"><%= t(progress.fetch("generation_complete") ? "wa_profile_discovery.review_ready" : "wa_profile_discovery.followup_pending") %></p><% end %>
+      <% unless progress["next_question_id"] %>
+        <% status_key = if progress.fetch("generation_complete")
+             "review_ready"
+           elsif progress.fetch("capacity_exhausted") && !@discovery_recoverable
+             "capacity_exhausted"
+           else
+             "followup_pending"
+           end %>
+        <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.#{status_key}") %></p>
+      <% end %>
       <% if progress["next_question_id"] %>
         <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--primary" %>
       <% end %>

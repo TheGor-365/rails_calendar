@@ -110,6 +110,11 @@ module GuidedDiscovery
         "needs_followup" => plan.fetch("needs_followup") || retained.size < plan.fetch("questions").size)
     end
 
+    def self.remaining_capacity(plan)
+      require_plan!(plan)
+      [[MAX_QUESTIONS - plan.fetch("questions").size, MAX_ID - plan.fetch("next_id") + 1].min, 0].max
+    end
+
     def self.progress(plan)
       require_plan!(plan)
       total = plan.fetch("questions").size
@@ -117,6 +122,8 @@ module GuidedDiscovery
       answered = answers.size
       { "answered" => answered, "total" => total, "remaining" => total - answered,
         "unresolved" => answers.count { |_, a| (a.fetch("selected") & SPECIAL).any? },
+        "remaining_capacity" => remaining_capacity(plan),
+        "capacity_exhausted" => remaining_capacity(plan).zero?,
         "needs_followup" => plan.fetch("needs_followup"),
         "generation_complete" => plan["generation_complete"] == true,
         "reviewable" => total.positive? && answered == total && !plan.fetch("needs_followup"),

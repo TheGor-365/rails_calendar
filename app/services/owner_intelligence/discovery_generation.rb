@@ -53,6 +53,8 @@ module OwnerIntelligence
       raise Unavailable, "Profile discovery provider disabled" unless self.class.enabled?
       prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
       plan = prepared.fetch(:plan)
+      capacity = GuidedDiscovery::Plan.remaining_capacity(plan)
+      raise Unavailable, "Discovery question capacity exhausted" if capacity.zero?
       sources = prepared.fetch(:sources)
       input = prepared.fetch(:input)
       fingerprint = prepared.fetch(:fingerprint)
@@ -70,7 +72,7 @@ module OwnerIntelligence
           AiSpendLedger.cancelled!(entry: entry)
           raise Unavailable, "Daily call quota exhausted"
         end
-        raw, proposal = request(input)
+        raw, proposal = request(input, capacity: capacity)
         GuidedDiscovery::Plan.append(plan, proposal: proposal,
           source_ids: sources.map { |source| source.fetch("id") })
         AiSpendLedger.settle!(entry: entry, response: raw, result: {
@@ -94,7 +96,8 @@ module OwnerIntelligence
     def available?(source_digest:, base_revision:, locale:)
       return false unless self.class.enabled?
       prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
-      !AiSpendEntry.exists?(request_digest: prepared.fetch(:fingerprint))
+      GuidedDiscovery::Plan.remaining_capacity(prepared.fetch(:plan)).positive? &&
+        !AiSpendEntry.exists?(request_digest: prepared.fetch(:fingerprint))
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable
       false
     end
@@ -161,7 +164,9 @@ module OwnerIntelligence
         locale: locale, proposal: result.fetch("proposal"))
     end
 
-    def request(input)
+    def request(input, capacity:)
+      schema = SCHEMA.deep_dup
+      schema.fetch(:properties).fetch(:questions)[:maxItems] = [capacity, GuidedDiscovery::Plan::MAX_BATCH].min
       endpoint = Grok::ENDPOINT
       req = Net::HTTP::Post.new(endpoint.request_uri)
       req["Authorization"] = "Bearer #{ENV.fetch('XAI_API_KEY')}"
@@ -169,7 +174,7 @@ module OwnerIntelligence
       req.body = JSON.generate(model: Grok::MODEL, store: false, tools: [],
         max_output_tokens: MAX_OUTPUT_TOKENS,
         input: [{ role: "system", content: SYSTEM }, { role: "user", content: input }],
-        text: { format: { type: "json_schema", name: VERSION, schema: SCHEMA, strict: true } })
+        text: { format: { type: "json_schema", name: VERSION, schema: schema, strict: true } })
       response = Net::HTTP.start(endpoint.host, endpoint.port, use_ssl: true,
         open_timeout: 8, read_timeout: 45) { |http| http.request(req) }
       raise Unavailable, "Provider response failed" unless response.code == "200" && response.body.bytesize <= 128_000
