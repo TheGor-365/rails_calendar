@@ -42,7 +42,7 @@ class DomainOutboxProfessionalDiscoveryBackfillDryRunTest < ActiveSupport::TestC
   test "wrong source version time title and extra metadata cannot count as indexed" do
     envelopes(@rows[0]).update_all(source_version: 99)
     activities(@rows[1]).update_all(title: "Wrong private title")
-    envelopes(@rows[2]).update_all(occurred_at: @rows[2].created_at + 1.microsecond)
+    envelopes(@rows[2]).update_all(occurred_at: @rows[2].created_at + Rational(1, 1_000_000))
     assert_no_difference counters do
       result = preview
       assert_equal 3, result[:inconsistent_records]
