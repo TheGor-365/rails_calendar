@@ -122,6 +122,7 @@ Rails.application.routes.draw do
   patch "/workspace/practice/discovery/answer", to: "owner_setup#save_discovery_answer", as: :owner_discovery_answer
   post "/workspace/practice/discovery/refresh", to: "owner_setup#refresh_discovery", as: :refresh_owner_discovery
   post "/workspace/practice/discovery/recover", to: "owner_setup#recover_discovery", as: :recover_owner_discovery
+  post "/workspace/practice/discovery/generate", to: "owner_setup#generate_discovery", as: :generate_owner_discovery
 
   # RC055.1f: owner-only, consented and reviewable AI draft generator.
   get "/workspace/assistant", to: "owner_ai_assistant#show", as: :owner_ai_assistant

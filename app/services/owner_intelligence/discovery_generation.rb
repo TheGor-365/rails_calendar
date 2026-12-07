@@ -4,7 +4,7 @@ require "json"
 module OwnerIntelligence
   # One explicitly authorized round, not an autonomous loop. The existing
   # ledger holds the exact result; attachment revalidates the current source.
-  # Only free recovery has HTTP exposure; paid generation is still gated.
+  # Paid HTTP exposure remains disabled until the operator reconciles spend.
   class DiscoveryGeneration
     class Unavailable < StandardError; end
     VERSION = "professional_discover_v1".freeze
@@ -39,7 +39,8 @@ module OwnerIntelligence
 
     def self.enabled?
       (Rails.env.development? || Rails.env.test?) &&
-        ENV["RC_PROFILE_DISCOVERY_PAID_ENABLED"] == "true" && Grok.enabled?
+        ENV["RC_PROFILE_DISCOVERY_PAID_ENABLED"] == "true" &&
+        ENV["RC_PROFILE_DISCOVERY_COST_CONTINUITY_APPROVED"] == "true" && Grok.enabled?
     end
 
     def initialize(owner:, profile:)
@@ -86,6 +87,16 @@ module OwnerIntelligence
       AiSpendLedger.uncertain!(entry: entry) if fresh && entry&.persisted? && entry.status == "reserved"
       Rails.logger.warn("Professional discovery generation unavailable: #{error.class}")
       raise Unavailable, "Professional discovery unavailable"
+    end
+
+    # Read-only UI eligibility. Never offer an additional paid attempt for an
+    # existing fingerprint (including reserved, uncertain or cancelled).
+    def available?(source_digest:, base_revision:, locale:)
+      return false unless self.class.enabled?
+      prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+      !AiSpendEntry.exists?(request_digest: prepared.fetch(:fingerprint))
+    rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable
+      false
     end
 
     # Free and read-only. Exact fingerprint, current owner/profile, operation,

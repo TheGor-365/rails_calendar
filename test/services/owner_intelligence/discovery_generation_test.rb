@@ -47,6 +47,20 @@ class ProfessionalDiscoveryGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "paid activation requires separate cost continuity approval" do
+    keys = %w[RC_PROFILE_DISCOVERY_PAID_ENABLED RC_PROFILE_DISCOVERY_COST_CONTINUITY_APPROVED]
+    previous = keys.to_h { |key| [key, ENV[key]] }
+    ENV[keys.first] = "true"
+    ENV.delete(keys.last)
+    OwnerIntelligence::Grok.stub(:enabled?, true) do
+      refute Generation.enabled?
+      ENV[keys.last] = "true"
+      assert Generation.enabled?
+    end
+  ensure
+    previous&.each { |key, value| ENV[key] = value }
+  end
+
   test "provider off and missing explicit consent do not reserve or write" do
     requests = []
     assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do

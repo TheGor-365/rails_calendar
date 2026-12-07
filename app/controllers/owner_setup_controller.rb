@@ -190,6 +190,28 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.recovery_unavailable")
   end
 
+  # One explicit, revision-bound paid round. GET and answer saves stay free.
+  # The service independently enforces local-only / provider / continuity gates.
+  def generate_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version
+    return head :unprocessable_entity unless params[:paid_consent] == "1"
+
+    args = { source_digest: params[:source_digest], base_revision: version, locale: params[:discovery_locale] }
+    generation = discovery_generation
+    unless generation.available?(**args)
+      return redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+        alert: t("wa_profile_discovery.generation_blocked")
+    end
+    generation.generate!(**args, paid_consent: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.generated"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::DiscoveryGeneration::Unavailable
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.generation_blocked")
+  end
+
   def cabinet
     @snapshot = @profile.approved_snapshot
     @answered_count = @profile.completed_sections
@@ -232,10 +254,14 @@ class OwnerSetupController < ApplicationController
     @discovery_answers = @discovery.dig("plan", "answers") || {}
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
     @discovery_recoverable = false
+    @discovery_generate_available = false
     if @discovery["state"] != "stale" && !@discovery.dig("progress", "next_question_id") &&
         !@discovery.dig("progress", "generation_complete")
-      @discovery_recoverable = discovery_generation.recoverable?(source_digest: @discovery.fetch("source_digest"),
-        base_revision: @discovery.fetch("revision"), locale: @discovery_locale)
+      binding = { source_digest: @discovery.fetch("source_digest"),
+        base_revision: @discovery.fetch("revision"), locale: @discovery_locale }
+      generation = discovery_generation
+      @discovery_recoverable = generation.recoverable?(**binding)
+      @discovery_generate_available = !@discovery_recoverable && generation.available?(**binding)
     end
     return unless @discovery["state"] == "draft"
     return if params[:review] == "1" && question_id.blank?

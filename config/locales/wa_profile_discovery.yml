@@ -1,5 +1,9 @@
 ru:
   wa_profile_discovery:
+    generate: "Сформировать вопросы с ИИ"
+    generation_consent: "Один платный запрос. Резерв бюджета — 0,10 USD; фактическая стоимость может отличаться и превысить резерв. Сохранённый профессиональный контекст передаётся провайдеру. Не добавляйте секреты или данные клиентов. Профиль не утверждается автоматически."
+    generated: "Вопросы сохранены. Профиль не утверждён."
+    generation_blocked: "Генерация недоступна: проверьте разрешение, бюджет или состояние предыдущего запроса. Повторного списания автоматически не будет."
     refresh_hint: "Обновление начнёт новый черновик на актуальном контексте. Прежние ответы сохранятся в истории, но не будут автоматически перенесены. Списаний нет."
     refresh: "Обновить черновик без списания"
     refreshed: "Черновик обновлён. Прежняя версия сохранена в истории."
@@ -24,6 +28,10 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    generate: "Generate questions with AI"
+    generation_consent: "One paid request. Budget reservation: USD 0.10; actual cost may differ and exceed the reservation. Saved professional context is sent to the provider. Do not include secrets or client data. The profile is not automatically approved."
+    generated: "Questions saved. Profile not approved."
+    generation_blocked: "Generation unavailable: check authorization, budget or previous request status. No automatic repeat charge."
     refresh_hint: "Refreshing starts a new draft with current context. Previous answers remain in history but are not automatically carried over. No charge."
     refresh: "Refresh draft without charge"
     refreshed: "Draft refreshed. Previous revision retained in history."
@@ -48,6 +56,10 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    generate: "Ստեղծել հարցեր ԱԲ-ով"
+    generation_consent: "Մեկ վճարովի հարցում։ Բյուջեի պահուստը՝ 0,10 USD, փաստացի արժեքը կարող է տարբերվել և գերազանցել պահուստը։ Պահված մասնագիտական համատեքստը փոխանցվում է մատակարարին։ Մի ներառեք գաղտնիքներ կամ հաճախորդների տվյալներ։ Պրոֆիլն ինքնաբերաբար չի հաստատվում։"
+    generated: "Հարցերը պահպանվել են։ Պրոֆիլը հաստատված չէ։"
+    generation_blocked: "Ստեղծումը հասանելի չէ։ Ստուգեք թույլտվությունը, բյուջեն կամ նախորդ հարցման վիճակը։ Ինքնաբերաբար կրկնակի գանձում չի լինի։"
     refresh_hint: "Թարմացումը սկսում է նոր սևագիր արդի համատեքստով։ Նախորդ պատասխանները մնում են պատմության մեջ, բայց ինքնաբերաբար չեն փոխանցվում։ Առանց վճարի։"
     refresh: "Թարմացնել սևագիրն առանց վճարի"
     refreshed: "Սևագիրը թարմացվել է։ Նախորդ տարբերակը պահպանվել է պատմության մեջ։"
@@ -72,6 +84,10 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    generate: "Generar preguntas con IA"
+    generation_consent: "Una solicitud de pago. Reserva presupuestaria: 0,10 USD; el coste real puede variar y superar la reserva. El contexto profesional guardado se envía al proveedor. No incluyas secretos ni datos de clientes. El perfil no se aprueba automáticamente."
+    generated: "Preguntas guardadas. Perfil no aprobado."
+    generation_blocked: "Generación no disponible: revisa la autorización, el presupuesto o el estado de la solicitud anterior. No habrá un nuevo cobro automático."
     refresh_hint: "Actualizar inicia un nuevo borrador con el contexto actual. Las respuestas anteriores se conservan en el historial, pero no se transfieren automáticamente. Sin coste."
     refresh: "Actualizar borrador sin coste"
     refreshed: "Borrador actualizado. La revisión anterior se conserva en el historial."

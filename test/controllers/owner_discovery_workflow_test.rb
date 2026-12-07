@@ -55,6 +55,66 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "generation endpoint is gated, free GET never calls and consent is submitter-only" do
+    login(@owner)
+    generation = OwnerIntelligence::DiscoveryGeneration
+    @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: @source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    args = { source_digest: @source, base_revision: 3, discovery_locale: "en" }
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        generation.stub(:enabled?, false) do
+          get workflow
+          assert_select "#profile-discovery-generate-form", count: 0
+          post generate_owner_discovery_path, params: args.merge(paid_consent: "1")
+          assert_redirected_to workflow
+        end
+        generation.stub(:enabled?, true) do
+          get workflow
+          assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1'][data-wa-confirm-kind=paid][data-turbo-confirm]"
+          assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
+          post generate_owner_discovery_path, params: args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_path, params: args.merge(paid_consent: "1", base_revision: 2)
+          assert_redirected_to workflow
+        end
+      end
+    end
+  end
+
+  test "authorized generation uses mocked provider once and attaches current round" do
+    login(@owner)
+    @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: @source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    args = { source_digest: @source, base_revision: 3, discovery_locale: "en", paid_consent: "1" }
+    proposal = { "questions" => [{ "text" => "What photography evidence can you share?", "options" => ["Portfolio", "References"],
+      "multiple" => false, "source_ids" => ["Q-1"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-discovery",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |_req| response }
+    calls = 0
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { calls += 1; block.call(http) }) do
+        assert_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"], 1 do
+          post generate_owner_discovery_path, params: args
+          assert_redirected_to workflow
+          post generate_owner_discovery_path, params: args
+          assert_redirected_to workflow
+        end
+      end
+    end
+    assert_equal 1, calls
+    assert_equal "settled", @profile.ai_spend_entries.sole.status
+    assert_equal "Q-3", @service.read.dig("progress", "next_question_id")
+    assert_equal "draft", @profile.reload.onboarding_state
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+
   test "explicit stale refresh is free, history is preserved and replay denied" do
     login(@owner)
     @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "New source")
