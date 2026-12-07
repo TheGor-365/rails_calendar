@@ -29,6 +29,9 @@ class AiSpendLedger
 
       AiSpendEntry.transaction do
         AiSpendEntry.connection.execute("SELECT pg_advisory_xact_lock(#{ADVISORY_KEY})")
+        if AiSpendCarryforward.exists?(request_digest: request_digest)
+          raise ReplayBlocked, "Historical request was billed; private result is not available"
+        end
         existing = AiSpendEntry.find_by(request_digest: request_digest)
         if existing
           unless existing.project_intake_id == project_intake&.id && existing.professional_profile_id == professional_profile&.id &&
@@ -42,12 +45,18 @@ class AiSpendLedger
         now = Time.current
         day_start = now.utc.beginning_of_day
         month_start = now.utc.beginning_of_month
-        total = effective_sum(AiSpendEntry.all)
-        today = effective_sum(AiSpendEntry.where("created_at >= ?", day_start))
-        monthly = effective_sum(AiSpendEntry.where("created_at >= ?", month_start))
+        total = effective_sum(AiSpendEntry.all) + AiSpendCarryforward.sum(:charged_ticks)
+        today = effective_sum(AiSpendEntry.where("created_at >= ?", day_start)) +
+          AiSpendCarryforward.where("occurred_at >= ?", day_start).sum(:charged_ticks)
+        monthly = effective_sum(AiSpendEntry.where("created_at >= ?", month_start)) +
+          AiSpendCarryforward.where("occurred_at >= ?", month_start).sum(:charged_ticks)
         subject_scope = project_intake ? AiSpendEntry.where(project_intake_id: project_intake.id) :
                                          AiSpendEntry.where(professional_profile_id: professional_profile.id)
         project = effective_sum(subject_scope)
+        if professional_profile
+          project += AiSpendCarryforward.where(subject_kind: "profile",
+            owner_user_id: professional_profile.workspace.owner_user_id).sum(:charged_ticks)
+        end
         reserve = PER_CALL_RESERVE_TICKS
 
         if invitation_draft_session && effective_sum(AiSpendEntry.where(invitation_draft_session_id: invitation_draft_session.id)) + reserve > InvitationDraft::SessionBudget.limit(invitation_draft_session)
@@ -104,9 +113,50 @@ class AiSpendLedger
       end
     end
 
+    # Operator-only import of independently reconciled settled metadata. No public route,
+    # no provider I/O, no result recovery, no automatic import during migration/boot.
+    # Use the same lock as reservations so cross-table duplicate checks are atomic
+    # for all supported writers. Exact repeats are idempotent; conflicts fail closed.
+    def import_settled_history!(rows:)
+      raise Unavailable, "PostgreSQL required" unless AiSpendEntry.connection.adapter_name == "PostgreSQL"
+      keys = %i[request_digest subject_kind owner_user_id charged_ticks occurred_at]
+      unless rows.is_a?(Array) && rows.size.between?(1, 250)
+        raise Unavailable, "Historical import requires 1..250 settled metadata rows"
+      end
+      AiSpendEntry.transaction do
+        AiSpendEntry.connection.execute("SELECT pg_advisory_xact_lock(#{ADVISORY_KEY})")
+        imported = 0
+        rows.each do |row|
+          unless row.is_a?(Hash) && row.keys.all? { |key| key.is_a?(Symbol) } &&
+                 row.keys.sort == keys.sort &&
+                 row[:request_digest].is_a?(String) && row[:request_digest].match?(/\\A[0-9a-f]{64}\\z/) &&
+                 row[:charged_ticks].is_a?(Integer) && row[:charged_ticks].between?(0, USD_TICKS * 100) &&
+                 (row[:occurred_at].is_a?(Time) || row[:occurred_at].is_a?(ActiveSupport::TimeWithZone)) &&
+                 row[:occurred_at] <= Time.current &&
+                 ((row[:subject_kind] == "profile" && row[:owner_user_id].is_a?(Integer) && row[:owner_user_id].positive?) ||
+                  (row[:subject_kind] == "retired_intake" && row[:owner_user_id].nil?))
+            raise Unavailable, "Invalid historical charge metadata"
+          end
+          if AiSpendEntry.exists?(request_digest: row[:request_digest])
+            raise ReplayBlocked, "Historical request overlaps the active ledger"
+          end
+          existing = AiSpendCarryforward.find_by(request_digest: row[:request_digest])
+          if existing
+            unless keys.all? { |key| existing.public_send(key) == row.fetch(key) }
+              raise ReplayBlocked, "Historical charge conflicts with retained metadata"
+            end
+          else
+            AiSpendCarryforward.create!(row)
+            imported += 1
+          end
+        end
+        imported
+      end
+    end
+
     def spend_summary
       {
-        billed_ticks: AiSpendEntry.where(status: "settled").sum(:charged_ticks),
+        billed_ticks: AiSpendEntry.where(status: "settled").sum(:charged_ticks) + AiSpendCarryforward.sum(:charged_ticks),
         held_ticks: AiSpendEntry.where(status: %w[reserved uncertain]).sum(:reserved_ticks),
         cap_ticks: TOTAL_CAP_TICKS
       }
@@ -119,3 +169,4 @@ class AiSpendLedger
     end
   end
 end
+
