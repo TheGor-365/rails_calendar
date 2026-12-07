@@ -37,7 +37,7 @@ module Activity
         if revision && event.kind == "profile_discovery_saved" &&
             revision.author_id == revision.professional_profile.workspace.owner_user_id
           title = I18n.t("activity_journal.discovery_revision", version: revision.version)
-          paths.owner_practice_path(workflow: "profile_discovery")
+          paths.owner_practice_path(workflow: "profile_discovery", revision_id: revision.id)
         else
           paths.owner_practice_path
         end

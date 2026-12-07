@@ -35,7 +35,7 @@ class ProfessionalDiscoveryEventsTest < ActiveSupport::TestCase
     assert_not_equal before, Activity::SavedTaskRevision.for(workspace: @workspace)
     assert Activity::Inbox.visible_for(owner: @owner).exists?(id: event.id)
     refute Activity::Inbox.visible_for(owner: @other).exists?(id: event.id)
-    assert_equal Rails.application.routes.url_helpers.owner_practice_path(workflow: "profile_discovery"),
+    assert_equal Rails.application.routes.url_helpers.owner_practice_path(workflow: "profile_discovery", revision_id: row.id),
       Activity::Presenter.display(event).fetch(:path)
     assert_no_difference ["ActivityEvent.count", "AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
       assert_equal({ attempted: 1, delivered: 1, failed: 0 }, DomainOutbox::Replayer.run!(workspace: @workspace))

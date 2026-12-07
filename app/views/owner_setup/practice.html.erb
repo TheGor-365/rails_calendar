@@ -10,7 +10,7 @@
   <%= render "shared/wa_banner", icon: "person-badge", path: t("owner_setup.practice_eyebrow"), title: t("owner_setup.practice_title"), extra_class: "ws-owner-hero", actions: banner_actions %>
 
   <% if params[:workflow] == "profile_discovery" %>
-    <%= render "owner_setup/discovery" %>
+    <%= render(@discovery_history ? "owner_setup/discovery_history" : "owner_setup/discovery") %>
   <% elsif @snapshot %>
     <section class="ws-owner-profile-hero">
       <div class="ws-owner-panel-top">

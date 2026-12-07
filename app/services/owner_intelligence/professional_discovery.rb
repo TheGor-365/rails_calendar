@@ -22,6 +22,27 @@ module OwnerIntelligence
       end
     end
 
+    # Historical reads never rebind old answers to the current professional
+    # context. Return only this owner's exact immutable revision.
+    def historical_revision!(id:)
+      authorize!
+      raise ActiveRecord::RecordNotFound unless id.is_a?(Integer) && id.positive?
+      row = @profile.professional_discovery_revisions.where(author_id: @owner.id).find(id)
+      raise Conflict, "Discovery history integrity failure" unless row.expected_digest == row.digest
+      row
+    end
+
+    # A bounded metadata-only page, not a duplicate answer store.
+    def history(before_version: nil)
+      authorize!
+      scope = @profile.professional_discovery_revisions.where(author_id: @owner.id)
+      if before_version
+        raise ActiveRecord::RecordNotFound unless before_version.is_a?(Integer) && before_version.positive?
+        scope = scope.where("version < ?", before_version)
+      end
+      scope.order(version: :desc).limit(31).pluck(:id, :version, :created_at)
+    end
+
     # Explicitly rebase an outdated draft. Preserve its immutable history and
     # monotonically increasing question IDs; never silently transfer answers
     # or proposals from a source that is no longer current.

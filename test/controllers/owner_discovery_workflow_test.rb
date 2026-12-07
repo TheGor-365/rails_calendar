@@ -55,6 +55,44 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "exact historical revision stays read only after source change and refresh" do
+    login(@owner)
+    historical = @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1",
+      selected: ["O-1"], note: "Historical private note")
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    current = @service.read
+    @service.refresh_stale!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"))
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      get workflow(history: 1)
+      assert_response :success
+      assert_select "a[data-discovery-history-revision=?]", historical.id.to_s
+      get workflow(revision_id: historical.id)
+      assert_response :success
+      assert_equal "private, no-store", response.headers["Cache-Control"]
+      assert_select "#wa-discovery-historical-revision[data-revision-version='2']"
+      assert_select "#wa-discovery-historical-revision p", text: "Historical private note"
+      assert_select "#wa-discovery-history form", count: 0
+      assert_select "#wa-discovery-history input", count: 0
+      get workflow(revision_id: @profile.professional_discovery_revisions.first.id)
+      assert_response :success
+      assert_select "#wa-discovery-historical-revision p", text: "Historical private note", count: 0
+      get workflow(revision_id: "invalid")
+      assert_response :not_found
+      get workflow(revision_id: 9_223_372_036_854_775_807)
+      assert_response :not_found
+    end
+    delete sign_out_path
+    foreign = make_test_owner("guided-history-foreign@example.test")
+    login(foreign)
+    get workflow(revision_id: historical.id)
+    assert_response :not_found
+    delete sign_out_path
+    client = make_test_client("guided-history-client@example.test")
+    login(client)
+    get workflow(revision_id: historical.id)
+    assert_redirected_to sign_in_path
+  end
+
   test "generation endpoint is gated, free GET never calls and consent is submitter-only" do
     login(@owner)
     generation = OwnerIntelligence::DiscoveryGeneration

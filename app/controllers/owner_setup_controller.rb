@@ -136,7 +136,18 @@ class OwnerSetupController < ApplicationController
     @snapshot = @profile.approved_snapshot
     @capabilities = @snapshot ? @profile.professional_capabilities.where(snapshot_version: @snapshot.version).order(:domain) : []
     @policy = @snapshot ? @profile.work_policies.find_by(snapshot_version: @snapshot.version) : nil
-    load_discovery if params[:workflow] == "profile_discovery"
+    if params[:workflow] == "profile_discovery"
+      response.headers["Cache-Control"] = "private, no-store"
+      if params.key?(:revision_id) || params[:history] == "1"
+        load_discovery_history
+      else
+        load_discovery
+      end
+    end
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    head :conflict
   end
 
   # Only saved choices from the current owner's canonical plan are accepted.
@@ -246,6 +257,25 @@ class OwnerSetupController < ApplicationController
     raw = params[:base_revision]
     version = Integer(raw.to_s, 10, exception: false)
     version if version && version.between?(0, 1_000_000)
+  end
+
+  def load_discovery_history
+    @discovery_history = true
+    service = discovery_service
+    if params.key?(:revision_id)
+      id = Integer(params[:revision_id].to_s, 10, exception: false)
+      raise ActiveRecord::RecordNotFound unless id && id.between?(1, 9_223_372_036_854_775_807)
+      @historical_discovery = service.historical_revision!(id: id)
+    else
+      before = nil
+      if params.key?(:before_version)
+        before = Integer(params[:before_version].to_s, 10, exception: false)
+        raise ActiveRecord::RecordNotFound unless before && before.between?(1, 2_147_483_647)
+      end
+      rows = service.history(before_version: before)
+      @discovery_history_rows = rows.first(30)
+      @discovery_history_next = @discovery_history_rows.last[1] if rows.size > 30
+    end
   end
 
   def load_discovery(question_id: params[:question_id])

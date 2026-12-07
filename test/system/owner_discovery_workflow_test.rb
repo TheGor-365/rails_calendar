@@ -45,6 +45,26 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "historical snapshot in existing modal stays read only and returns to current draft" do
+    row = @service.save_answer!(source_digest: @service.read.fetch("source_digest"), base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Private historical answer")
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#contextual-decision-form"
+      find("a[href*='history=1']").click
+      find("a[data-discovery-history-revision='#{row.id}']").click
+      assert_selector "#wa-discovery-historical-revision[data-revision-id='#{row.id}']"
+      assert_text "Private historical answer"
+      assert_no_selector "#wa-discovery-history form"
+      find("#wa-discovery-history a[href='#{owner_practice_path(workflow: "profile_discovery")}']").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal 2, @service.read.fetch("revision")
+  end
+
   test "direct mobile workflow retains one card and fits narrow width" do
     page.current_window.resize_to(390, 844)
     visit owner_practice_path(workflow: "profile_discovery")

@@ -1,5 +1,12 @@
 ru:
   wa_profile_discovery:
+    history: "История ревизий"
+    current_draft: "Текущий черновик"
+    history_readonly: "Исторический черновик только для чтения. Это не утверждённый профиль и не актуальные факты."
+    history_answered: "Сохранено ответов: %{answered} из %{total}"
+    history_empty: "В этой ревизии нет вопросов."
+    history_none: "Нет сохранённых ревизий."
+    history_older: "Более ранние ревизии"
     generate: "Сформировать вопросы с ИИ"
     generation_consent: "Один платный запрос. Резерв бюджета — 0,10 USD; фактическая стоимость может отличаться и превысить резерв. Сохранённый профессиональный контекст передаётся провайдеру. Не добавляйте секреты или данные клиентов. Профиль не утверждается автоматически."
     generated: "Вопросы сохранены. Профиль не утверждён."
@@ -28,6 +35,13 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    history: "Revision history"
+    current_draft: "Current draft"
+    history_readonly: "Read-only historical draft. Not an approved profile or current facts."
+    history_answered: "Saved answers: %{answered} of %{total}"
+    history_empty: "No questions in this revision."
+    history_none: "No saved revisions."
+    history_older: "Older revisions"
     generate: "Generate questions with AI"
     generation_consent: "One paid request. Budget reservation: USD 0.10; actual cost may differ and exceed the reservation. Saved professional context is sent to the provider. Do not include secrets or client data. The profile is not automatically approved."
     generated: "Questions saved. Profile not approved."
@@ -56,6 +70,13 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    history: "Տարբերակների պատմություն"
+    current_draft: "Ընթացիկ սևագիր"
+    history_readonly: "Պատմական սևագիր՝ միայն կարդալու համար։ Սա հաստատված պրոֆիլ կամ արդի փաստեր չեն։"
+    history_answered: "Պահված պատասխաններ՝ %{answered} / %{total}"
+    history_empty: "Այս տարբերակում հարցեր չկան։"
+    history_none: "Պահված տարբերակներ չկան։"
+    history_older: "Ավելի վաղ տարբերակներ"
     generate: "Ստեղծել հարցեր ԱԲ-ով"
     generation_consent: "Մեկ վճարովի հարցում։ Բյուջեի պահուստը՝ 0,10 USD, փաստացի արժեքը կարող է տարբերվել և գերազանցել պահուստը։ Պահված մասնագիտական համատեքստը փոխանցվում է մատակարարին։ Մի ներառեք գաղտնիքներ կամ հաճախորդների տվյալներ։ Պրոֆիլն ինքնաբերաբար չի հաստատվում։"
     generated: "Հարցերը պահպանվել են։ Պրոֆիլը հաստատված չէ։"
@@ -84,6 +105,13 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    history: "Historial de revisiones"
+    current_draft: "Borrador actual"
+    history_readonly: "Borrador histórico de solo lectura. No es un perfil aprobado ni hechos actuales."
+    history_answered: "Respuestas guardadas: %{answered} de %{total}"
+    history_empty: "No hay preguntas en esta revisión."
+    history_none: "No hay revisiones guardadas."
+    history_older: "Revisiones anteriores"
     generate: "Generar preguntas con IA"
     generation_consent: "Una solicitud de pago. Reserva presupuestaria: 0,10 USD; el coste real puede variar y superar la reserva. El contexto profesional guardado se envía al proveedor. No incluyas secretos ni datos de clientes. El perfil no se aprueba automáticamente."
     generated: "Preguntas guardadas. Perfil no aprobado."
