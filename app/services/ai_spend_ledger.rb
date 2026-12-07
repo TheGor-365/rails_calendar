@@ -123,13 +123,13 @@ class AiSpendLedger
       unless rows.is_a?(Array) && rows.size.between?(1, 250)
         raise Unavailable, "Historical import requires 1..250 settled metadata rows"
       end
-      AiSpendEntry.transaction do
+      AiSpendEntry.transaction(requires_new: true) do
         AiSpendEntry.connection.execute("SELECT pg_advisory_xact_lock(#{ADVISORY_KEY})")
         imported = 0
         rows.each do |row|
           unless row.is_a?(Hash) && row.keys.all? { |key| key.is_a?(Symbol) } &&
                  row.keys.sort == keys.sort &&
-                 row[:request_digest].is_a?(String) && row[:request_digest].match?(/\\A[0-9a-f]{64}\\z/) &&
+                 row[:request_digest].is_a?(String) && row[:request_digest].match?(/\A[0-9a-f]{64}\z/) &&
                  row[:charged_ticks].is_a?(Integer) && row[:charged_ticks].between?(0, USD_TICKS * 100) &&
                  (row[:occurred_at].is_a?(Time) || row[:occurred_at].is_a?(ActiveSupport::TimeWithZone)) &&
                  row[:occurred_at] <= Time.current &&
@@ -169,4 +169,5 @@ class AiSpendLedger
     end
   end
 end
+
 
