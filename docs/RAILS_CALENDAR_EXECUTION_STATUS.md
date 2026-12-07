@@ -21,14 +21,20 @@
 - [x] J2 e419900 PR browser attempt-1 diagnosis and single targeted retry completed; exact cumulative CI 5/5 SUCCESS. No further retries.
 - [x] J2 installed-to-candidate migration/dependency delta reviewed; operator rehearsal and install CLOSED.
 - [x] J2 local read-only target/preflight and historical ledger aggregate verification PASS (actual operator output); do not repeat as separate action.
-- [x] J2 backup attempt source/disk guards PASS and shell invocation error diagnosed (zsh read -p); backup/restore still OPEN.
+- [x] J2 interrupted backup attempt diagnosis CLOSED (zsh read -p); superseded by successful private backup/isolated restore below. Do not repeat.
 - [x] J2 interrupted-attempt recovery inventory CLOSED (no matching archive directories or scratch DBs, four listeners unchanged; operator terminal 2026-12-07 20:53 MSK).
 - [x] J2 local private archive checksum, stable source and isolated scratch restore/table+sequence fingerprints PASS; no repeat backup or restore.
 - [x] J2 exact scratch migration file verification and migration execution PASS; expected ledger/version, empty new table and FK/check/index checks passed before fingerprint STOP. Do not execute migration again; preservation gate CLOSED by later operator diagnostic.
 - [x] J2 exact upstream ActiveRecord v8.1.4.1 metadata write-path inspection and actual local relation diff/cause CLOSED; 94 unchanged, only environment test -> development, coverage and other metadata PASS.
 - [x] J0 worker/scheduler and spend-ledger source inventory; actual runtime and financial reconciliation separate.
-- [x] R1A Rack 3.2.9 deployed; PR85 WebSocket patch candidate created.
-- [x] R1A PR85 obsolete pinned backup guard diagnosis CLOSED: 10/no-ledger pre-R1A source guard contradicts accepted deployed 11/ledger schema. Do not execute old script; corrected implementation and actual fresh backup/restore OPEN.
+- [x] R1A Rack 3.2.9 and websocket-driver 0.9.2: exact PR85 CI 4/4, owner authorization, non-force fast-forward c968094b -> e4980a6a and Railway deployment ede24281 SUCCESS; build versions verified, live loaded gems remain separate.
+- [x] R1A PR85 obsolete pinned backup guard diagnosis, corrected script 64015a1/3af722c2, private archive and isolated PG18 restore CLOSED (owner PASS, 2026-12-07); exact 11 migration versions, constraints, public table/sequence fingerprints. No repeat without drift.
+- [x] PR85 exact production deployment and anonymous smoke CLOSED: /sign_in and /services 200, /workspace and /client 302, both services online 1/1, rollback anchor retained; checkpoint 632a0308.
+- [x] J2 isolated bundle, exact e419900 install on :3015, discovery empty-state scan, historical financial audit and candidate 3b253f84 CI 5/5 CLOSED. No repeat absent drift.
+
+**Current remaining gates — actionable, not historical:**
+- [ ] RELEASE_NEXT: operator read-only live SHA/gems/provider readiness, exact migration ledger and archive comparison, then authenticated smoke. Reuse the verified private archive's fingerprint.sql, before.private and checksum; no dump/restore. Existing older postdeploy shell script incompatible; do not execute it. Exact production provider predicate inspected at e4980a6a (app/services/intake/grok.rb): RC_GROK_ENABLED=true AND XAI_API_KEY length >=20 AND RC_GROK_PRODUCTION_APPROVED=true. Never print key/credentials or invoke provider.
+- [ ] NEXT: local guarded additive carryforward migration/install/import at 3b253f84 (not production), 5 historical settled metadata records, actual cap enforcement/source preservation; external provider reconciliation, explicit bounded consent, durable worker/scheduler and J2 semantic owner browser acceptance. J3–J8 follow only actual accepted gates.
 
 
 
