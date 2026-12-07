@@ -7,14 +7,14 @@ class ActivityEvent < ApplicationRecord
   KINDS = %w[invitation_issued invitation_claimed invitation_submitted invitation_revoked
              intake_created requirements_saved ai_attempted ai_settled ai_uncertain
              ai_cancelled conversation_created ai_reply_saved
-             service_published service_unpublished scope_revision_saved].freeze
+             service_published service_unpublished scope_revision_saved profile_discovery_saved].freeze
   # Keep the legacy UI kind catalogue unchanged until all request-level
   # consumers explicitly opt in to the saved-task pilot.
   DRAFT_KINDS = %w[invitation_draft_created invitation_draft_selection_saved].freeze
   DRAFT_SUBJECT_TYPE = "InvitationDraftSession".freeze
   SUBJECT_TYPES = %w[ClientRequestInvitation ProjectIntake IntakeRequirementSet
                      AiSpendEntry OwnerAiConversation OwnerAiMessage
-                     ServiceOfferingPublication IntakeScopeRevision InvitationDraftSession].freeze
+                     ServiceOfferingPublication IntakeScopeRevision InvitationDraftSession ProfessionalDiscoveryRevision].freeze
 
   # Hide immutable events derived from an invitation-linked, unsubmitted draft.
   # Keep the original event history intact: it becomes visible on submission.
@@ -36,7 +36,18 @@ class ActivityEvent < ApplicationRecord
     else
       where.not(subject_type: DRAFT_SUBJECT_TYPE).where.not(kind: DRAFT_KINDS)
     end
-    visible.where.not(subject_type: "ProjectIntake", subject_id: private_intakes)
+    visible.where(<<~SQL.squish)
+      (activity_events.subject_type <> 'ProfessionalDiscoveryRevision' AND activity_events.kind <> 'profile_discovery_saved')
+      OR (activity_events.subject_type = 'ProfessionalDiscoveryRevision' AND activity_events.kind = 'profile_discovery_saved' AND EXISTS (
+        SELECT 1 FROM professional_discovery_revisions
+        JOIN professional_profiles ON professional_profiles.id = professional_discovery_revisions.professional_profile_id
+        JOIN workspaces ON workspaces.id = professional_profiles.workspace_id
+        WHERE professional_discovery_revisions.id = activity_events.subject_id
+        AND workspaces.id = activity_events.workspace_id
+        AND workspaces.owner_user_id = professional_discovery_revisions.author_id
+      ))
+    SQL
+      .where.not(subject_type: "ProjectIntake", subject_id: private_intakes)
       .where.not(subject_type: "IntakeScopeRevision",
         subject_id: IntakeScopeRevision.where(project_intake_id: private_intakes).select(:id))
       .where.not(subject_type: "IntakeRequirementSet",
@@ -54,6 +65,7 @@ class ActivityEvent < ApplicationRecord
   validates :occurred_at, presence: true
   validate :safe_metadata
   validate :draft_kind_matches_subject
+  validate :discovery_kind_matches_subject
 
   def readonly?
     persisted?
@@ -68,6 +80,11 @@ class ActivityEvent < ApplicationRecord
   def draft_kind_matches_subject
     return if DRAFT_KINDS.include?(kind) == (subject_type == DRAFT_SUBJECT_TYPE)
     errors.add(:kind, "does not match saved-task subject")
+  end
+
+  def discovery_kind_matches_subject
+    return if (kind == "profile_discovery_saved") == (subject_type == "ProfessionalDiscoveryRevision")
+    errors.add(:kind, "does not match discovery subject")
   end
 
   def safe_metadata

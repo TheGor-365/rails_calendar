@@ -13,7 +13,8 @@ class DomainOutboxEvent < ApplicationRecord
     ].freeze,
     "ServiceOfferingPublication" => %w[service_published service_unpublished].freeze,
     "ProjectIntake" => "intake_created",
-    "IntakeScopeRevision" => "scope_revision_saved"
+    "IntakeScopeRevision" => "scope_revision_saved",
+    "ProfessionalDiscoveryRevision" => "profile_discovery_saved"
   }.freeze
   MAX_ATTEMPTS = 5
 
@@ -162,6 +163,24 @@ class DomainOutboxEvent < ApplicationRecord
       source_id: revision.id, source_version: revision.version,
       kind: "scope_revision_saved", occurred_at: revision.created_at,
       state: "pending", attempts: 0, created_at: now, updated_at: now
+    }], unique_by: :idx_domain_outbox_source_revision)
+  end
+
+  # Called inside the canonical immutable revision transaction. No payload
+  # or provider result is copied into the envelope.
+  def self.enqueue_professional_discovery!(revision)
+    workspace = revision.professional_profile.workspace
+    unless revision.persisted? && workspace&.persisted? &&
+        revision.author_id == workspace.owner_user_id && revision.author.role == "owner" &&
+        revision.digest == revision.expected_digest && connection.transaction_open?
+      raise ArgumentError, "Discovery revision must belong to its owner transaction"
+    end
+    now = Time.current
+    insert_all([{
+      workspace_id: workspace.id, source_type: "ProfessionalDiscoveryRevision",
+      source_id: revision.id, source_version: revision.version, kind: "profile_discovery_saved",
+      occurred_at: revision.created_at, state: "pending", attempts: 0,
+      created_at: now, updated_at: now
     }], unique_by: :idx_domain_outbox_source_revision)
   end
 

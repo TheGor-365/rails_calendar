@@ -7,7 +7,7 @@ module Activity
       "invitation_submitted" => "envelope-check", "invitation_revoked" => "envelope-x",
       "invitation_draft_created" => "file-earmark-text", "invitation_draft_selection_saved" => "file-earmark-text",
       "intake_created" => "clipboard2-check", "requirements_saved" => "list-check",
-      "scope_revision_saved" => "journal-text",
+      "scope_revision_saved" => "journal-text", "profile_discovery_saved" => "person-badge",
       "ai_attempted" => "stars", "ai_settled" => "stars",
       "ai_uncertain" => "exclamation-circle", "ai_cancelled" => "x-circle",
       "conversation_created" => "chat-dots",
@@ -30,6 +30,17 @@ module Activity
         end
       when "ClientRequestInvitation" then paths.owner_invitation_path(event.subject_id)
       when "ProjectIntake" then paths.project_intake_path(event.subject_id)
+      when "ProfessionalDiscoveryRevision"
+        revision = ProfessionalDiscoveryRevision.joins(:professional_profile)
+          .where(professional_profiles: { workspace_id: event.workspace_id })
+          .find_by(id: event.subject_id)
+        if revision && event.kind == "profile_discovery_saved" &&
+            revision.author_id == revision.professional_profile.workspace.owner_user_id
+          title = I18n.t("activity_journal.discovery_revision", version: revision.version)
+          paths.owner_practice_path(workflow: "profile_discovery")
+        else
+          paths.owner_practice_path
+        end
       when "IntakeScopeRevision"
         source = IntakeScopeRevision.joins(:project_intake)
           .where(project_intakes: { workspace_id: event.workspace_id })

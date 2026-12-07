@@ -15,7 +15,9 @@ es:
     most_recent: "Más recientes primero"
     open: "Abrir"
     none: "No hay eventos para estos filtros."
+    discovery_revision: "Entrevista profesional · v%{version}"
     events:
+      profile_discovery_saved: "Revisión del borrador del perfil guardada"
       invitation_draft_created: "Tarea creada"
       invitation_draft_selection_saved: "Selección de tarea guardada"
       service_published: "Servicio publicado"

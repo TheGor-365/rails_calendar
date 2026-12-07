@@ -15,7 +15,9 @@ hy:
     most_recent: "Նորերը՝ սկզբում"
     open: "Բացել"
     none: "Համապատասխան իրադարձություններ չկան։"
+    discovery_revision: "Մասնագիտական հարցազրույց · v%{version}"
     events:
+      profile_discovery_saved: "Պրոֆիլի սևագրի տարբերակը պահպանվել է"
       invitation_draft_created: "Առաջադրանքը ստեղծվել է"
       invitation_draft_selection_saved: "Առաջադրանքի պարամետրերը պահպանվել են"
       service_published: "Ծառայությունը հրապարակվել է"

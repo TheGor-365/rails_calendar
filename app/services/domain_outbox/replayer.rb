@@ -69,6 +69,14 @@ module DomainOutbox
           workspace: workspace, subject: source, kind: "intake_created",
           title: source.title, occurred_at: event.occurred_at
         )
+      when ["ProfessionalDiscoveryRevision", "profile_discovery_saved"]
+        source = ProfessionalDiscoveryRevision.joins(:professional_profile)
+          .where(professional_profiles: { workspace_id: workspace.id })
+          .find_by(id: event.source_id, version: event.source_version, author_id: workspace.owner_user_id)
+        raise SourceUnavailable, "discovery source unavailable" unless source &&
+          source.author.role == "owner" && source.digest == source.expected_digest &&
+          source.created_at == event.occurred_at
+        Activity::Recorder.record_professional_discovery!(workspace: workspace, revision: source)
       when ["IntakeScopeRevision", "scope_revision_saved"]
         source = IntakeScopeRevision.joins(:project_intake)
           .where(project_intakes: { workspace_id: workspace.id })

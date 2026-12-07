@@ -27,7 +27,10 @@ module Activity
         kind: DomainOutboxEvent::INVITATION_EVENT_FIELDS.keys)
         .pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(activity_events.id)"))
 
-      Digest::SHA256.hexdigest([workspace.id, count, latest, transitions, expired, indexed].to_json)
+      discovery = ActivityEvent.visible_for_owner.where(workspace_id: workspace.id,
+        subject_type: "ProfessionalDiscoveryRevision", kind: "profile_discovery_saved")
+        .pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(activity_events.id)"))
+      Digest::SHA256.hexdigest([workspace.id, count, latest, transitions, expired, indexed, discovery].to_json)
     end
   end
 end

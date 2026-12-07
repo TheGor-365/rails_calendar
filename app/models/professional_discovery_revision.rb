@@ -8,6 +8,7 @@ class ProfessionalDiscoveryRevision < ApplicationRecord
     uniqueness: { scope: :professional_profile_id }
   validates :source_digest, :digest, format: { with: /\A[0-9a-f]{64}\z/ }
   validate :owner_and_integrity
+  after_create :record_discovery_change
 
   def readonly?
     persisted? || super
@@ -22,6 +23,11 @@ class ProfessionalDiscoveryRevision < ApplicationRecord
   end
 
   private
+
+  def record_discovery_change
+    DomainOutboxEvent.enqueue_professional_discovery!(self)
+    Activity::Recorder.record_professional_discovery!(workspace: professional_profile.workspace, revision: self)
+  end
 
   def owner_and_integrity
     unless author&.role == "owner" && professional_profile&.workspace&.owner_user_id == author.id

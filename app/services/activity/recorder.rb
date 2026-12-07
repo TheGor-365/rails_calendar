@@ -72,6 +72,29 @@ module Activity
       event
     end
 
+    # Fixed, content-free projection from the exact canonical source.
+    # May be used on creation or replay; never logs answers or digests.
+    def self.record_professional_discovery!(workspace:, revision:)
+      unless revision.is_a?(ProfessionalDiscoveryRevision) &&
+          authorized_source?(workspace: workspace, subject: revision) &&
+          revision.digest == revision.expected_digest
+        raise ArgumentError, "Invalid discovery source"
+      end
+      at = ProfessionalDiscoveryRevision.where(id: revision.id).pick(:created_at)
+      key = "ProfessionalDiscoveryRevision:#{revision.id}:profile_discovery_saved"
+      title = "Professional discovery v#{revision.version}"
+      metadata = { "version" => revision.version }
+      insert_event!(workspace: workspace, subject: revision, kind: "profile_discovery_saved",
+        key: key, title: title, occurred_at: at, metadata: metadata)
+      event = workspace.activity_events.find_by!(event_key: key)
+      unless event.kind == "profile_discovery_saved" && event.subject_type == "ProfessionalDiscoveryRevision" &&
+          event.subject_id == revision.id && event.title == title &&
+          event.metadata == metadata && event.occurred_at == at
+        raise ActiveRecord::RecordInvalid.new(event)
+      end
+      event
+    end
+
     def self.insert_event!(workspace:, subject:, kind:, key:, title:, occurred_at:, metadata:)
       # ON CONFLICT guarantees retries do not create duplicate notifications
       # and does not overwrite the original event/time on replay.
@@ -106,6 +129,9 @@ module Activity
              (subject.event == "publish" && subject.service_offering_version&.approved?))
           offering.workspace_id
         end
+      when ProfessionalDiscoveryRevision
+        subject.professional_profile&.workspace_id if subject.author_id == workspace.owner_user_id &&
+          subject.author&.role == "owner"
       when IntakeScopeRevision, IntakeRequirementSet
         subject.project_intake&.workspace_id
       when AiSpendEntry

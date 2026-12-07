@@ -15,7 +15,9 @@ en:
     most_recent: "Newest first"
     open: "Open"
     none: "No events match these filters."
+    discovery_revision: "Professional discovery · v%{version}"
     events:
+      profile_discovery_saved: "Profile draft revision saved"
       invitation_draft_created: "Task created"
       invitation_draft_selection_saved: "Task selection saved"
       service_published: "Service published"

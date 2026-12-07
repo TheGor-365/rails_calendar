@@ -15,7 +15,9 @@ ru:
     most_recent: "Новые сверху"
     open: "Открыть"
     none: "Событий по заданным параметрам нет."
+    discovery_revision: "Профессиональное интервью · v%{version}"
     events:
+      profile_discovery_saved: "Сохранена ревизия черновика профиля"
       invitation_draft_created: "Задача создана"
       invitation_draft_selection_saved: "Параметры задачи сохранены"
       service_published: "Услуга опубликована"
