@@ -1,19 +1,9 @@
 <div class="container">
-  <nav aria-label="<%= t("nav.main_navigation") %>" class="app-nav d-flex flex-wrap align-items-center gap-2 py-3">
+  <nav aria-label="<%= t("nav.main_navigation") %>" class="app-nav d-flex flex-wrap align-items-center gap-2 py-3 <%= 'wa-authenticated-nav' if owner_signed_in? || client_signed_in? %>">
     <% brand_destination = owner_signed_in? ? workspace_path : (client_signed_in? ? client_home_path : root_path) %>
     <%= link_to brand_destination, class: "app-brand", aria: { label: t("nav.home") } do %>
       <span class="rc-brand-symbol" aria-hidden="true"><i class="bi bi-calendar2-check"></i></span>
       <span class="ws-brand-name">Rails Calendar<small>AI Workspace</small></span>
-    <% end %>
-
-    <%# The owner shortcut and shared account identity remain visible in the mobile header. %>
-    <% if owner_signed_in? %>
-      <%= link_to owner_ai_assistant_path,
-                  class: "rc-action rc-action--soft wa-ai-header-shortcut",
-                  aria: { label: t("owner_ai_assistant.nav_label"),
-                          current: ("page" if request.path == owner_ai_assistant_path) } do %>
-        <%= rc_icon_label("stars", t("owner_ai_assistant.mobile_nav_label")) %>
-      <% end %>
     <% end %>
 
     <% owner_workspace_active = owner_signed_in? && controller_path == "workspace" && action_name == "home" %>

@@ -35,7 +35,10 @@
 .wa-ai-dock__form { display: grid; gap: .65rem; min-width: 0; }
 .wa-ai-dock__form .rc-field { margin: 0; min-width: 0; }
 .wa-ai-dock__form .rc-input { width: 100%; font-size: .86rem; }
-.wa-ai-dock__form textarea { min-height: 88px; resize: vertical; }
+.wa-ai-dock__brief { position: relative; min-width: 0; }
+.wa-ai-dock__brief > .bi { position: absolute; inset-inline-start: .8rem; top: .8rem; color: var(--ws-muted); opacity: .6; pointer-events: none; }
+.wa-ai-dock__form textarea.wa-compact-input { box-sizing: border-box; min-height: 44px; max-height: 35dvh; resize: none; padding-inline-start: 2.3rem; line-height: 1.35; transition: height .2s ease; }
+@media (prefers-reduced-motion: reduce) { .wa-ai-dock__form textarea.wa-compact-input { transition: none; } }
 .wa-ai-dock__consent, .wa-ai-page__consent {
   display: flex; align-items: flex-start; gap: .65rem; padding: .8rem;
   border-radius: 12px; border: 1px solid #d6eae4; background: #f5fbf8;
@@ -206,7 +209,6 @@
 
 
 /* RC055.1f C2b | White Atlas editorial AI studio; no global Bootstrap overrides. */
-.app-nav .wa-ai-header-shortcut { display: none; }
 .rc-nav-group .wa-ai-nav-entry .bi { color: var(--ws-teal); }
 .rc-nav-group .wa-ai-nav-entry.active {
   background: var(--ws-teal-wash); color: var(--ws-teal-deep);
@@ -425,12 +427,6 @@
   }
 }
 @media (max-width: 767.98px) {
-  .app-nav .wa-ai-header-shortcut {
-    display: inline-flex; margin-left: auto; flex: 0 0 auto;
-    min-height: 44px; padding: .5rem .65rem;
-    color: var(--ws-teal-deep); border-color: var(--ws-border);
-    background: var(--ws-teal-wash); font-size: .76rem;
-  }
   .wa-ai-page__hero {
     grid-template-columns: 42px minmax(0, 1fr); gap: .65rem;
     border-radius: 19px;

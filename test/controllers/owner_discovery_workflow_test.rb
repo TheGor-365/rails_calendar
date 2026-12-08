@@ -59,12 +59,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, false) do
           OwnerIntelligence::Grok.stub(:enabled?, false) do
             get workflow
-            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.provider_off", locale: :en)
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.provider_off", locale: :en), count: 0
             assert_select "#profile-discovery-generate-form", count: 0
           end
           OwnerIntelligence::Grok.stub(:enabled?, true) do
             get workflow
-            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.paid_generation_off", locale: :en)
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.paid_generation_off", locale: :en), count: 0
             assert_select "#profile-discovery-generate-form", count: 0
           end
         end

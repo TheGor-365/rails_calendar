@@ -50,9 +50,13 @@
 .wa-compact-start .ws-account-fact { padding: .55rem 0; }
 .wa-compact-start .ws-account-fact strong .bi { font-size: 1rem; }
 @media (max-width: 767.98px) {
-  .app-nav > .wa-authenticated-tools.ms-auto { display: contents !important; }
+  .app-nav.wa-authenticated-nav { flex-wrap: nowrap !important; }
+  .app-nav.wa-authenticated-nav > .app-brand { flex: 0 0 auto; gap: .35rem; margin-right: 0; }
+  .app-nav.wa-authenticated-nav .ws-brand-name { font-size: .85rem; white-space: nowrap; }
+  .app-nav > .wa-authenticated-tools.ms-auto { display: flex !important; flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
   .wa-authenticated-tools > :not(.wa-account-identity) { display: none !important; }
-  .app-nav .wa-account-identity { flex: 0 1 auto; }
+  .app-nav .wa-account-identity { flex: 0 1 auto; padding: .4rem .5rem; gap: .3rem; }
+  .app-nav .wa-account-identity__address { flex: 0 1 auto; white-space: nowrap; overflow-wrap: normal; overflow-x: auto; scrollbar-width: thin; }
   .rc-mobile-dock--client:not(.rc-mobile-dock--client-pilot) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wa-compact-start .wa-banner { flex-wrap: nowrap; gap: .5rem; padding: .75rem; }
   .wa-compact-start .wa-banner__copy { flex: 1 1 0; }
@@ -113,4 +117,19 @@
 @media (prefers-reduced-motion: reduce) {
   .wa-action-rail { scroll-behavior: auto; }
   .wa-action-rail .rc-action { transition: none !important; transform: none !important; }
+}
+
+// V2.14: compact empty records and equal-width two-action groups.
+.wa-account-identity__address:focus-visible { outline: 2px solid var(--ws-teal); outline-offset: 1px; border-radius: 2px; }
+.wa-record-section--empty { padding: .8rem; }
+.wa-record-section--empty .wa-record-section__head { margin-bottom: .5rem; }
+.wa-action-rail:has(> .rc-action:first-child:nth-last-child(2)):has(> .rc-action:last-child) {
+  flex-wrap: nowrap; justify-content: center; align-items: stretch; width: 100%; overflow-x: auto;
+}
+.app-shell .wa-action-rail:has(> .rc-action:first-child:nth-last-child(2)):has(> .rc-action:last-child) > .rc-action {
+  flex: 1 0 5rem; min-width: 5rem; max-width: none; min-height: 44px;
+  justify-content: center; text-align: center; white-space: normal;
+}
+@media (max-width: 767.98px) {
+  .app-shell .wa-action-rail:has(> .rc-action:first-child:nth-last-child(2)):has(> .rc-action:last-child) > .rc-action { min-height: 56px; }
 }

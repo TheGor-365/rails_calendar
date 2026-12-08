@@ -13,6 +13,7 @@ class WhiteAtlasCompactStartBrowserTest < ApplicationSystemTestCase
       page.driver.browser.manage.window.resize_to(width, 900)
       assert_selector ".rc-mobile-dock--owner", visible: true
       assert_selector ".wa-account-identity__address", text: owner.email, visible: true
+      assert_single_row_header(owner.email)
       assert_single_row_dock(".rc-mobile-dock--owner")
       assert_equal true, page.evaluate_script("(() => { const el = document.querySelector('.ws-hub-metrics'); return el.scrollWidth > el.clientWidth; })()")
       assert_no_body_overflow
@@ -36,6 +37,7 @@ class WhiteAtlasCompactStartBrowserTest < ApplicationSystemTestCase
       page.driver.browser.manage.window.resize_to(width, 900)
       assert_selector ".rc-mobile-dock--client", visible: true
       assert_selector ".wa-account-identity__address", text: client.email, visible: true
+      assert_single_row_header(client.email)
       assert_single_row_dock(".rc-mobile-dock--client")
       assert_selector ".rc-mobile-dock--client a:nth-child(3).rc-mobile-dock-item--create"
       assert_no_body_overflow
@@ -58,6 +60,31 @@ class WhiteAtlasCompactStartBrowserTest < ApplicationSystemTestCase
     tops = page.evaluate_script("Array.from(document.querySelectorAll(#{selector.to_json} + ' .rc-mobile-dock-item')).map(el => Math.round(el.getBoundingClientRect().top))")
     assert_equal 5, tops.size
     assert_operator tops.max - tops.min, :<=, 2
+  end
+
+  def assert_single_row_header(email)
+    assert_no_selector ".wa-ai-header-shortcut", visible: :all
+    bounds = page.evaluate_script(<<~JS)
+      (() => {
+        const nav = document.querySelector(".wa-authenticated-nav");
+        const brand = nav.querySelector(".app-brand").getBoundingClientRect();
+        const chip = nav.querySelector(".wa-account-identity").getBoundingClientRect();
+        const address = nav.querySelector(".wa-account-identity__address");
+        const right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).paddingRight);
+        return { nowrap: getComputedStyle(nav).flexWrap === "nowrap", brandRight: brand.right,
+          chipLeft: chip.left, chipRight: chip.right, right: right,
+          rowDelta: Math.abs((brand.top + brand.bottom) / 2 - (chip.top + chip.bottom) / 2),
+          email: address.textContent.trim(), scrollable: getComputedStyle(address).overflowX === "auto",
+          focusable: address.tabIndex === 0 };
+      })()
+    JS
+    assert bounds["nowrap"]
+    assert_operator bounds["brandRight"], :<=, bounds["chipLeft"] + 1
+    assert_in_delta bounds["right"], bounds["chipRight"], 2
+    assert_operator bounds["rowDelta"], :<=, 2
+    assert_equal email, bounds["email"]
+    assert bounds["scrollable"]
+    assert bounds["focusable"]
   end
 
   def assert_no_body_overflow

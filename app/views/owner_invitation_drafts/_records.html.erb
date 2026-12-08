@@ -1,17 +1,20 @@
-<section class="surface-panel wa-record-section mb-4" aria-labelledby="owner-invitation-drafts-heading">
+<section class="surface-panel wa-record-section mb-4 <%= 'wa-record-section--empty' if drafts.empty? %>" aria-labelledby="owner-invitation-drafts-heading">
   <div class="wa-record-section__head">
     <div class="wa-record-section__heading">
       <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
       <h2 id="owner-invitation-drafts-heading"><%= t("invitation_workspace.resume") %></h2>
       <span class="rc-status-pill"><%= count %></span>
     </div>
-    <% if show_all %>
+    <% if show_all && drafts.any? %>
       <%= link_to rc_icon_label("arrow-up-right", t("invitation_workspace.history_all_drafts")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
     <% end %>
   </div>
   <% if drafts.empty? %>
-    <div class="rc-empty-state"><p><%= t("invitation_workspace.history_empty") %></p>
-      <%= link_to rc_icon_label("plus-circle", t("invitation_workspace.new_draft")), owner_invitation_composer_path, class: "rc-action rc-action--primary mt-3" %>
+    <div class="wa-action-rail">
+      <%= link_to rc_icon_label("plus-circle", t("invitation_workspace.new_draft")), owner_invitation_composer_path, class: "rc-action rc-action--primary" %>
+      <% if show_all %>
+        <%= link_to rc_icon_label("arrow-up-right", t("invitation_workspace.history_all_drafts")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
+      <% end %>
     </div>
   <% else %>
     <ul class="wa-record-list">

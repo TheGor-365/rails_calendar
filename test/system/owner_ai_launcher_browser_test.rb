@@ -18,7 +18,15 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     assert_no_selector ".wa-ai-dock__panel", visible: true
     find("#owner-ai-dock > summary").click
     assert_selector ".wa-ai-dock__panel", visible: true
-    assert_selector "textarea#wa-dock-brief", visible: true
+    assert_selector "textarea#wa-dock-brief[rows='1']", visible: true
+    brief = find("#wa-dock-brief")
+    initial_height = brief.evaluate_script("this.getBoundingClientRect().height")
+    assert_operator initial_height, :<=, 54
+    brief.set(("Synthetic multiline assistant input\n" * 5).strip)
+    Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") > initial_height + 15 }
+    brief.set("")
+    Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") <= initial_height + 2 }
+    assert_no_selector "#owner-ai-dock .rc-field-label", visible: true
     assert_no_selector "#owner-ai-dock input[name=paid_consent][type=checkbox]", visible: :all
     assert_selector "#wa-dock-paid-consent[type=hidden][value='0']", visible: :all
     find("#owner-ai-dock > summary").send_keys(:escape)
@@ -133,10 +141,11 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     [390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 900)
       visit owner_cabinet_path
-      assert_selector ".app-nav a.wa-ai-header-shortcut", visible: true
+      assert_no_selector ".app-nav a.wa-ai-header-shortcut", visible: :all
       bounds = page.evaluate_script("({page:document.documentElement.scrollWidth, viewport:innerWidth})")
       assert_operator bounds["page"], :<=, bounds["viewport"] + 1
-      find(".app-nav a.wa-ai-header-shortcut").click
+      find("#owner-ai-dock > summary").click
+      find("#owner-ai-dock a.wa-ai-dock__workspace-link").click
       assert_current_path owner_ai_assistant_path
       assert_selector "nav.wa-ai-page__wayfinder a[href='#owner-ai-draft-library']"
       assert_selector "#owner-ai-knowledge .wa-ai-knowledge__item", count: 4

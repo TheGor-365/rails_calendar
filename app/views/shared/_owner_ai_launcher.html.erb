@@ -22,7 +22,7 @@
     <%= form_with url: create_owner_ai_draft_path, method: :post, class: "wa-ai-dock__form", data: { action: "submit->wa-ai-dock#confirmPaid", wa_ai_dock_consent: t("owner_ai_assistant.consent") } do %>
       <%= hidden_field_tag :paid_consent, "0", id: "wa-dock-paid-consent" %>
       <fieldset class="rc-field wa-ai-dock__operations">
-        <legend class="rc-field-label"><%= t("owner_ai_assistant.operation") %></legend>
+        <legend class="visually-hidden"><%= t("owner_ai_assistant.operation") %></legend>
         <div class="wa-ai-dock__operation-grid">
           <% OwnerAi::OperationRegistry.keys.each_with_index do |key, index| %>
             <label class="wa-ai-dock__operation">
@@ -34,10 +34,13 @@
         </div>
       </fieldset>
       <div class="rc-field">
-        <%= label_tag "wa-dock-brief", t("owner_ai_assistant.brief"), class: "rc-field-label" %>
-        <%= text_area_tag :brief, nil, id: "wa-dock-brief", class: "rc-input rc-input--area",
-              rows: 3, minlength: 12, maxlength: 1200, required: true,
-              placeholder: t("owner_ai_assistant.placeholder") %>
+        <%= label_tag "wa-dock-brief", t("owner_ai_assistant.brief"), class: "visually-hidden" %>
+        <div class="wa-ai-dock__brief">
+          <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+          <%= text_area_tag :brief, nil, id: "wa-dock-brief", class: "rc-input rc-input--area wa-compact-input",
+                rows: 1, minlength: 12, maxlength: 1200, required: true,
+                data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+        </div>
       </div>
       <details class="wa-ai-dock__cost-details">
         <summary><%= t("owner_ai_assistant.cost_more") %></summary>
@@ -45,9 +48,6 @@
       </details>
       <%= button_tag type: "submit", disabled: true, class: "rc-action rc-action--primary wa-ai-dock__submit", data: { wa_ai_dock_available: OwnerIntelligence::Grok.enabled? } do %>
         <%= rc_icon_label("stars", t("owner_ai_assistant.generate")) %>
-      <% end %>
-      <% unless OwnerIntelligence::Grok.enabled? %>
-        <p class="rc-hint mb-0" role="status"><%= t("owner_ai_assistant.disabled") %></p>
       <% end %>
     <% end %>
     <details class="wa-ai-dock__find">

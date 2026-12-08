@@ -34,6 +34,11 @@ class OwnerAiAssistantTest < ActionDispatch::IntegrationTest
       assert_select "#wa-dock-paid-consent[type=hidden][value='0']", count: 1
       assert_select "#owner-ai-dock button.wa-ai-dock__submit[disabled]", count: 1
       assert_select "summary[aria-label]"
+      assert_select '#wa-dock-brief[rows="1"][data-controller="wa-autogrow"]'
+      assert_select "#wa-dock-brief[placeholder]", count: 0
+      assert_select "#owner-ai-dock legend.visually-hidden"
+      assert_select "#owner-ai-dock label[for=wa-dock-brief].visually-hidden"
+      assert_select "#owner-ai-dock [role=status]", text: I18n.t("owner_ai_assistant.disabled"), count: 0
       assert_select "form[action=?]", create_owner_ai_draft_path,
                   count: OwnerIntelligence::Grok.enabled? ? 2 : 1
       get owner_cabinet_path
@@ -48,7 +53,7 @@ class OwnerAiAssistantTest < ActionDispatch::IntegrationTest
       get owner_cabinet_path
       assert_response :success
       assert_select ".rc-nav-group a.wa-ai-nav-entry[href=?]", owner_ai_assistant_path, count: 1
-      assert_select ".app-nav a.wa-ai-header-shortcut[href=?]", owner_ai_assistant_path, count: 1
+      assert_select ".app-nav a.wa-ai-header-shortcut", count: 0
       assert_select "#owner-ai-dock a.wa-ai-dock__workspace-link[href=?]", owner_ai_assistant_path, count: 1
       get owner_ai_assistant_path
       assert_response :success

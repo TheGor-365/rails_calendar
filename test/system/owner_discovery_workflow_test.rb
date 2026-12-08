@@ -79,7 +79,11 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
           return rails.every(rail => {
             const actions = [...rail.querySelectorAll(".rc-action")];
             const rects = actions.map(a => a.getBoundingClientRect());
-            return getComputedStyle(rail).flexWrap === "nowrap" &&
+            const pair = rail.children.length === 2 && actions.length === 2;
+            const filledPair = !pair || (Math.abs(rects[0].width - rects[1].width) < 2 &&
+              Math.abs(rects[0].left - rail.getBoundingClientRect().left - parseFloat(getComputedStyle(rail).paddingLeft)) < 3 &&
+              Math.abs(rail.getBoundingClientRect().right - rects[1].right - parseFloat(getComputedStyle(rail).paddingRight)) < 3);
+            return filledPair && getComputedStyle(rail).flexWrap === "nowrap" &&
               getComputedStyle(rail).overflowX === "auto" &&
               rects.every(r => Math.abs(r.top - rects[0].top) < 2 && r.height >= 44 && r.width >= 44) &&
               actions.every(a => {

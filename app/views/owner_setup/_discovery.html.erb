@@ -11,8 +11,8 @@
           method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), confirmation: "1" },
           class: "rc-action rc-action--quiet" %>
   <% elsif @discovery_questions.empty? %>
-    <% unless @discovery_generate_available || @discovery_recoverable %>
-      <p role="status" class="rc-hint mb-0"><%= t(@discovery.dig("progress", "capacity_exhausted") ? "wa_profile_discovery.capacity_exhausted" : @discovery_generation_status_key) %></p>
+    <% if !@discovery_generate_available && !@discovery_recoverable && @discovery.dig("progress", "capacity_exhausted") %>
+      <p role="status" class="rc-hint mb-0"><%= t("wa_profile_discovery.capacity_exhausted") %></p>
     <% end %>
   <% else %>
     <% total = @discovery_questions.size; done = @discovery_answers.size; progress = @discovery.fetch("progress") %>

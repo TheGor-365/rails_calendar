@@ -16,6 +16,12 @@ export default class extends Controller {
       this.element.open = false
       this.element.querySelector("summary")?.focus()
     }
+    this.onToggle = () => {
+      if (!this.element.open) return
+      const brief = this.element.querySelector("#wa-dock-brief")
+      if (brief) this.application.getControllerForElementAndIdentifier(brief, "wa-autogrow")?.resize()
+    }
+    this.element.addEventListener("toggle", this.onToggle)
     this.onBeforeCache = () => { this.element.open = false }
     document.addEventListener("keydown", this.onKeydown)
     document.addEventListener("turbo:before-cache", this.onBeforeCache)
@@ -23,6 +29,7 @@ export default class extends Controller {
 
   disconnect() {
     if (this.paidButton) this.paidButton.disabled = true
+    this.element.removeEventListener("toggle", this.onToggle)
     document.removeEventListener("keydown", this.onKeydown)
     document.removeEventListener("turbo:before-cache", this.onBeforeCache)
   }
