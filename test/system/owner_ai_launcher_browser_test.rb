@@ -27,10 +27,13 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     # Exercise native WebDriver clear as well as actual keyboard deletion.
     # Clear can commit a change without the usual typing/input sequence.
     brief.evaluate_script(<<~JS)
-      this.dataset.testInputEvents = "0";
-      this.dataset.testChangeEvents = "0";
-      this.addEventListener("input", () => this.dataset.testInputEvents = String(Number(this.dataset.testInputEvents) + 1));
-      this.addEventListener("change", () => this.dataset.testChangeEvents = String(Number(this.dataset.testChangeEvents) + 1));
+      (() => {
+        this.dataset.testInputEvents = "0";
+        this.dataset.testChangeEvents = "0";
+        this.addEventListener("input", () => this.dataset.testInputEvents = String(Number(this.dataset.testInputEvents) + 1));
+        this.addEventListener("change", () => this.dataset.testChangeEvents = String(Number(this.dataset.testChangeEvents) + 1));
+        return true;
+      })()
     JS
     brief.set("")
     assert_equal "", brief.value
