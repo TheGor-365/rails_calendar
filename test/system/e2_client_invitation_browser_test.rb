@@ -576,27 +576,37 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_no_text I18n.t("client_requests.demo_warning")
     [1440, 390, 320].each do |width|
       page.driver.browser.manage.window.resize_to(width, 900)
-      geometry = page.evaluate_script(<<~JS)
-        (() => {
+      # Measure initial alignment at the page origin, not while the rail is stuck.
+      page.execute_script("window.scrollTo({ top: 0, left: 0, behavior: 'instant' })")
+      geometry = page.evaluate_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
+        requestAnimationFrame(() => requestAnimationFrame(() => {
           const rail = document.querySelector(".wa-detail-shell__aside");
           const main = document.querySelector(".wa-detail-shell__main");
           const summary = document.querySelector(".wa-client-request__proposal > summary");
           const icon = summary.querySelector(".wa-record-row__icon").getBoundingClientRect();
           const title = summary.querySelector(".wa-client-request__proposal-title").getBoundingClientRect();
           const arrow = summary.querySelector(".wa-client-request__proposal-chevron").getBoundingClientRect();
-          return { page: document.documentElement.scrollWidth, viewport: innerWidth,
+          done({ page: document.documentElement.scrollWidth, viewport: innerWidth,
                    gap: title.left - icon.right, arrowGap: arrow.left - title.right,
                    railTop: rail.getBoundingClientRect().top, mainTop: main.getBoundingClientRect().top,
                    stickyTop: parseFloat(getComputedStyle(rail).top),
-                   headerHeight: document.querySelector(".app-header").getBoundingClientRect().height };
-        })()
+                   headerHeight: document.querySelector(".app-header").getBoundingClientRect().height,
+                   scrollY: window.scrollY, position: getComputedStyle(rail).position,
+                   railLeft: rail.getBoundingClientRect().left, mainLeft: main.getBoundingClientRect().left });
+        }));
       JS
       assert_operator geometry["page"], :<=, geometry["viewport"] + 1
       assert_operator geometry["gap"], :>=, 8
       assert_operator geometry["arrowGap"], :>=, 8
       if width == 1440
-        assert_operator geometry["railTop"], :<=, geometry["mainTop"] + 1
+        assert_in_delta 0, geometry["scrollY"], 1, "measure initial alignment at the page origin"
+        assert_equal "sticky", geometry["position"]
+        assert_operator geometry["railLeft"], :<, geometry["mainLeft"]
+        assert_in_delta geometry["mainTop"], geometry["railTop"], 2
         assert_in_delta geometry["headerHeight"] + 16, geometry["stickyTop"], 2
+      else
+        assert_equal "static", geometry["position"]
       end
     end
     find(".wa-client-request__proposal > summary").click
