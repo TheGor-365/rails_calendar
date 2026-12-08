@@ -9,6 +9,8 @@ class OwnerAvatarEditorBrowserTest < ApplicationSystemTestCase
   PNG = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQ0lEQVR4nO3PQQ3AIADAQEADWjGB6YngcVnSU9DOfc/4s6UDXjWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oH015wFVe6iKsAAAAABJRU5ErkJggg==".freeze
 
   test "owner edits 1-to-1 avatar through compact pencil popover without a full-width panel" do
+    # This desktop scenario must not inherit the viewport of a preceding system test.
+    page.driver.browser.manage.window.resize_to(1400, 900)
     owner = make_test_owner("avatar-editor-browser@example.test")
     visit sign_in_path
     fill_in "Email address", with: owner.email
@@ -31,8 +33,42 @@ class OwnerAvatarEditorBrowserTest < ApplicationSystemTestCase
       tmp.write(Base64.strict_decode64(PNG))
       tmp.flush
       attach_file "owner-avatar-file", tmp.path
-      assert_text "Square image prepared. Ready to save."
-      assert_selector ".ws-avatar-edit-crop-preview__image", visible: true
+      begin
+        assert_text "Square image prepared. Ready to save."
+        assert_selector ".ws-avatar-edit-crop-preview__image", visible: true do
+          page.evaluate_script(<<~JS)
+            (() => {
+              const img = document.querySelector(".ws-avatar-edit-crop-preview__image");
+              return !!img && img.complete && img.naturalWidth === 512 && img.naturalHeight === 512;
+            })()
+          JS
+        end
+      rescue Minitest::Assertion => error
+        # No file contents, object URLs, credentials or account data in CI diagnostics.
+        state = page.evaluate_script(<<~JS)
+          (() => {
+            const frame = document.querySelector("#owner-avatar");
+            const details = frame?.querySelector(".ws-avatar-edit");
+            const panel = frame?.querySelector(".ws-avatar-edit-panel");
+            const img = frame?.querySelector(".ws-avatar-edit-crop-preview__image");
+            const status = frame?.querySelector(".ws-avatar-edit-status");
+            const submit = frame?.querySelector("button[type=submit]");
+            const describe = el => {
+              if (!el) return null;
+              const r = el.getBoundingClientRect(), css = getComputedStyle(el);
+              return {hidden: el.hidden, display: css.display, visibility: css.visibility,
+                      opacity: css.opacity, x: r.x, y: r.y, width: r.width, height: r.height};
+            };
+            return {viewport: [innerWidth, innerHeight], scroll: [scrollX, scrollY],
+                    detailsOpen: details?.open, panel: describe(panel),
+                    previewContainer: describe(img?.parentElement), preview: describe(img),
+                    complete: img?.complete, naturalWidth: img?.naturalWidth,
+                    naturalHeight: img?.naturalHeight, sourcePresent: !!img?.getAttribute("src"),
+                    statusPresent: !!status?.textContent, submitDisabled: submit?.disabled};
+          })()
+        JS
+        flunk "#{error.message}\nAvatar preview diagnostic: #{state.inspect}"
+      end
       assert_no_selector ".ws-account-avatar-frame > img.ws-account-avatar"
       click_button "Upload avatar"
     end
