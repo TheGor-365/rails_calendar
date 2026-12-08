@@ -1,6 +1,8 @@
 <%# Shared White Atlas masthead. Callers supply translated text and captured action markup. %>
 <% banner_variant = local_assigns.fetch(:variant, :standard) %>
 <% actions_at_end = local_assigns.fetch(:actions_at_end, false) %>
+<% action_rail = local_assigns.fetch(:action_rail, false) %>
+<% action_classes = ["wa-banner__actions", ("wa-action-rail" if action_rail)].compact.join(" ") %>
 <% banner_classes = ["wa-compact-banner", "wa-banner", "wa-banner--#{banner_variant}", local_assigns[:extra_class]].compact.join(" ") %>
 <header class="<%= banner_classes %>" data-wa-banner="<%= banner_variant %>">
   <div class="wa-banner__copy">
@@ -10,12 +12,12 @@
       <p class="rc-muted wa-banner__description"><%= description %></p>
     <% end %>
     <% if banner_variant == :account && !actions_at_end && local_assigns[:actions].present? %>
-      <div class="wa-banner__actions"><%= actions %></div>
+      <div class="<%= action_classes %>"><%= actions %></div>
     <% end %>
     <%= local_assigns[:metadata] %>
   </div>
   <% if (banner_variant != :account || actions_at_end) && local_assigns[:actions].present? %>
-    <div class="wa-banner__actions"><%= actions %></div>
+    <div class="<%= action_classes %>"><%= actions %></div>
   <% end %>
   <%= local_assigns[:accessory] %>
 </header>

@@ -285,6 +285,7 @@ class OwnerSetupController < ApplicationController
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
     @discovery_recoverable = false
     @discovery_generate_available = false
+    @discovery_generation_status_key = "wa_profile_discovery.generation_blocked"
     if @discovery["state"] != "stale" && !@discovery.dig("progress", "next_question_id") &&
         !@discovery.dig("progress", "generation_complete")
       binding = { source_digest: @discovery.fetch("source_digest"),
@@ -292,6 +293,15 @@ class OwnerSetupController < ApplicationController
       generation = discovery_generation
       @discovery_recoverable = generation.recoverable?(**binding)
       @discovery_generate_available = !@discovery_recoverable && generation.available?(**binding)
+      unless @discovery_generate_available || @discovery_recoverable
+        @discovery_generation_status_key = if !OwnerIntelligence::Grok.enabled?
+          "wa_profile_discovery.provider_off"
+        elsif !OwnerIntelligence::DiscoveryGeneration.enabled?
+          "wa_profile_discovery.paid_generation_off"
+        else
+          "wa_profile_discovery.generation_blocked"
+        end
+      end
     end
     return unless @discovery["state"] == "draft"
     return if params[:review] == "1" && question_id.blank?

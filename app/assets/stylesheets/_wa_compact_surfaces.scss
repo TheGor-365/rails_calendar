@@ -82,3 +82,35 @@
 .wa-compact-start .ws-account-aside { grid-template-columns: minmax(0, 1fr); }
 .wa-compact-start .wa-compact-metric > .wa-compact-icon { color: var(--ws-teal); font-size: 1.1rem; }
 .wa-compact-start .wa-compact-storefront .rc-action-label { margin-inline-start: .15rem; }
+
+// White Atlas V2.13: opt-in shared peer-action rail, not the protected dock.
+.wa-action-rail {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; min-width: 0; max-width: 100%;
+}
+@media (max-width: 767.98px) {
+  .wa-banner > .wa-action-rail { flex: 1 1 100%; width: 100%; }
+  .wa-banner:has(> .wa-action-rail) > .wa-banner__copy { flex-basis: 100%; }
+  .wa-action-rail, .wa-banner__actions.wa-action-rail, .ws-owner-profile-actions.wa-action-rail {
+    display: flex; flex-flow: row nowrap; align-items: stretch; justify-content: flex-start;
+    width: 100%; min-width: 0; max-width: 100%; gap: .5rem;
+    overflow-x: auto; overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity; scroll-padding-inline: .3rem;
+    padding: .3rem .3rem .45rem; scrollbar-width: thin;
+    scrollbar-color: var(--ws-teal) var(--ws-teal-wash);
+  }
+  .wa-action-rail > * { flex: 0 0 auto; scroll-snap-align: start; }
+  .wa-action-rail > form { display: flex; margin: 0; }
+  .wa-action-rail > .ws-owner-tag { align-self: center; white-space: nowrap; }
+  .app-shell .wa-action-rail .rc-action {
+    display: inline-flex; flex: 0 0 auto; flex-direction: column; align-items: center;
+    justify-content: center; gap: .35rem; min-width: 5rem; max-width: 9rem;
+    min-height: 56px; padding: .45rem .55rem; font-size: .74rem; line-height: 1.2;
+    white-space: normal; text-align: center; scroll-margin-inline: .3rem;
+  }
+  .app-shell .wa-action-rail .rc-action > .bi { font-size: 1.4rem; line-height: 1; flex: 0 0 auto; }
+  .app-shell .wa-action-rail .rc-action > .rc-action-label { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-action-rail { scroll-behavior: auto; }
+  .wa-action-rail .rc-action { transition: none !important; transform: none !important; }
+}

@@ -53,7 +53,9 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within_frame(find("iframe[data-wa-embedded-page]")) do
       find("a[data-wa-navigation-action='profile_fill']").click
       assert_selector "#contextual-decision-form"
+      assert_selector "header h1", text: "Profile completion", visible: :all
       find("a[href*='history=1']").click
+      assert_selector "header h1", text: "Revision history", visible: :all
       find("a[data-discovery-history-revision='#{row.id}']").click
       assert_selector "#wa-discovery-historical-revision[data-revision-id='#{row.id}']"
       assert_text "Private historical answer"
@@ -63,6 +65,52 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     end
     assert_selector "dialog.wa-page-dialog[open]", count: 1
     assert_equal 2, @service.read.fetch("revision")
+  end
+
+  test "mobile action rails keep all peer actions in one row with dominant icons and local overflow" do
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form"
+    [320, 390, 400, 430].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector "header .wa-action-rail > a", count: 4
+      result = page.evaluate_script(<<~JS)
+        (() => {
+          const rails = [...document.querySelectorAll("#owner-practice .wa-action-rail")];
+          return rails.every(rail => {
+            const actions = [...rail.querySelectorAll(".rc-action")];
+            const rects = actions.map(a => a.getBoundingClientRect());
+            return getComputedStyle(rail).flexWrap === "nowrap" &&
+              getComputedStyle(rail).overflowX === "auto" &&
+              rects.every(r => Math.abs(r.top - rects[0].top) < 2 && r.height >= 44 && r.width >= 44) &&
+              actions.every(a => {
+                const icon = a.querySelector(".bi"), label = a.querySelector(".rc-action-label");
+                return icon && label && parseFloat(getComputedStyle(icon).fontSize) > parseFloat(getComputedStyle(label).fontSize) &&
+                  icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
+              });
+          }) && document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      assert result, "action rail geometry at #{width}px"
+      assert_selector ".rc-mobile-dock--owner", count: 1
+    end
+    # A real focus target at the end of the narrow native scroll rail.
+    page.current_window.resize_to(320, 844)
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector("header .wa-action-rail");
+        const last = rail.querySelector("a:last-child");
+        last.focus();
+        const edge = rail.getBoundingClientRect(), item = last.getBoundingClientRect();
+        return document.activeElement === last && item.right <= edge.right + 1 && item.left >= edge.left - 1;
+      })()
+    JS
+    [768, 1280, 1440].each do |width|
+      page.current_window.resize_to(width, 900)
+      assert_selector "header .wa-action-rail > a", count: 4
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    end
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
   end
 
   test "direct mobile workflow retains one card and fits narrow width" do

@@ -30,6 +30,48 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     { source_digest: @source, base_revision: 1, question_id: "Q-1", option_ids: ["O-1"], note: "" }.merge(args)
   end
 
+  test "discovery rail and semantic history heading are localized and read only" do
+    login(@owner)
+    %w[ru en hy es].each do |lang|
+      post language_path, params: { locale: lang, return_to: workflow }
+      assert_response :see_other
+      assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+        get workflow
+        assert_response :success
+        assert_select "header .wa-action-rail", count: 1
+        assert_select "header .wa-action-rail a[href='#{owner_capabilities_path}']", text: I18n.t("wa_profile_discovery.capabilities_action", locale: lang)
+        assert_select "header h1", text: I18n.t("wa_profile_discovery.title", locale: lang)
+        assert_select "#wa-profile-discovery .wa-action-rail", count: 2
+        get workflow(history: 1)
+        assert_response :success
+        assert_select "header h1", text: I18n.t("wa_profile_discovery.history", locale: lang)
+        assert_select "#wa-discovery-history .wa-action-rail"
+      end
+    end
+  end
+
+  test "empty discovery distinguishes provider off from paid gate off without a request" do
+    empty_owner = make_test_owner("guided-empty-owner@example.test")
+    empty_owner.create_owner_workspace!.create_professional_profile!
+    login(empty_owner)
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, false) do
+          OwnerIntelligence::Grok.stub(:enabled?, false) do
+            get workflow
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.provider_off", locale: :en)
+            assert_select "#profile-discovery-generate-form", count: 0
+          end
+          OwnerIntelligence::Grok.stub(:enabled?, true) do
+            get workflow
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.paid_generation_off", locale: :en)
+            assert_select "#profile-discovery-generate-form", count: 0
+          end
+        end
+      end
+    end
+  end
+
   test "one card, saved progress, previous answers and review are free" do
     login(@owner)
     assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count", "OwnerInterviewAnswer.count"] do

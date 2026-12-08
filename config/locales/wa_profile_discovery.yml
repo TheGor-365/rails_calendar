@@ -1,5 +1,7 @@
 ru:
   wa_profile_discovery:
+    capabilities_action: "Компетенции"
+    paid_generation_off: "Платная генерация отключена. Сохранённые ответы остаются доступны."
     capacity_exhausted: "Достигнут лимит вопросов. Сохранённые ответы доступны для проверки; новый платный раунд не предлагается. Это не означает завершения интервью или утверждения профиля."
     history: "История ревизий"
     current_draft: "Текущий черновик"
@@ -36,6 +38,8 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    capabilities_action: "Capabilities"
+    paid_generation_off: "Paid generation is disabled. Saved answers remain available."
     capacity_exhausted: "Question limit reached. Saved answers remain available for review; no new paid round is offered. This does not mean discovery is complete or the profile approved."
     history: "Revision history"
     current_draft: "Current draft"
@@ -72,6 +76,8 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    capabilities_action: "Հմտություններ"
+    paid_generation_off: "Վճարովի ստեղծումն անջատված է։ Պահված պատասխանները հասանելի են։"
     capacity_exhausted: "Հարցերի սահմանաչափը սպառվել է։ Պահված պատասխանները հասանելի են վերանայման համար։ Նոր վճարովի փուլ չի առաջարկվում։ Սա չի նշանակում հարցազրույցի ավարտ կամ պրոֆիլի հաստատում։"
     history: "Տարբերակների պատմություն"
     current_draft: "Ընթացիկ սևագիր"
@@ -108,6 +114,8 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    capabilities_action: "Competencias"
+    paid_generation_off: "La generación de pago está desactivada. Las respuestas guardadas siguen disponibles."
     capacity_exhausted: "Se alcanzó el límite de preguntas. Las respuestas guardadas siguen disponibles para revisión; no se ofrece otra ronda de pago. Esto no significa que la entrevista haya terminado ni que el perfil esté aprobado."
     history: "Historial de revisiones"
     current_draft: "Borrador actual"

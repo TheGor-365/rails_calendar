@@ -3,7 +3,7 @@
     <span class="ws-owner-data-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
     <h2 id="wa-discovery-history-title"><%= t("wa_profile_discovery.history") %></h2>
   </div>
-  <div class="d-flex flex-wrap gap-2 mb-3">
+  <div class="wa-action-rail mb-3">
     <%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.current_draft")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--quiet" %>
     <% if @historical_discovery %>
       <%= link_to rc_icon_label("list-ul", t("wa_profile_discovery.history")), owner_practice_path(workflow: "profile_discovery", history: 1), class: "rc-action rc-action--quiet" %>

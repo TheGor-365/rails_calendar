@@ -1,13 +1,23 @@
 <% settings_content = capture do %>
 <div class="container ws-owner-page ws-owner-practice my-4 my-sm-5" id="owner-practice">
+  <% discovery_workflow = params[:workflow] == "profile_discovery" %>
+  <% page_title = if @historical_discovery
+       t("activity_journal.discovery_revision", version: @historical_discovery.version)
+     elsif @discovery_history
+       t("wa_profile_discovery.history")
+     elsif discovery_workflow
+       t("wa_profile_discovery.title")
+     else
+       t("owner_setup.practice_title")
+     end %>
   <% banner_actions = capture do %>
     <%= owner_profile_fill_link unless params[:workflow] == "profile_discovery" %>
       <%= link_to rc_icon_label("person-badge", t("account_hub.owner_cabinet")), owner_cabinet_path, class: "rc-action rc-action--quiet" %>
       <%= link_to rc_icon_label("boxes", t("owner_services.title")), owner_services_path, class: "rc-action rc-action--quiet" %>
-      <%= link_to rc_icon_label("sliders", t("capability_review.edit_link")), owner_capabilities_path, data: { turbo_frame: ("wa-settings-frame" if turbo_frame_request?) }, class: "rc-action rc-action--quiet" %>
+      <%= link_to rc_icon_label("sliders", t("wa_profile_discovery.capabilities_action")), owner_capabilities_path, data: { turbo_frame: ("wa-settings-frame" if turbo_frame_request?) }, class: "rc-action rc-action--quiet" %>
       <%= link_to rc_icon_label("chat-square-dots", t("wa_profile_discovery.manual_it")), owner_setup_path(step: "A"), class: "rc-action rc-action--quiet" %>
   <% end %>
-  <%= render "shared/wa_banner", icon: "person-badge", path: t("owner_setup.practice_eyebrow"), title: t("owner_setup.practice_title"), extra_class: "ws-owner-hero", actions: banner_actions %>
+  <%= render "shared/wa_banner", icon: "person-badge", path: [t("owner_setup.practice_eyebrow"), (page_title if discovery_workflow)].compact.join(" / "), title: page_title, extra_class: "ws-owner-hero", actions: banner_actions, action_rail: true %>
 
   <% if params[:workflow] == "profile_discovery" %>
     <%= render(@discovery_history ? "owner_setup/discovery_history" : "owner_setup/discovery") %>
@@ -24,7 +34,7 @@
           <ul class="ws-owner-boundaries"><% @snapshot.payload.fetch("private_summary").split(/(?<=\.)\s+(?=[A-ZА-Я])/).each do |sentence| %><li><i class="bi bi-dot" aria-hidden="true"></i><span><%= sentence %></span></li><% end %></ul>
         </details>
       <% end %>
-      <div class="ws-owner-profile-actions">
+      <div class="ws-owner-profile-actions wa-action-rail">
         <%= link_to rc_icon_label("chat-square-dots", t("wa_profile_discovery.manual_it")), owner_setup_path(step: "A"), class: "rc-action rc-action--quiet" %>
         <%= link_to rc_icon_label("stars", t("owner_setup.ai_activity")), owner_ai_activity_path, class: "rc-action rc-action--quiet" %>
       </div>
