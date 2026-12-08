@@ -48,6 +48,19 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     brief.send_keys([:control, "a"], :backspace)
     assert_equal "", brief.value
     Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") <= initial_height + 2 }
+    # Clearing a viewport-capped field must also reset its local scrollbar.
+    brief.set(("Synthetic bounded height input\n" * 35).strip)
+    Selenium::WebDriver::Wait.new(timeout: 3).until do
+      brief.evaluate_script("this.scrollHeight > this.clientHeight && getComputedStyle(this).overflowY === 'auto'")
+    end
+    assert_operator brief.evaluate_script("this.getBoundingClientRect().height"), :<=,
+      brief.evaluate_script("parseFloat(getComputedStyle(this).maxHeight)") + 1
+    brief.set("")
+    assert_equal "", brief.value
+    Selenium::WebDriver::Wait.new(timeout: 3).until do
+      brief.evaluate_script("this.getBoundingClientRect().height") <= initial_height + 2 &&
+        brief.evaluate_script("getComputedStyle(this).overflowY") == "hidden"
+    end
     assert_no_selector "#owner-ai-dock .rc-field-label", visible: true
     assert_no_selector "#owner-ai-dock input[name=paid_consent][type=checkbox]", visible: :all
     assert_selector "#wa-dock-paid-consent[type=hidden][value='0']", visible: :all
