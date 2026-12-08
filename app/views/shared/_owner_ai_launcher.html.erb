@@ -39,7 +39,7 @@
           <i class="bi bi-chat-left-text" aria-hidden="true"></i>
           <%= text_area_tag :brief, nil, id: "wa-dock-brief", class: "rc-input rc-input--area wa-compact-input",
                 rows: 1, minlength: 12, maxlength: 1200, required: true,
-                data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+                data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize change->wa-autogrow#resize" } %>
         </div>
       </div>
       <details class="wa-ai-dock__cost-details">

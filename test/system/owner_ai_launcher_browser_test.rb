@@ -24,7 +24,26 @@ class OwnerAiLauncherBrowserTest < ApplicationSystemTestCase
     assert_operator initial_height, :<=, 54
     brief.set(("Synthetic multiline assistant input\n" * 5).strip)
     Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") > initial_height + 15 }
+    # Exercise native WebDriver clear as well as actual keyboard deletion.
+    # Clear can commit a change without the usual typing/input sequence.
+    brief.evaluate_script(<<~JS)
+      this.dataset.testInputEvents = "0";
+      this.dataset.testChangeEvents = "0";
+      this.addEventListener("input", () => this.dataset.testInputEvents = String(Number(this.dataset.testInputEvents) + 1));
+      this.addEventListener("change", () => this.dataset.testChangeEvents = String(Number(this.dataset.testChangeEvents) + 1));
+    JS
     brief.set("")
+    assert_equal "", brief.value
+    begin
+      Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") <= initial_height + 2 }
+    rescue Selenium::WebDriver::Error::TimeoutError
+      geometry = brief.evaluate_script("({height: this.getBoundingClientRect().height, scrollHeight: this.scrollHeight, valueLength: this.value.length, inputEvents: this.dataset.testInputEvents, changeEvents: this.dataset.testChangeEvents})")
+      flunk "AI brief failed to shrink after clear; initial=#{initial_height}, geometry=#{geometry.inspect}"
+    end
+    brief.set(("Synthetic keyboard deletion check\n" * 5).strip)
+    Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") > initial_height + 15 }
+    brief.send_keys([:control, "a"], :backspace)
+    assert_equal "", brief.value
     Selenium::WebDriver::Wait.new(timeout: 3).until { brief.evaluate_script("this.getBoundingClientRect().height") <= initial_height + 2 }
     assert_no_selector "#owner-ai-dock .rc-field-label", visible: true
     assert_no_selector "#owner-ai-dock input[name=paid_consent][type=checkbox]", visible: :all
