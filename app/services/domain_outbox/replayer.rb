@@ -1,25 +1,33 @@
 module DomainOutbox
   # Explicit, bounded replay. Never contacts a provider, sends client emails,
   # changes canonical records, or executes arbitrary source_type constants.
-  # A scheduling/operational interface requires a separate review.
+  # The default remains the explicit manual replay. The scheduled J2 worker
+  # may select only the reviewed professional-discovery family.
   class Replayer
     class SourceUnavailable < StandardError; end
 
-    def self.run!(workspace:, limit: 25, now: Time.current)
+    def self.run!(workspace:, limit: 25, now: Time.current, family: :all)
       raise ArgumentError, "persisted workspace required" unless workspace.is_a?(Workspace) && workspace.persisted?
       raise ArgumentError, "limit must be 1..100" unless limit.is_a?(Integer) && limit.between?(1, 100)
 
+      raise ArgumentError, "unsupported replay family" unless %i[all professional_discovery].include?(family)
+
+      scope = DomainOutboxEvent.where(workspace_id: workspace.id)
+      if family == :professional_discovery
+        scope = scope.where(source_type: "ProfessionalDiscoveryRevision", kind: "profile_discovery_saved")
+      end
       summary = { attempted: 0, delivered: 0, failed: 0 }
-      ids = DomainOutboxEvent.where(workspace_id: workspace.id).due(now).limit(limit).pluck(:id)
+      ids = scope.due(now).limit(limit).pluck(:id)
 
       ids.each do |id|
-        event = DomainOutboxEvent.where(workspace_id: workspace.id).find_by(id: id)
+        event = scope.find_by(id: id)
         next unless event
 
         attempts_before = nil
         begin
           event.with_lock do
-            next unless event.state.in?(%w[pending failed]) &&
+            next unless in_family?(event, workspace: workspace, family: family) &&
+              event.state.in?(%w[pending failed]) &&
               event.attempts < DomainOutboxEvent::MAX_ATTEMPTS &&
               (event.next_attempt_at.nil? || event.next_attempt_at <= now)
 
@@ -38,7 +46,7 @@ module DomainOutbox
           # may have completed/failed it between the rollback and this update.
           # Never account for a second attempt on that worker's behalf.
           event.with_lock do
-            next unless attempts_before &&
+            next unless in_family?(event, workspace: workspace, family: family) && attempts_before &&
               event.attempts == attempts_before &&
               event.state.in?(%w[pending failed])
 
@@ -57,6 +65,12 @@ module DomainOutbox
 
       summary
     end
+
+    def self.in_family?(event, workspace:, family:)
+      event.workspace_id == workspace.id && (family == :all ||
+        (event.source_type == "ProfessionalDiscoveryRevision" && event.kind == "profile_discovery_saved"))
+    end
+    private_class_method :in_family?
 
     def self.deliver!(event, workspace:)
       case [event.source_type, event.kind]
