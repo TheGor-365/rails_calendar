@@ -333,28 +333,50 @@ class OwnerSetupController < ApplicationController
     OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: current_user, profile: @profile)
   end
 
-  # One classified answer per UI selection; backend batch protocol is unchanged.
+  # Preserve legacy one-answer links, while refusing ambiguous or forged
+  # selections. The paid adapter still reconstructs the authorized packet.
+  def evidence_selection
+    single = params.key?(:evidence_question_id)
+    batch = params.key?(:evidence_question_ids)
+    return if single && batch
+    ids = single ? [params[:evidence_question_id]] : params[:evidence_question_ids]
+    return unless ids.is_a?(Array) && ids.size.between?(1, GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) &&
+      ids.all? { |id| id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) } && ids.uniq == ids
+
+    ids.sort
+  end
+
   def evidence_binding
-    id = params[:evidence_question_id]
+    ids = evidence_selection
     revision = discovery_base_revision
-    return unless id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) && revision && revision.positive?
-    { source_digest: params[:source_digest], base_revision: revision, question_ids: [id] }
+    source = params[:source_digest]
+    return unless ids && revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+
+    { source_digest: source, base_revision: revision, question_ids: ids }
   end
 
   def evidence_destination(binding)
-    owner_practice_path(workflow: "profile_discovery", review: 1,
-      evidence_question_id: binding&.dig(:question_ids, 0))
+    ids = binding.fetch(:question_ids)
+    selection = ids.one? ? { evidence_question_id: ids.first } : { evidence_question_ids: ids }
+    owner_practice_path(workflow: "profile_discovery", review: 1, **selection)
   end
 
   def load_adaptive_evidence
     @discovery_evidence_cards = @discovery_questions.select do |card|
       card["criterion_id"].present? && @discovery_answers.key?(card.fetch("id"))
     end
-    return if params[:evidence_question_id].blank?
-    @discovery_evidence_card = @discovery_evidence_cards.find { |card| card.fetch("id") == params[:evidence_question_id] }
-    raise ActiveRecord::RecordNotFound unless @discovery_evidence_card
+    return unless params.key?(:evidence_question_id) || params.key?(:evidence_question_ids) || params[:evidence_select] == "1"
+
+    ids = evidence_selection
+    unless ids
+      flash.now[:alert] = t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
+      return
+    end
+    cards = @discovery_evidence_cards.index_by { |card| card.fetch("id") }
+    raise ActiveRecord::RecordNotFound unless ids.all? { |id| cards.key?(id) }
+    @discovery_evidence_selected = ids.map { |id| cards.fetch(id) }
     binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
-      question_ids: [@discovery_evidence_card.fetch("id")] }
+      question_ids: ids }
     adapter = discovery_extraction
     @discovery_evidence_state = adapter.attempt_state(**binding)
     selected = params[:evidence_request_digest]
@@ -410,7 +432,7 @@ class OwnerSetupController < ApplicationController
     end
     return unless params[:inventory_kind].present?
 
-    raise ActiveRecord::RecordNotFound if params[:evidence_question_id].present?
+    raise ActiveRecord::RecordNotFound if params.key?(:evidence_question_id) || params.key?(:evidence_question_ids) || params[:evidence_select] == "1"
     @discovery_inventory_group = @discovery_inventory_groups.find { |group| group[:kind] == params[:inventory_kind] }
     raise ActiveRecord::RecordNotFound unless @discovery_inventory_group
     return unless params[:inventory_preview] == "1"
