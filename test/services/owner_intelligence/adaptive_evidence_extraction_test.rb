@@ -171,4 +171,83 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       Extraction.new(owner: make_test_owner("foreign-extraction@example.test"), profile: @profile)
     end
   end
+
+  test "settled entity extraction applies exact explicit decisions once without payment or inventory credit" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
+    id = preview.fetch("entity_proposals").sole.fetch("id")
+    review_args = args.merge(expected_digest: preview.fetch("digest"), decisions: { id => "accept" }, confirmation: true)
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review_args.merge(confirmation: false)) }
+            assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: {})) }
+            assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: { "forged" => "accept" })) }
+            assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review_args.merge(expected_digest: "f" * 64)) }
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            row = @discovery.apply_adaptive_extraction!(**review_args)
+            entity = row.payload.fetch("entities").sole
+            assert_equal "Photographer", entity.fetch("label")
+            assert_equal "profession", entity.fetch("kind")
+            assert_equal "Q-1", entity.fetch("source_refs").sole.fetch("id")
+            record = row.payload.fetch("extraction_reviews").fetch(preview.fetch("packet_digest"))
+            assert_equal @owner.id, record.fetch("actor_id")
+            assert_equal @row.digest, record.fetch("revision_digest")
+            assert_equal({ id => "accept" }, record.fetch("decisions"))
+            assert_equal row.id, @discovery.apply_adaptive_extraction!(**review_args).id
+            state = @discovery.adaptive_context!(source_digest: @digest, base_revision: row.version)
+            assert_equal 0.0, state.dig("projection", "quality", "quality_percent")
+            assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: { id => "reject" })) }
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    assert_empty @row.reload.payload.fetch("entities")
+    assert_equal "draft", @profile.reload.onboarding_state
+  end
+
+  test "reject all and acknowledge empty extraction preserve explicit history without new facts" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
+    id = preview.fetch("entity_proposals").sole.fetch("id")
+    row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
+      decisions: { id => "reject" }, confirmation: true)
+    assert_empty row.payload.fetch("entities")
+    assert_equal "reject", row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions", id)
+    # Use a changed answer for the next extraction, not a repeat of the same input.
+    @row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-1", selected: ["O-2"], note: "")
+    mock_provider({ "candidates" => [], "entities" => [] }, requests) { preview = @service.extract!(**args, paid_consent: true) }
+    row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
+      decisions: {}, confirmation: true)
+    assert_empty row.payload.fetch("entities")
+    assert_empty row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions")
+    assert_equal 2, row.payload.fetch("extraction_reviews").size
+    assert_equal 2, requests.size
+  end
+
+  test "review of corrected answer is stale and cannot apply settled proposals" do
+    preview = nil
+    mock_provider(proposal, []) { preview = @service.extract!(**args, paid_consent: true) }
+    old_args = args
+    id = preview.fetch("entity_proposals").sole.fetch("id")
+    changed = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version,
+      question_id: "Q-1", selected: ["O-2"], note: "")
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      assert_raises(Discovery::Conflict) do
+        @discovery.apply_adaptive_extraction!(**old_args, expected_digest: preview.fetch("digest"),
+          decisions: { id => "accept" }, confirmation: true)
+      end
+      assert_raises(Discovery::Invalid) do
+        @discovery.apply_adaptive_extraction!(**old_args.merge(base_revision: changed.version), expected_digest: preview.fetch("digest"),
+          decisions: { id => "accept" }, confirmation: true)
+      end
+    end
+    assert_empty @discovery.read.dig("plan", "entities")
+  end
 end

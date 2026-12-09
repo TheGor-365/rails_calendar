@@ -158,6 +158,53 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Apply only the exact settled extraction's proposed values. The caller
+    # supplies decisions, not candidates, source maps, entity labels or facts.
+    # A single immutable revision records all decisions, even an empty result.
+    def apply_adaptive_extraction!(source_digest:, base_revision:, question_ids:, expected_digest:, decisions:, confirmation:)
+      unless confirmation == true && expected_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_digest) &&
+          question_ids.is_a?(Array) && question_ids.all? { |id| id.is_a?(String) } &&
+          question_ids.size.between?(1, GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) &&
+          question_ids.uniq == question_ids && decisions.is_a?(Hash) &&
+          decisions.keys.all? { |id| id.is_a?(String) } && decisions.values.all? { |decision| %w[accept reject].include?(decision) }
+        raise Invalid, "Explicit extraction review required"
+      end
+      adaptive_change!(source_digest, base_revision, "apply_extraction", [question_ids.sort, expected_digest, decisions]) do |row, sources|
+        preview = AdaptiveEvidenceExtraction.new(owner: @owner, profile: @profile).recover!(
+          source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+        raise Conflict, "Extraction preview changed" unless preview.fetch("digest") == expected_digest
+        draft = preview.fetch("draft")
+        facts = draft.fetch("candidates")
+        entities = preview.fetch("entity_proposals")
+        expected_ids = (facts + entities).map { |candidate| candidate.fetch("id") }
+        raise Invalid, "Review every extraction proposal" unless decisions.keys.sort == expected_ids.sort
+        accepted_entities = entities.select { |entity| decisions.fetch(entity.fetch("id")) == "accept" }
+        declarations = accepted_entities.map do |entity|
+          { "kind" => entity.fetch("kind"), "label" => entity.fetch("label"),
+            "source_ids" => entity.fetch("source_refs").map { |source| source.fetch("id") } }
+        end
+        # First review facts against the original exact draft registry, then
+        # register accepted identities. Registration is not inventory approval.
+        candidate = row.payload
+        if facts.any?
+          fact_decisions = facts.to_h { |fact| [fact.fetch("id"), decisions.fetch(fact.fetch("id"))] }
+          candidate = GuidedDiscovery::AdaptivePlan.apply_review(candidate, draft: draft, sources: sources,
+            expected_digest: draft.fetch("digest"), actor_id: @owner.id, decisions: fact_decisions)
+        end
+        candidate = GuidedDiscovery::AdaptivePlan.register(candidate, declarations: declarations, sources: sources) if declarations.any?
+        reviews = candidate.fetch("extraction_reviews", {}).dup
+        packet_digest = preview.fetch("packet_digest")
+        raise Conflict, "Extraction already reviewed" if reviews.key?(packet_digest)
+        reviews[packet_digest] = { "preview_digest" => expected_digest, "base_revision" => base_revision,
+          "revision_digest" => row.digest, "actor_id" => @owner.id,
+          "answer_refs" => question_ids.sort.map { |id| { "id" => id, "digest" => sources.fetch(id).fetch("digest") } },
+          "decisions" => GuidedDiscovery::Plan.canonical(decisions) }
+        candidate.merge("extraction_reviews" => reviews)
+      end
+    rescue AdaptiveEvidenceExtraction::Unavailable
+      raise Invalid, "No valid current extraction to review"
+    end
+
     def register_adaptive_entities!(source_digest:, base_revision:, declarations:, confirmation:)
       raise Invalid, "Explicit entity declaration required" unless confirmation == true
       adaptive_change!(source_digest, base_revision, "register_entities", declarations) do |row, sources|
