@@ -295,6 +295,30 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "adaptive assortment is current owner scoped read only and does not create services" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    row = @service.save_answer!(source_digest: digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: digest, base_revision: row.version,
+      declarations: [{ "kind" => "service", "label" => "Portrait session", "source_ids" => ["Q-1"] }], confirmation: true)
+    args = { source_digest: digest, base_revision: row.version }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+      "ServiceOffering.count", "ProfessionalContextSnapshot.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+      candidate = @service.adaptive_assortment!(**args)
+      assert_equal row.digest, candidate.fetch("revision_digest")
+      assert_equal "evaluate_first", candidate.fetch("services").sole.fetch("mode")
+      assert_equal "Portrait session", candidate.fetch("services").sole.fetch("label")
+      assert_equal candidate, @service.adaptive_assortment!(**args)
+      refute candidate.fetch("publication_allowed")
+      assert_raises(Service::Conflict) { @service.adaptive_assortment!(**args.merge(base_revision: row.version - 1)) }
+      foreign = make_test_owner("foreign-assortment@example.test")
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: foreign, profile: @profile) }
+    end
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    assert_raises(Service::Conflict) { @service.adaptive_assortment!(**args) }
+  end
+
   test "approved facts are scoped self-reports without private summary" do
     _, _, snapshot, = approved_profile_for(@owner)
     context = @service.read

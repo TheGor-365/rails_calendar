@@ -1,0 +1,119 @@
+require "test_helper"
+
+class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
+  Plan = GuidedDiscovery::AdaptivePlan
+  Legacy = GuidedDiscovery::Plan
+  Assortment = GuidedDiscovery::Assortment
+  DIGEST = "a" * 64
+
+  def source_map(plan)
+    Plan.legacy_sources(plan, source_digest: DIGEST).merge("A-1" => {
+      "kind" => "artifact", "digest" => "c" * 64, "active" => true })
+  end
+
+  def build(plan, revision: 5)
+    Assortment.build(plan: plan, sources: source_map(plan), source_revision: revision,
+      source_digest: DIGEST, revision_digest: "b" * 64)
+  end
+
+  def setup
+    old = Legacy.append(Legacy.empty(locale: "en"), proposal: { "questions" => [
+      { "text" => "Which professional work?", "multiple" => false, "options" => ["Portrait photography", "Tailoring"], "source_ids" => [] },
+      { "text" => "Which scope and case?", "multiple" => false, "options" => ["Studio portraits", "Outdoor portraits"], "source_ids" => [] }
+    ] }, source_ids: [])
+    old = Legacy.answer(old, question_id: "Q-1", selected: ["O-1"], note: "")
+    old = Legacy.answer(old, question_id: "Q-2", selected: ["O-1"], note: "")
+    @plan = Plan.start(legacy: old, locale: "en")
+  end
+
+  def register(plan, kind, label, source = "Q-1")
+    Plan.register(plan, declarations: [{ "kind" => kind, "label" => label, "source_ids" => [source] }], sources: source_map(plan))
+  end
+
+  def entity(plan, kind)
+    plan.fetch("entities").find { |row| row.fetch("kind") == kind }.fetch("id")
+  end
+
+  def fact(criterion, value, source = "Q-1", state = "confirmed", reason = nil)
+    { "criterion_id" => criterion, "proposed_state" => state, "value" => value, "reason" => reason, "source_ids" => [source] }
+  end
+
+  def accept(plan, candidates)
+    draft = Plan.draft(plan, candidates: candidates, sources: source_map(plan), source_revision: 5,
+      source_digest: DIGEST, revision_digest: "b" * 64)
+    Plan.apply_review(plan, draft: draft, sources: source_map(plan), expected_digest: draft.fetch("digest"),
+      actor_id: 7, decisions: draft.fetch("candidates").to_h { |row| [row.fetch("id"), "accept"] })
+  end
+
+  test "no invented catalogue from legacy answers or skills alone and stable deduplicated private identities" do
+    blank = build(@plan)
+    assert_empty blank.fetch("services")
+    assert_empty blank.fetch("cases")
+    refute blank.fetch("publication_allowed")
+    plan = register(@plan, "skill", "Portrait lighting")
+    plan = register(plan, "skill", "  PORTRAIT lighting  ")
+    data = build(plan)
+    assert_equal 1, data.fetch("skills").size
+    assert_equal "evaluate_first", data.fetch("skills").sole.fetch("mode")
+    assert_empty data.fetch("services")
+    assert_equal data, build(plan)
+    assert_equal "missing", data.dig("inventory", "services:service_inventory", "status")
+  end
+
+  test "typed linked skills service scope and case evidence are private candidates not publication" do
+    plan = register(@plan, "skill", "Portrait lighting")
+    plan = register(plan, "service", "Studio portrait session", "Q-2")
+    plan = register(plan, "case", "Studio practice session", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    kase = entity(plan, "case")
+    prefix = "hard_skills:skill:#{skill}:"
+    sp = "services:service:#{service}:"
+    cp = "portfolio:case:#{kase}:"
+    plan = accept(plan, [
+      fact(prefix + "level", "independent"), fact(prefix + "autonomy", "independent"),
+      fact(prefix + "willingness", "actively_offer"), fact(prefix + "complexity", "One studio subject"),
+      fact(prefix + "recency", "Current practice"), fact(prefix + "methods", ["Lighting setup"]),
+      fact(prefix + "limits", "No event coverage"), fact(prefix + "evidence", "Practice sample", "A-1", "supported"),
+      fact(sp + "outcome", "Portrait session", "Q-2"), fact(sp + "capability_refs", [skill], "Q-2"),
+      fact(sp + "scope", "One subject", "Q-2"), fact(sp + "exclusions", nil, "Q-2", "excluded", "No events"),
+      fact(sp + "prerequisites", "Studio access", "Q-2"), fact(sp + "inputs", ["Brief"], "Q-2"),
+      fact(sp + "deliverables", ["Portraits"], "Q-2"), fact(sp + "acceptance", "Agreed selection", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After brief"),
+      fact(cp + "contribution", "Lighting setup", "Q-2"), fact(cp + "outcome", "Practice images", "Q-2"),
+      fact(cp + "sharing_rights", nil, "Q-2", "excluded", "No sharing permission")
+    ])
+    data = build(plan)
+    assert_equal "direct", data.fetch("skills").sole.fetch("mode")
+    offer = data.fetch("services").sole
+    assert_equal "direct", offer.fetch("mode")
+    assert_equal [skill], offer.fetch("linked_skill_ids")
+    assert_equal "quote_only", offer.dig("facts", "pricing", "state")
+    assert_nil offer.dig("facts", "pricing", "value")
+    assert_equal "private_only", data.fetch("cases").sole.fetch("state")
+    assert_equal "missing", data.dig("policy", "finance:payment", "status")
+    assert_equal "private", data.fetch("visibility")
+    refute data.fetch("publication_allowed")
+    changed = Plan.answer(plan, question_id: "Q-1", selected: ["O-2"], note: "")
+    current = build(changed, revision: 6)
+    assert_equal "stale", current.fetch("skills").sole.fetch("mode")
+    assert_equal "stale", current.fetch("services").sole.fetch("mode")
+    assert_nil current.fetch("skills").sole.fetch("label")
+    assert_nil current.fetch("skills").sole.dig("facts", "level", "value")
+    assert_equal "private_only", current.fetch("cases").sole.fetch("state")
+    assert_equal "direct", build(plan).fetch("services").sole.fetch("mode")
+  end
+
+  test "excluded skill blocks linked service and unknown evidence does not invent proof" do
+    plan = register(@plan, "skill", "Portrait lighting")
+    plan = register(plan, "service", "Studio session", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    plan = accept(plan, [fact("hard_skills:skill:#{skill}:autonomy", "excluded"),
+      fact("services:service:#{service}:capability_refs", [skill], "Q-2")])
+    data = build(plan)
+    assert_equal "excluded", data.fetch("services").sole.fetch("mode")
+    assert_equal "missing", data.fetch("skills").sole.dig("facts", "evidence", "status")
+    refute data.fetch("publication_allowed")
+  end
+end

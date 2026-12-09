@@ -105,6 +105,18 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Exact current owner-only assortment projection; no writes or spend.
+    def adaptive_assortment!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::Assortment.build(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest)
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Provider input only; no charge, persistence, or HTTP call. Never
     # expose the full private plan or a caller-selected source map.
     def adaptive_provider_context!(source_digest:, base_revision:)
