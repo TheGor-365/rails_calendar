@@ -129,6 +129,28 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_equal "stale", @service.read.fetch("state")
   end
 
+  test "adaptive provider context is current owner scoped bounded and read only" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    legacy = @service.save_answer!(source_digest: digest, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: legacy.version, locale: "en", confirmation: true)
+    args = { source_digest: digest, base_revision: row.version }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+      "DomainOutboxEvent.count", "ActivityEvent.count", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      packet = @service.adaptive_provider_context!(**args)
+      assert_equal row.digest, packet.fetch("revision_digest")
+      assert_equal row.version, packet.fetch("source_revision")
+      assert_includes packet.fetch("input"), "Photography"
+      assert_includes packet.fetch("input"), "Portraits"
+      assert_equal packet, @service.adaptive_provider_context!(**args)
+      assert_raises(Service::Conflict) { @service.adaptive_provider_context!(**args.merge(base_revision: legacy.version)) }
+      assert_raises(Service::Conflict) { @service.adaptive_provider_context!(**args.merge(source_digest: "f" * 64)) }
+      foreign = make_test_owner("foreign-provider-context@example.test")
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: foreign, profile: @profile).adaptive_provider_context!(**args) }
+    end
+  end
+
   test "empty read is side effect free and owner revision resumes after reload" do
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "OwnerInterviewAnswer.count",
       "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do

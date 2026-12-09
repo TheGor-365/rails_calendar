@@ -105,6 +105,23 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Provider input only; no charge, persistence, or HTTP call. Never
+    # expose the full private plan or a caller-selected source map.
+    def adaptive_provider_context!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        sources = adaptive_sources(context, row)
+        context.fetch("sources").each do |source|
+          sources.fetch(source.fetch("id"))["facts"] = source.fetch("facts")
+        end
+        GuidedDiscovery::AdaptiveContext.build(plan: row.payload, sources: sources,
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest)
+      end
+    rescue GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     def register_adaptive_entities!(source_digest:, base_revision:, declarations:, confirmation:)
       raise Invalid, "Explicit entity declaration required" unless confirmation == true
       adaptive_change!(source_digest, base_revision, "register_entities", declarations) do |row, sources|
