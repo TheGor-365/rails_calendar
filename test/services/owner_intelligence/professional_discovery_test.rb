@@ -319,6 +319,38 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_raises(Service::Conflict) { @service.adaptive_assortment!(**args) }
   end
 
+  test "opportunity context and preview are current owner scoped and read only" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    legacy = @service.save_answer!(source_digest: digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: legacy.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: digest, base_revision: row.version,
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] }], confirmation: true)
+    skill = row.payload.fetch("entities").sole.fetch("id")
+    prefix = "hard_skills:skill:#{skill}:"
+    candidates = { "level" => "independent", "autonomy" => "independent", "willingness" => "actively_offer" }.map do |field, value|
+      { "criterion_id" => prefix + field, "proposed_state" => "confirmed", "value" => value, "reason" => nil, "source_ids" => ["Q-1"] }
+    end
+    draft = @service.preview_evidence!(source_digest: digest, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: digest, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    args = { source_digest: digest, base_revision: row.version, skill_ids: [skill] }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+      "ServiceOffering.count", "ProfessionalContextSnapshot.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+      packet = @service.adaptive_opportunity_context!(**args)
+      assert_equal row.digest, packet.fetch("revision_digest")
+      assert_equal "no_change", @service.preview_adaptive_opportunities!(**args, expected_digest: packet.fetch("digest"),
+        proposal: { "services" => [] }).fetch("state")
+      assert_raises(Service::Conflict) { @service.adaptive_opportunity_context!(**args.merge(base_revision: row.version - 1)) }
+      assert_raises(Service::Invalid) { @service.preview_adaptive_opportunities!(**args, expected_digest: "f" * 64,
+        proposal: { "services" => [] }) }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_owner("foreign-opportunity@example.test"), profile: @profile) }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_client("client-opportunity@example.test"), profile: @profile) }
+    end
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    assert_raises(Service::Conflict) { @service.adaptive_opportunity_context!(**args) }
+  end
+
   test "approved facts are scoped self-reports without private summary" do
     _, _, snapshot, = approved_profile_for(@owner)
     context = @service.read

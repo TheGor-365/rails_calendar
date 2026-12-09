@@ -117,6 +117,31 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Internal bounded opportunity protocol. Resolve all inputs from the
+    # current owner revision; preview cannot apply, publish or reserve spend.
+    def adaptive_opportunity_context!(source_digest:, base_revision:, skill_ids:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::OpportunityContext.build(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest, skill_ids: skill_ids)
+      end
+    rescue GuidedDiscovery::OpportunityContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def preview_adaptive_opportunities!(source_digest:, base_revision:, skill_ids:, expected_digest:, proposal:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::OpportunityContext.preview(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
+          skill_ids: skill_ids, expected_digest: expected_digest, proposal: proposal)
+      end
+    rescue GuidedDiscovery::OpportunityContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Provider input only; no charge, persistence, or HTTP call. Never
     # expose the full private plan or a caller-selected source map.
     def adaptive_provider_context!(source_digest:, base_revision:)
