@@ -647,4 +647,105 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       end
     end
   end
+
+  test "service opportunity HTTP selection is free, generation explicit and review private and idempotent" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version,
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] }], confirmation: true)
+    skill = row.payload.fetch("entities").sole.fetch("id")
+    prefix = "hard_skills:skill:#{skill}:"
+    candidates = { "level" => "independent", "autonomy" => "independent", "willingness" => "actively_offer" }.map do |field, value|
+      { "criterion_id" => prefix + field, "proposed_state" => "confirmed", "value" => value, "reason" => nil, "source_ids" => ["Q-1"] }
+    end
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    args = { source_digest: @source, base_revision: row.version, skill_ids: [skill] }
+    path = workflow(commercial: "services", skill_ids: [skill])
+    adapter = OwnerIntelligence::AdaptiveOpportunityGeneration
+    requests = []
+    proposal = { "services" => [{ "label" => "Studio portraits", "skill_ids" => [skill],
+      "criterion_ids" => %w[level autonomy willingness].map { |field| prefix + field },
+      "client_problem" => "Needs a portrait", "outcome" => "Proposed portraits", "scope" => "One subject",
+      "acceptance" => "Agree selection", "prerequisites" => ["Studio access"], "exclusions" => [],
+      "inputs" => ["Brief"], "deliverables" => ["Portrait images"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-opportunity",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET or invalid POST must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get workflow(commercial: "services")
+          assert_response :success
+          assert_select "#adaptive-opportunity-select-form input[type=checkbox]", count: 1
+          assert_select "#adaptive-opportunity-select-form input[checked]", count: 0
+          get path
+          assert_response :success
+          assert_select "#adaptive-opportunity-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          get workflow(commercial: "services", skill_ids: ["E-#{"f" * 64}"])
+          assert_response :not_found
+          post generate_owner_discovery_opportunities_path, params: args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_opportunities_path, params: args.merge(skill_ids: [skill, skill], paid_consent: "1")
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post generate_owner_discovery_opportunities_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery/review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-opportunity-review-form [data-opportunity-candidate]", count: 1
+          assert_select "#adaptive-opportunity-review-form input[type=radio][checked]", count: 0
+          preview = adapter.new(owner: @owner, profile: @profile).recover!(**args)
+          id = preview.fetch("services").sole.fetch("id")
+          command = args.merge(expected_digest: preview.fetch("digest"), decisions: { id => "accept" }, confirmation: "1")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_opportunities_path, params: command.except(:confirmation)
+            assert_response :unprocessable_entity
+            post review_owner_discovery_opportunities_path, params: command.merge(expected_digest: "f" * 64)
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_opportunities_path, params: command
+            assert_redirected_to path
+          end
+          assert_equal "private_reviewed_candidate", @service.read.dig("plan", "commercial_candidates", id, "state")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_opportunities_path, params: command
+            assert_redirected_to path
+            get path
+            assert_response :success
+            assert_select "[data-opportunity-reviewed]"
+            assert_select "#adaptive-opportunity-review-form", count: 0
+            delete sign_out_path
+            login(make_test_client("guided-http-opportunity-client@example.test"))
+            get path
+            assert_redirected_to sign_in_path
+            post generate_owner_discovery_opportunities_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to sign_in_path
+          end
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
 end

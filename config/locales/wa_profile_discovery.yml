@@ -1,5 +1,30 @@
 ru:
   wa_profile_discovery:
+    commercial:
+      title: "Кандидаты услуг"
+      select: "Выберите от 1 до %{count} согласованных навыков."
+      preview: "Проверить набор"
+      generate: "Предложить услуги с ИИ"
+      paid_confirm: "Один платный запрос. Резерв USD 0.10; фактическая стоимость может отличаться и превышать резерв. ИИ получит выбранные профессиональные сведения, связанные услуги и ограничения клиентов. Не передавайте секреты или данные клиентов."
+      review_confirm: "Сохранить решения как частные гипотезы, без оплаты, утверждения услуг или публикации."
+      saved: "Решения сохранены."
+      unavailable: "Результат недоступен или изменился. Проверьте текущую версию и предыдущий запрос."
+      empty: "Нет новых предложений."
+      hypothesis: "Частная гипотеза"
+      change_selection: "Изменить набор"
+      no_skills: "Нет актуальных навыков с согласованным уровнем, самостоятельностью и готовностью выполнять."
+      fields:
+        client_problem: "Проблема клиента"
+        outcome: "Результат"
+        scope: "Объём"
+        acceptance: "Приёмка"
+        prerequisites: "Предварительные условия"
+        exclusions: "Исключения"
+        inputs: "Входные данные"
+        deliverables: "Результаты поставки"
+      actions:
+        propose_new: "Новая услуга"
+        review_existing: "Пересмотр существующей"
     quality_details:
       confirmed_count: "Подтверждено: %{earned} / %{possible}"
       critical: "Критический незакрытый критерий"
@@ -205,6 +230,31 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    commercial:
+      title: "Service candidates"
+      select: "Select 1 to %{count} reviewed skills."
+      preview: "Review selection"
+      generate: "Propose services with AI"
+      paid_confirm: "One paid request. Reservation USD 0.10; actual cost may differ and exceed the reservation. Selected professional facts, related services and client exclusions are sent to the provider. Do not include secrets or client data."
+      review_confirm: "Save decisions as private hypotheses without charge, service approval or publication."
+      saved: "Decisions saved."
+      unavailable: "Result unavailable or changed. Check the current revision and previous request."
+      empty: "No new proposals."
+      hypothesis: "Private hypothesis"
+      change_selection: "Change selection"
+      no_skills: "No current skills with reviewed level, autonomy and willingness."
+      fields:
+        client_problem: "Client problem"
+        outcome: "Outcome"
+        scope: "Scope"
+        acceptance: "Acceptance"
+        prerequisites: "Prerequisites"
+        exclusions: "Exclusions"
+        inputs: "Inputs"
+        deliverables: "Deliverables"
+      actions:
+        propose_new: "New service"
+        review_existing: "Review existing"
     quality_details:
       confirmed_count: "Satisfied: %{earned} / %{possible}"
       critical: "Critical unresolved criterion"
@@ -410,6 +460,31 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    commercial:
+      title: "Ծառայությունների թեկնածուներ"
+      select: "Ընտրեք 1-ից %{count} ստուգված հմտություն։"
+      preview: "Ստուգել ընտրությունը"
+      generate: "Առաջարկել ծառայություններ ԱԲ-ով"
+      paid_confirm: "Մեկ վճարովի հարցում։ Պահուստ՝ 0.10 ԱՄՆ դոլար։ Փաստացի արժեքը կարող է գերազանցել պահուստը։ Մատակարարին փոխանցվում են ընտրված մասնագիտական տվյալները, կապված ծառայություններն ու հաճախորդների բացառումները։ Մի փոխանցեք գաղտնիքներ կամ հաճախորդների տվյալներ։"
+      review_confirm: "Պահպանել որոշումները որպես մասնավոր վարկածներ՝ առանց վճարի, ծառայության հաստատման կամ հրապարակման։"
+      saved: "Որոշումները պահպանված են։"
+      unavailable: "Արդյունքը հասանելի չէ կամ փոխվել է։ Ստուգեք ընթացիկ տարբերակը և նախորդ հարցումը։"
+      empty: "Նոր առաջարկներ չկան։"
+      hypothesis: "Մասնավոր վարկած"
+      change_selection: "Փոխել ընտրությունը"
+      no_skills: "Չկան ստուգված մակարդակով, ինքնուրույնությամբ և պատրաստակամությամբ ընթացիկ հմտություններ։"
+      fields:
+        client_problem: "Հաճախորդի խնդիր"
+        outcome: "Արդյունք"
+        scope: "Ծավալ"
+        acceptance: "Ընդունում"
+        prerequisites: "Նախապայմաններ"
+        exclusions: "Բացառումներ"
+        inputs: "Մուտքային տվյալներ"
+        deliverables: "Հանձնվող արդյունքներ"
+      actions:
+        propose_new: "Նոր ծառայություն"
+        review_existing: "Վերանայել առկա ծառայությունը"
     quality_details:
       confirmed_count: "Հաստատված՝ %{earned} / %{possible}"
       critical: "Կրիտիկական չլուծված չափանիշ"
@@ -615,6 +690,31 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    commercial:
+      title: "Candidatos de servicios"
+      select: "Selecciona entre 1 y %{count} habilidades revisadas."
+      preview: "Revisar selección"
+      generate: "Proponer servicios con IA"
+      paid_confirm: "Una solicitud de pago. Reserva de USD 0.10; el coste real puede variar y superar la reserva. Se envían datos profesionales seleccionados, servicios relacionados y exclusiones de clientes al proveedor. No incluyas secretos ni datos de clientes."
+      review_confirm: "Guardar decisiones como hipótesis privadas sin cargo, aprobación de servicios ni publicación."
+      saved: "Decisiones guardadas."
+      unavailable: "Resultado no disponible o cambiado. Comprueba la revisión actual y la solicitud anterior."
+      empty: "No hay propuestas nuevas."
+      hypothesis: "Hipótesis privada"
+      change_selection: "Cambiar selección"
+      no_skills: "No hay habilidades vigentes con nivel, autonomía y disposición revisados."
+      fields:
+        client_problem: "Problema del cliente"
+        outcome: "Resultado"
+        scope: "Alcance"
+        acceptance: "Aceptación"
+        prerequisites: "Requisitos previos"
+        exclusions: "Exclusiones"
+        inputs: "Datos de entrada"
+        deliverables: "Entregables"
+      actions:
+        propose_new: "Servicio nuevo"
+        review_existing: "Revisar existente"
     quality_details:
       confirmed_count: "Satisfechos: %{earned} / %{possible}"
       critical: "Criterio crítico pendiente"

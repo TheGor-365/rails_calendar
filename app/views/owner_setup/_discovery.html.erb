@@ -30,7 +30,9 @@
       </details>
     </div>
   <% end %>
-  <% if @discovery_quality_rubric %>
+  <% if @discovery_commercial %>
+    <%= render "owner_setup/adaptive_opportunities" %>
+  <% elsif @discovery_quality_rubric %>
     <%= render "owner_setup/adaptive_quality" %>
   <% else %>
   <% if @discovery["state"] == "stale" %>
@@ -170,6 +172,13 @@
         <% end %>
       </div>
     </details>
+  <% end %>
+  <% if @discovery_adaptive && @discovery_quality && @discovery["state"] == "draft" && !@discovery_question && !@discovery_inventory_group && !@discovery_evidence_selected.present? %>
+    <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "services"), class: "wa-record-row mt-3" do %>
+      <span class="wa-record-row__icon"><i class="bi bi-boxes" aria-hidden="true"></i></span>
+      <span class="wa-record-row__title"><%= t("wa_profile_discovery.commercial.title") %></span>
+      <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+    <% end %>
   <% end %>
   <% if @discovery_evidence_cards.present? && !@discovery_inventory_group %>
     <%= render "owner_setup/adaptive_evidence" %>
