@@ -210,6 +210,50 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal "draft", @profile.reload.onboarding_state
   end
 
+  test "reviewed answer cannot incur a new extraction across unrelated revisions or overlapping batches" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
+    id = preview.fetch("entity_proposals").sole.fetch("id")
+    row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true)
+    original_ref = row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "answer_refs").sole
+    reviewed_args = args.merge(base_revision: row.version)
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+        assert_equal "reviewed", @service.attempt_state(**reviewed_args)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**reviewed_args, paid_consent: true) }
+      end
+    end
+
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] != "identity:professions" }
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "What professional evidence is available?", "multiple" => false, "options" => ["Available", "Not available"], "source_ids" => [] }] })
+    row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    current_args = args.merge(base_revision: row.version)
+    current_sources = @discovery.evidence_context!(source_digest: @digest, base_revision: row.version).fetch("answer_sources")
+    assert_equal original_ref.fetch("digest"), current_sources.find { |source| source["id"] == "Q-1" }.fetch("digest")
+    mixed_args = current_args.merge(question_ids: ["Q-2", "Q-1"])
+    mock_provider({ "candidates" => [], "entities" => [] }, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+        assert_equal "reviewed", @service.attempt_state(**current_args)
+        assert_equal "reviewed_overlap", @service.attempt_state(**mixed_args)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**mixed_args, paid_consent: true) }
+        assert_equal "reviewed_overlap", @service.attempt_state(**mixed_args.merge(question_ids: ["Q-1", "Q-2"]))
+      end
+      fresh_args = current_args.merge(question_ids: ["Q-2"])
+      assert_equal "available", @service.attempt_state(**fresh_args)
+      assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+        @service.extract!(**fresh_args, paid_consent: true)
+      end
+    end
+    assert_equal 2, requests.size
+    assert_equal original_ref, row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "answer_refs").sole
+  end
+
   test "reject all and acknowledge empty extraction preserve explicit history without new facts" do
     requests = []
     preview = nil
@@ -219,6 +263,14 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       decisions: { id => "reject" }, confirmation: true)
     assert_empty row.payload.fetch("entities")
     assert_equal "reject", row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions", id)
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_equal "reviewed", @service.attempt_state(**args.merge(base_revision: row.version))
+        assert_raises(Extraction::Unavailable) do
+          @service.extract!(**args.merge(base_revision: row.version), paid_consent: true)
+        end
+      end
+    end
     # Use a changed answer for the next extraction, not a repeat of the same input.
     @row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
       question_id: "Q-1", selected: ["O-2"], note: "")
@@ -228,6 +280,14 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_empty row.payload.fetch("entities")
     assert_empty row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions")
     assert_equal 2, row.payload.fetch("extraction_reviews").size
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_equal "reviewed", @service.attempt_state(**args.merge(base_revision: row.version))
+        assert_raises(Extraction::Unavailable) do
+          @service.extract!(**args.merge(base_revision: row.version), paid_consent: true)
+        end
+      end
+    end
     assert_equal 2, requests.size
   end
 

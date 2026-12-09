@@ -1,5 +1,6 @@
 require "net/http"
 require "json"
+require "set"
 
 module OwnerIntelligence
   # Paid extraction returns an unapproved, exact-source preview. The settled
@@ -48,6 +49,7 @@ module OwnerIntelligence
         # an unresolved charge. Only a new paid attempt needs this guard.
         entry = settled_entry(prepared)
         unless entry
+          raise Unavailable, "Previously reviewed answer requires no new extraction" if prepared.fetch(:review_state)
           raise Unavailable, "Previous adaptive charge requires reconciliation" if unresolved?
           entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: VERSION,
             model: Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
@@ -103,6 +105,7 @@ module OwnerIntelligence
           end
         end
         return "historical" if AiSpendCarryforward.exists?(request_digest: prepared.fetch(:fingerprint))
+        return prepared.fetch(:review_state) if prepared.fetch(:review_state)
         return "blocked" if unresolved?
         self.class.enabled? ? "available" : "provider_off"
       end
@@ -142,7 +145,25 @@ module OwnerIntelligence
         "locale" => context.fetch("locale") }
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         SYSTEM, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
-      { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema }
+      { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema,
+        review_state: reviewed_answer_state(basis.fetch(:plan), rows) }
+    end
+
+    # A packet fingerprint includes the exact revision for safe attachment.
+    # The durable review history instead identifies the answers by their
+    # current trusted source digests, which survive unrelated revisions.
+    # Rejected and explicitly empty results are also completed reviews.
+    # Do not silently drop overlapping answers from an authorized packet.
+    def reviewed_answer_state(plan, rows)
+      reviewed = plan.fetch("extraction_reviews", {}).values.flat_map do |review|
+        review.fetch("answer_refs").map { |ref| [ref.fetch("id"), ref.fetch("digest")] }
+      end.to_set
+      count = rows.count do |row|
+        answer = row.fetch("answer")
+        reviewed.include?([answer.fetch("id"), answer.fetch("digest")])
+      end
+      return nil if count.zero?
+      count == rows.size ? "reviewed" : "reviewed_overlap"
     end
 
     def schema_for(rows)
