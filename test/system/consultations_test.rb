@@ -15,7 +15,12 @@ class ConsultationsTest < ApplicationSystemTestCase
   end
 
   test "calendar month day hit targets and event cards navigate independently" do
+    # Selenium can inherit a narrow window from another system test.
+    # Desktop inline events are intentionally hidden at the mobile breakpoint.
+    use_desktop_viewport!
     visit root_url(start_date: "2023-01-01")
+    assert_equal false, page.evaluate_script('matchMedia("(max-width: 767.98px)").matches')
+    assert_no_selector ".calendar-mobile-agenda", visible: true
     find("a.calendar-event-link[href='#{consultation_path(@consultation)}']").click
     assert_current_path consultation_path(@consultation)
     click_on "View in calendar"
