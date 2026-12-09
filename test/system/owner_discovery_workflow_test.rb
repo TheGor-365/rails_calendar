@@ -67,6 +67,78 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 2, @service.read.fetch("revision")
   end
 
+  test "adaptive transition opens branded confirmation, rejects cancel and stale form, and applies once" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    review = owner_practice_path(workflow: "profile_discovery", review: 1)
+    button = "#adaptive-discovery-start-form button[name=confirmation][value='1']"
+    dialog = "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']"
+    approve = "#{dialog} [data-action='wa-page-dialog#confirmDiscard']"
+    visit review
+    find(button).click
+    assert_selector dialog, count: 1
+    assert_selector "#{dialog} h2", text: "Confirm changes"
+    assert_selector "#{dialog} [data-wa-page-dialog-target='keepEditing']:focus"
+    assert_selector "#{approve}.rc-action--primary", text: "Apply"
+    find("#{dialog} [data-wa-page-dialog-target='keepEditing']").click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+
+    find(button).click
+    assert_selector dialog
+    page.execute_script("document.querySelector('#adaptive-discovery-start-form input[name=base_revision]').value = '999'")
+    find(approve).click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+
+    page.current_window.resize_to(390, 844)
+    visit review
+    find(button).click
+    assert_selector dialog
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    find(approve).click
+    assert_selector "#wa-discovery-quality"
+    assert_no_selector "#adaptive-discovery-start-form"
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    current = @service.read
+    assert_equal baseline.fetch("revision") + 1, current.fetch("revision")
+    assert_equal GuidedDiscovery::AdaptivePlan::VERSION, current.dig("plan", "version")
+    assert_equal baseline.dig("plan", "answers"), current.dig("plan", "answers")
+    assert_empty current.dig("plan", "reviews")
+    assert_equal 0, @profile.ai_spend_entries.count
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#wa-discovery-quality"
+    assert_equal current.fetch("revision"), @service.read.fetch("revision")
+  end
+
+  test "adaptive transition uses the existing profile modal without another workspace" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      find("#adaptive-discovery-start-form button[name=confirmation][value='1']").click
+      assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']", count: 1
+      find("dialog.wa-confirm-dialog[open] [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_selector "#wa-discovery-quality"
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+    end
+    assert_current_path owner_cabinet_path
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal baseline.fetch("revision") + 1, @service.read.fetch("revision")
+    assert_equal baseline.dig("plan", "answers"), @service.read.dig("plan", "answers")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
   test "mobile action rails keep all peer actions in one row with dominant icons and local overflow" do
     visit owner_practice_path(workflow: "profile_discovery")
     assert_selector "#contextual-decision-form"

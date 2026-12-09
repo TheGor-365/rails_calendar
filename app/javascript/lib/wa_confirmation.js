@@ -52,10 +52,10 @@ export function requestConfirmation(doc, { kind, title, message, cancel, approve
     try {
       nodes.forEach((node, i) => { node.textContent = [title, message, cancel, approve][i] })
       dialog.dataset.waConfirmKind = kind
-      if (kind === "send") {
+      if (kind === "send" || kind === "overwrite") {
         nodes[3].classList.remove("rc-action--danger")
         nodes[3].classList.add("rc-action--primary")
-        if (icon) icon.className = "bi bi-send"
+        if (icon) icon.className = kind === "send" ? "bi bi-send" : "bi bi-check2-circle"
       }
       dialog.addEventListener("close", onClose)
       doc.addEventListener("turbo:before-cache", onCache)

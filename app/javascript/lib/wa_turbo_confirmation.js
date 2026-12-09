@@ -18,9 +18,12 @@ export function installTurboConfirmation(turbo) {
     const kind = submitter?.dataset.waConfirmKind || form?.dataset.waConfirmKind
     if (!kind) return typeof previous === "function"
       ? previous(message, form, submitter) : window.confirm(message)
-    if (!["destructive", "bulk", "archive", "paid"].includes(kind) || !form?.isConnected) return false
-    const paidSubmitter = () => submitter?.name === "paid_consent" && submitter.value === "1" && submitter.form === form && !submitter.disabled
-    if (kind === "paid" && !paidSubmitter()) return false
+    if (!["destructive", "bulk", "archive", "paid", "overwrite"].includes(kind) || !form?.isConnected) return false
+    // Overwrite is an explicit revision-bound apply, not a paid request or a deletion.
+    const explicitName = kind === "paid" ? "paid_consent" : kind === "overwrite" ? "confirmation" : null
+    const explicitSubmitter = () => !explicitName || (submitter?.name === explicitName &&
+      submitter.value === "1" && submitter.form === form && !submitter.disabled)
+    if (!explicitSubmitter()) return false
     const doc = form.ownerDocument
     const source = doc.location.href
     const snapshot = () => JSON.stringify([
@@ -34,7 +37,7 @@ export function installTurboConfirmation(turbo) {
     const original = snapshot()
     const current = () => form.isConnected && doc.location.href === source &&
       (!submitter || (submitter.isConnected && submitter.form === form)) &&
-      (kind !== "paid" || paidSubmitter()) && snapshot() === original
+      explicitSubmitter() && snapshot() === original
     const removal = {
       en: ["Confirm removal", "Cancel", "Remove"],
       ru: ["Подтвердите удаление", "Отмена", "Удалить"],
@@ -53,8 +56,14 @@ export function installTurboConfirmation(turbo) {
       hy: ["Հաստատեք արխիվացումը", "Չեղարկել", "Արխիվացնել"],
       es: ["Confirmar archivo", "Cancelar", "Archivar"]
     }[doc.documentElement.lang] || ["Confirm archive", "Cancel", "Archive"]
+    const overwrite = {
+      en: ["Confirm changes", "Cancel", "Apply"],
+      ru: ["Подтвердите изменения", "Отмена", "Применить"],
+      hy: ["Հաստատեք փոփոխությունները", "Չեղարկել", "Կիրառել"],
+      es: ["Confirmar cambios", "Cancelar", "Aplicar"]
+    }[doc.documentElement.lang] || ["Confirm changes", "Cancel", "Apply"]
     const paid = paidConfirmationCopy(doc)
-    const copy = kind === "paid" ? paid : kind === "bulk" ? bulk : kind === "archive" ? archive : removal
+    const copy = kind === "paid" ? paid : kind === "overwrite" ? overwrite : kind === "bulk" ? bulk : kind === "archive" ? archive : removal
     try {
       const approved = await requestConfirmation(doc, {
         kind, title: copy[0], message, cancel: copy[1], approve: copy[2], isCurrent: current
