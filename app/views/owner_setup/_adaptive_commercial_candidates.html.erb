@@ -1,0 +1,52 @@
+<section class="ws-owner-question-panel mt-3" id="wa-commercial-candidates" aria-labelledby="wa-commercial-candidates-title">
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-collection" aria-hidden="true"></i></span>
+    <h3 id="wa-commercial-candidates-title"><%= t("wa_profile_discovery.candidates.title") %></h3>
+  </div>
+  <p class="rc-hint"><%= t("wa_profile_discovery.candidates.private_hint") %></p>
+  <p class="rc-hint"><%= t("wa_profile_discovery.candidates.counts", active: @discovery_candidate_count, revoked: @discovery_candidate_revoked_count) %></p>
+  <% if @discovery_candidate_unavailable %>
+    <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.commercial.unavailable") %></p>
+  <% elsif @discovery_candidate_detail %>
+    <% row = @discovery_candidate_detail; candidate = row["candidate"] %>
+    <div data-commercial-candidate="<%= row.fetch("id") %>" data-commercial-state="<%= row.fetch("state") %>">
+      <p class="rc-hint"><%= t("wa_profile_discovery.candidates.groups.#{row.fetch("kind")}") %> · <%= t("wa_profile_discovery.candidates.states.#{row.fetch("state")}") %></p>
+      <% if candidate %>
+        <%= render "owner_setup/adaptive_commercial_candidate_content", candidate: candidate, kind: row.fetch("kind") %>
+      <% else %>
+        <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.candidates.stale_hint") %></p>
+      <% end %>
+      <%= form_with url: revoke_owner_discovery_commercial_candidate_path, method: :post, id: "adaptive-commercial-revoke-form" do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+        <%= hidden_field_tag :candidate_id, row.fetch("id") %>
+        <%= hidden_field_tag :expected_candidate_digest, row.fetch("candidate_digest") %>
+        <%= button_tag rc_icon_label("x-circle", t("wa_profile_discovery.candidates.revoke")), type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--quiet",
+              data: { wa_confirm_kind: "overwrite", turbo_confirm: t("wa_profile_discovery.candidates.revoke_confirm") } %>
+      <% end %>
+    </div>
+    <div class="mt-3"><%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.candidates.back")), owner_practice_path(workflow: "profile_discovery", commercial: "candidates"), class: "rc-action rc-action--quiet" %></div>
+  <% elsif @discovery_candidate_rows.present? %>
+    <div class="wa-record-list">
+      <% @discovery_candidate_rows.each do |row| %>
+        <% candidate = row["candidate"] %>
+        <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "candidates", candidate_id: row.fetch("id")), class: "wa-record-row", data: { commercial_candidate: row.fetch("id"), commercial_state: row.fetch("state") } do %>
+          <span class="wa-record-row__icon"><i class="bi bi-bookmark" aria-hidden="true"></i></span>
+          <span class="wa-record-row__title"><%= candidate ? (candidate["label"] || candidate.fetch("question")) : "#{t("wa_profile_discovery.candidates.groups.#{row.fetch("kind")}")} · #{row.fetch("id").first(12)}" %></span>
+          <span class="wa-record-row__meta"><%= t("wa_profile_discovery.candidates.states.#{row.fetch("state")}") %></span>
+          <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+        <% end %>
+      <% end %>
+    </div>
+    <% if @discovery_candidate_pages > 1 %>
+      <p class="rc-hint mt-3"><%= t("wa_profile_discovery.quality_details.page", page: @discovery_candidate_page, total: @discovery_candidate_pages) %></p>
+      <div class="wa-action-rail">
+        <% if @discovery_candidate_page > 1 %><%= link_to rc_icon_label("chevron-left", t("wa_profile_discovery.quality_details.previous")), owner_practice_path(workflow: "profile_discovery", commercial: "candidates", commercial_page: @discovery_candidate_page - 1), class: "rc-action rc-action--quiet" %><% end %>
+        <% if @discovery_candidate_page < @discovery_candidate_pages %><%= link_to rc_icon_label("chevron-right", t("wa_profile_discovery.quality_details.next")), owner_practice_path(workflow: "profile_discovery", commercial: "candidates", commercial_page: @discovery_candidate_page + 1), class: "rc-action rc-action--quiet" %><% end %>
+      </div>
+    <% end %>
+  <% else %>
+    <p class="rc-hint" data-commercial-empty><%= t("wa_profile_discovery.candidates.empty") %></p>
+  <% end %>
+  <div class="mt-3"><%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %></div>
+</section>

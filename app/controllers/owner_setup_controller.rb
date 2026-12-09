@@ -139,7 +139,7 @@ class OwnerSetupController < ApplicationController
     if params[:workflow] == "profile_discovery"
       response.headers["Cache-Control"] = "private, no-store"
       if params.key?(:revision_id) || params[:history] == "1"
-        raise ActiveRecord::RecordNotFound if %i[quality_rubric quality_page commercial skill_ids case_ids service_ids policy_ids commercial_select].any? { |key| params.key?(key) }
+        raise ActiveRecord::RecordNotFound if %i[quality_rubric quality_page commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page].any? { |key| params.key?(key) }
         load_discovery_history
       else
         load_discovery
@@ -368,6 +368,18 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.commercial.unavailable")
   end
 
+  def revoke_discovery_commercial_candidate
+    binding = commercial_candidate_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+
+    discovery_service.revoke_adaptive_commercial_candidate!(**binding, confirmation: true)
+    redirect_to commercial_candidates_destination, status: :see_other,
+      notice: t("wa_profile_discovery.candidates.revoked"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to commercial_candidates_destination, status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
   def cabinet
     @snapshot = @profile.approved_snapshot
     @answered_count = @profile.completed_sections
@@ -565,8 +577,12 @@ class OwnerSetupController < ApplicationController
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
-    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select].any? { |key| params.key?(key) }
-      params[:commercial] == "portfolio_faq" ? load_portfolio_faq : load_opportunities
+    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page].any? { |key| params.key?(key) }
+      case params[:commercial]
+      when "portfolio_faq" then load_portfolio_faq
+      when "candidates" then load_commercial_candidates
+      else load_opportunities
+      end
       return
     end
     if params.key?(:quality_rubric) || params.key?(:quality_page)
@@ -632,7 +648,7 @@ class OwnerSetupController < ApplicationController
 
   def load_opportunities
     raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft" && params[:commercial] == "services"
-    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select case_ids service_ids policy_ids].any? { |key| params.key?(key) }
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select case_ids service_ids policy_ids candidate_id commercial_page].any? { |key| params.key?(key) }
 
     @discovery_commercial = "services"
     binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
@@ -702,7 +718,7 @@ class OwnerSetupController < ApplicationController
 
   def load_portfolio_faq
     raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft"
-    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids].any? { |key| params.key?(key) }
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids candidate_id commercial_page].any? { |key| params.key?(key) }
 
     @discovery_commercial = "portfolio_faq"
     binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
@@ -740,6 +756,56 @@ class OwnerSetupController < ApplicationController
     end
   rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::AdaptiveOpportunityGeneration::Unavailable
     @discovery_pf_state = "unavailable"
+    flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def commercial_candidate_id?(id)
+    id.is_a?(String) && id.match?(/\A(?:OP|PF|FAQ)-[0-9a-f]{64}\z/)
+  end
+
+  def commercial_candidate_binding
+    id = params[:candidate_id]
+    source = params[:source_digest]
+    digest = params[:expected_candidate_digest]
+    revision = discovery_base_revision
+    return unless commercial_candidate_id?(id) && revision&.positive? &&
+      [source, digest].all? { |value| value.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(value) }
+
+    { source_digest: source, base_revision: revision, candidate_id: id, expected_candidate_digest: digest }
+  end
+
+  def commercial_candidates_destination
+    owner_practice_path(workflow: "profile_discovery", commercial: "candidates")
+  end
+
+  # Render only revalidated candidate content, never a stale stored claim.
+  # Small pages bound the handoff payload, not the size of the registry.
+  def load_commercial_candidates
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft"
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids case_ids service_ids policy_ids commercial_select].any? { |key| params.key?(key) }
+
+    @discovery_commercial = "candidates"
+    plan = @discovery.fetch("plan")
+    registry = plan.fetch("commercial_candidates", {})
+    @discovery_candidate_revoked_count = plan.fetch("commercial_candidate_revocations", {}).size
+    @discovery_candidate_count = registry.size
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+    if params.key?(:candidate_id)
+      id = params[:candidate_id]
+      raise ActiveRecord::RecordNotFound unless commercial_candidate_id?(id) && registry.key?(id) && !params.key?(:commercial_page)
+      @discovery_candidate_detail = discovery_service.adaptive_commercial_handoff!(**binding, candidate_ids: [id]).fetch("candidates").sole
+    else
+      raw = params.fetch(:commercial_page, "1")
+      raise ActiveRecord::RecordNotFound unless raw.is_a?(String) && raw.match?(/\A[1-9][0-9]{0,8}\z/)
+      @discovery_candidate_page = raw.to_i
+      page_size = 3
+      @discovery_candidate_pages = [(registry.size + page_size - 1) / page_size, 1].max
+      raise ActiveRecord::RecordNotFound if @discovery_candidate_page > @discovery_candidate_pages
+      ids = registry.keys.sort.slice((@discovery_candidate_page - 1) * page_size, page_size)
+      @discovery_candidate_rows = ids.empty? ? [] : discovery_service.adaptive_commercial_handoff!(**binding, candidate_ids: ids).fetch("candidates")
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    @discovery_candidate_unavailable = true
     flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
   end
 

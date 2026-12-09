@@ -30,7 +30,9 @@
       </details>
     </div>
   <% end %>
-  <% if @discovery_commercial == "portfolio_faq" %>
+  <% if @discovery_commercial == "candidates" %>
+    <%= render "owner_setup/adaptive_commercial_candidates" %>
+  <% elsif @discovery_commercial == "portfolio_faq" %>
     <%= render "owner_setup/adaptive_portfolio_faq" %>
   <% elsif @discovery_commercial == "services" %>
     <%= render "owner_setup/adaptive_opportunities" %>
@@ -184,6 +186,11 @@
     <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"), class: "wa-record-row mt-2" do %>
       <span class="wa-record-row__icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
       <span class="wa-record-row__title"><%= t("wa_profile_discovery.portfolio_faq.title") %></span>
+      <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+    <% end %>
+    <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "candidates"), class: "wa-record-row mt-2" do %>
+      <span class="wa-record-row__icon"><i class="bi bi-collection" aria-hidden="true"></i></span>
+      <span class="wa-record-row__title"><%= t("wa_profile_discovery.candidates.title") %></span>
       <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
     <% end %>
   <% end %>

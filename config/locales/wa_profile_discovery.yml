@@ -1,5 +1,23 @@
 ru:
   wa_profile_discovery:
+    candidates:
+      title: "Сохранённые коммерческие кандидаты"
+      private_hint: "Частные гипотезы, не утверждённые услуги, факты или разрешение на публикацию."
+      counts: "Сохранено: %{active} · Отозвано: %{revoked}"
+      stale_hint: "Сведения требуют повторного согласования. Устаревшее содержание скрыто."
+      revoke: "Отозвать"
+      revoke_confirm: "Отозвать частного кандидата? Решение сохраняется в истории. Повторное восстановление результата ИИ не вернёт его автоматически. Без оплаты."
+      revoked: "Кандидат отозван."
+      back: "К списку кандидатов"
+      empty: "Нет сохранённых кандидатов."
+      states:
+        current_private_candidate: "Актуальная частная гипотеза"
+        revalidation_required: "Требует перепроверки"
+        source_changed: "Источник изменился"
+      groups:
+        services: "Услуга"
+        cases: "Кейс"
+        faq: "FAQ"
     portfolio_faq:
       title: "Портфолио и FAQ"
       select: "Выберите до %{count} кейсов и до %{count} услуг, либо согласованные правила."
@@ -248,6 +266,24 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    candidates:
+      title: "Retained commercial candidates"
+      private_hint: "Private hypotheses, not approved services, facts or publication permission."
+      counts: "Retained: %{active} · Revoked: %{revoked}"
+      stale_hint: "The source requires renewed review. Stale content is hidden."
+      revoke: "Revoke"
+      revoke_confirm: "Revoke this private candidate? The decision remains in history. Recovering the AI result will not restore it automatically. No charge."
+      revoked: "Candidate revoked."
+      back: "Back to candidates"
+      empty: "No retained candidates."
+      states:
+        current_private_candidate: "Current private hypothesis"
+        revalidation_required: "Revalidation required"
+        source_changed: "Source changed"
+      groups:
+        services: "Service"
+        cases: "Case"
+        faq: "FAQ"
     portfolio_faq:
       title: "Portfolio and FAQ"
       select: "Select up to %{count} cases and %{count} services, or reviewed policies."
@@ -496,6 +532,24 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    candidates:
+      title: "Պահպանված առևտրային թեկնածուներ"
+      private_hint: "Մասնավոր վարկածներ, ոչ հաստատված ծառայություններ, փաստեր կամ հրապարակման թույլտվություն։"
+      counts: "Պահպանված՝ %{active} · Չեղարկված՝ %{revoked}"
+      stale_hint: "Աղբյուրը պահանջում է նոր ստուգում։ Հնացած բովանդակությունը թաքցված է։"
+      revoke: "Չեղարկել"
+      revoke_confirm: "Չեղարկե՞լ մասնավոր թեկնածուին։ Որոշումը կմնա պատմության մեջ։ ԱԲ արդյունքի վերականգնումը չի վերադարձնի այն ինքնաբերաբար։ Առանց վճարի։"
+      revoked: "Թեկնածուն չեղարկված է։"
+      back: "Վերադառնալ ցանկին"
+      empty: "Պահպանված թեկնածուներ չկան։"
+      states:
+        current_private_candidate: "Ընթացիկ մասնավոր վարկած"
+        revalidation_required: "Պահանջվում է նոր ստուգում"
+        source_changed: "Աղբյուրը փոխվել է"
+      groups:
+        services: "Ծառայություն"
+        cases: "Դեպք"
+        faq: "ՀՏՀ"
     portfolio_faq:
       title: "Պորտֆոլիո և ՀՏՀ"
       select: "Ընտրեք մինչև %{count} դեպք և %{count} ծառայություն կամ ստուգված կանոններ։"
@@ -744,6 +798,24 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    candidates:
+      title: "Candidatos comerciales retenidos"
+      private_hint: "Hipótesis privadas, no servicios aprobados, hechos ni permiso de publicación."
+      counts: "Retenidos: %{active} · Revocados: %{revoked}"
+      stale_hint: "La fuente requiere nueva revisión. El contenido obsoleto está oculto."
+      revoke: "Revocar"
+      revoke_confirm: "¿Revocar este candidato privado? La decisión queda en el historial. Recuperar el resultado de IA no lo restaurará automáticamente. Sin cargo."
+      revoked: "Candidato revocado."
+      back: "Volver a candidatos"
+      empty: "No hay candidatos retenidos."
+      states:
+        current_private_candidate: "Hipótesis privada vigente"
+        revalidation_required: "Requiere revalidación"
+        source_changed: "Fuente modificada"
+      groups:
+        services: "Servicio"
+        cases: "Caso"
+        faq: "FAQ"
     portfolio_faq:
       title: "Portafolio y preguntas frecuentes"
       select: "Selecciona hasta %{count} casos y %{count} servicios, o políticas revisadas."

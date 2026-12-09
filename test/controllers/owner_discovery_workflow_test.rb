@@ -735,8 +735,50 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_response :success
             assert_select "[data-opportunity-reviewed]"
             assert_select "#adaptive-opportunity-review-form", count: 0
+          end
+          list_path = workflow(commercial: "candidates")
+          detail_path = workflow(commercial: "candidates", candidate_id: id)
+          current = @service.read
+          retained = current.dig("plan", "commercial_candidates", id)
+          revoke = { source_digest: @source, base_revision: current.fetch("revision"), candidate_id: id,
+            expected_candidate_digest: retained.fetch("candidate_digest"), confirmation: "1" }
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            get list_path
+            assert_response :success
+            assert_select "[data-commercial-candidate='#{id}'][data-commercial-state='current_private_candidate']"
+            get detail_path
+            assert_response :success
+            assert_select "[data-commercial-candidate-content]", text: /Studio portraits/
+            assert_select "#adaptive-commercial-revoke-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+            get workflow(commercial: "candidates", candidate_id: "OP-#{"f" * 64}")
+            assert_response :not_found
+            get workflow(commercial: "candidates", commercial_page: "2")
+            assert_response :not_found
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke.except(:confirmation)
+            assert_response :unprocessable_entity
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke.merge(expected_candidate_digest: "f" * 64)
+            assert_redirected_to list_path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to list_path
+          end
+          assert_empty @service.read.dig("plan", "commercial_candidates")
+          assert @service.read.dig("plan", "commercial_candidate_revocations", id)
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to list_path
+            get list_path
+            assert_response :success
+            assert_select "[data-commercial-empty]"
+            get detail_path
+            assert_response :not_found
             delete sign_out_path
             login(make_test_client("guided-http-opportunity-client@example.test"))
+            get list_path
+            assert_redirected_to sign_in_path
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to sign_in_path
             get path
             assert_redirected_to sign_in_path
             post generate_owner_discovery_opportunities_path, params: args.merge(paid_consent: "1")
