@@ -126,14 +126,23 @@ module OwnerIntelligence
     # saved V2 answers. Both resolve current authorized state; no caller
     # supplies a plan/source map or applies extracted values.
     def adaptive_evidence_context!(source_digest:, base_revision:, question_ids:)
+      GuidedDiscovery::AdaptiveEvidenceContext.build(**adaptive_extraction_basis!(
+        source_digest: source_digest, base_revision: base_revision, question_ids: question_ids))
+    rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # Trusted internal adapter only. Capture the exact authorized validation
+    # basis before network I/O, so a later source edit cannot erase billing.
+    # Never send this full basis to the provider or browser.
+    def adaptive_extraction_basis!(source_digest:, base_revision:, question_ids:)
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)
         require_adaptive!(row)
-        GuidedDiscovery::AdaptiveEvidenceContext.build(plan: row.payload, sources: adaptive_sources(context, row),
-          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
-          question_ids: question_ids)
+        { plan: row.payload, sources: adaptive_sources(context, row), source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest, question_ids: question_ids }
       end
-    rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
       raise Invalid, error.message
     end
 
