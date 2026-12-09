@@ -254,6 +254,88 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal original_ref, row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "answer_refs").sole
   end
 
+  test "mixed settled extraction persists explicit facts and identities and only corrected evidence becomes stale" do
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: @row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "client_fit:exclusions" }
+    assert target, "Expected client-fit exclusion gap"
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which projects are outside your portrait photography scope?", "multiple" => false,
+        "options" => ["Wedding events excluded", "Wedding events considered"], "source_ids" => [] }] })
+    @row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    mixed_args = args.merge(question_ids: ["Q-1", "Q-2"])
+    mixed = proposal.merge("candidates" => [
+      { "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed",
+        "value" => "Wedding events excluded", "reason" => nil, "source_ids" => ["Q-2"] },
+      { "criterion_id" => "client_fit:exclusions", "proposed_state" => "unknown",
+        "value" => nil, "reason" => nil, "source_ids" => ["Q-2"] }
+    ])
+    requests = []
+    preview = nil
+    mock_provider(mixed, requests) do
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+        assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+          preview = @service.extract!(**mixed_args, paid_consent: true)
+        end
+      end
+    end
+    assert_empty @row.reload.payload.fetch("entities")
+    assert_empty @row.payload.fetch("reviews")
+    fact_candidates = preview.fetch("draft").fetch("candidates")
+    accepted = fact_candidates.find { |candidate| candidate["proposed_state"] == "confirmed" }.fetch("id")
+    rejected = fact_candidates.find { |candidate| candidate["proposed_state"] == "unknown" }.fetch("id")
+    entity_id = preview.fetch("entity_proposals").sole.fetch("id")
+    decisions = { accepted => "accept", rejected => "reject", entity_id => "accept" }
+    review_args = mixed_args.merge(expected_digest: preview.fetch("digest"), decisions: decisions, confirmation: true)
+    applied = nil
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            assert_raises(Discovery::Invalid) do
+              @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: decisions.except(rejected)))
+            end
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            applied = @discovery.apply_adaptive_extraction!(**review_args)
+            assert_equal applied.id, @discovery.apply_adaptive_extraction!(**review_args).id
+          end
+        end
+      end
+    end
+    reviews = applied.payload.fetch("reviews")
+    assert_equal "accept", reviews.fetch(accepted).fetch("decision")
+    assert_equal "reject", reviews.fetch(rejected).fetch("decision")
+    assert_nil reviews.fetch(rejected).fetch("fact")
+    fact = reviews.fetch(accepted).fetch("fact")
+    assert_equal "confirmed", fact.fetch("state")
+    assert_equal "Wedding events excluded", fact.fetch("value")
+    assert_includes fact.fetch("source_refs").map { |ref| ref.fetch("id") }, "Q-2"
+    assert_equal "owner_review", reviews.fetch(accepted).fetch("review_sources").values.sole.fetch("kind")
+    assert_equal "Photographer", applied.payload.fetch("entities").sole.fetch("label")
+    state = @discovery.adaptive_context!(source_digest: @digest, base_revision: applied.version)
+    checks = state.dig("projection", "quality", "checks").index_by { |check| check.fetch("id") }
+    assert_equal "satisfied", checks.fetch("client_fit:exclusions").fetch("status")
+    assert_equal "missing", checks.fetch("identity:professions").fetch("status")
+    refute state.dig("projection", "quality", "data_complete")
+
+    corrected = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: applied.version,
+      question_id: "Q-2", selected: ["O-2"], note: "")
+    current = @discovery.adaptive_context!(source_digest: @digest, base_revision: corrected.version)
+    check = current.dig("projection", "quality", "checks").find { |item| item["id"] == "client_fit:exclusions" }
+    assert_equal "stale", check.fetch("status")
+    assert_equal "confirmed", applied.reload.payload.dig("reviews", accepted, "fact", "state")
+    assert_equal "Photographer", corrected.payload.fetch("entities").sole.fetch("label")
+    Extraction.stub(:enabled?, true) do
+      assert_equal "reviewed", @service.attempt_state(**args.merge(base_revision: corrected.version))
+      assert_equal "available", @service.attempt_state(**args.merge(base_revision: corrected.version, question_ids: ["Q-2"]))
+    end
+    assert_equal 1, requests.size
+    assert_equal 100_000, @profile.ai_spend_entries.sole.charged_ticks
+    assert_equal "draft", @profile.reload.onboarding_state
+  end
+
   test "reject all and acknowledge empty extraction preserve explicit history without new facts" do
     requests = []
     preview = nil
