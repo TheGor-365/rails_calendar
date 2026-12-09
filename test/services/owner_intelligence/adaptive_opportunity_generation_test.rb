@@ -224,4 +224,46 @@ class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
     end
     assert_equal 1, requests.size
   end
+
+  test "commercial handoff revalidates retained hypothesis without spending and hides changed content" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.generate!(**args, paid_consent: true) }
+    candidate = preview.fetch("services").sole
+    id = candidate.fetch("id")
+    reviewed = @discovery.apply_adaptive_commercial_review!(source_digest: @digest, base_revision: @row.version,
+      kind: "services", selection: { "skill_ids" => [@skill] }, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true)
+    selection = { source_digest: @digest, base_revision: reviewed.version, candidate_ids: [id] }
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Handoff must not call provider" }) do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+          "ServiceOffering.count", "ProfessionalContextSnapshot.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+          handoff = @discovery.adaptive_commercial_handoff!(**selection)
+          assert_equal handoff, @discovery.adaptive_commercial_handoff!(**selection)
+          assert_equal 1, handoff.fetch("current_count")
+          assert_equal 1, handoff.fetch("total_candidate_count")
+          assert_equal candidate, handoff.fetch("candidates").sole.fetch("candidate")
+          refute handoff.fetch("compiler_ready")
+          refute handoff.fetch("publication_allowed")
+          refute handoff.fetch("candidates").sole.fetch("canonical_fact")
+          assert_raises(Discovery::Invalid) { @discovery.adaptive_commercial_handoff!(**selection.merge(candidate_ids: ["foreign"])) }
+          assert_raises(Discovery::Invalid) { @discovery.adaptive_commercial_handoff!(**selection.merge(candidate_ids: [id, id])) }
+          assert_raises(Discovery::Conflict) { @discovery.adaptive_commercial_handoff!(**selection.merge(base_revision: @row.version)) }
+        end
+        unrelated = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: reviewed.version,
+          question_id: "Q-2", selected: ["O-2"], note: "")
+        current = @discovery.adaptive_commercial_handoff!(**selection.merge(base_revision: unrelated.version))
+        assert_equal 1, current.fetch("current_count")
+        changed = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: unrelated.version,
+          question_id: "Q-1", selected: ["O-2"], note: "")
+        blocked = @discovery.adaptive_commercial_handoff!(**selection.merge(base_revision: changed.version))
+        assert_equal 0, blocked.fetch("current_count")
+        assert_equal "revalidation_required", blocked.fetch("candidates").sole.fetch("state")
+        refute blocked.fetch("candidates").sole.key?("candidate")
+        assert_equal candidate, changed.payload.dig("commercial_candidates", id, "candidate")
+      end
+    end
+    assert_equal 1, requests.size
+  end
 end

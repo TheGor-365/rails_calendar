@@ -346,6 +346,20 @@ module OwnerIntelligence
       raise Invalid, "No valid current extraction to review"
     end
 
+    # Bounded current private compiler input. No writes, cost or readiness
+    # approval; the caller only selects retained candidate IDs.
+    def adaptive_commercial_handoff!(source_digest:, base_revision:, candidate_ids:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        CommercialCandidateHandoff.new(owner: @owner, profile: @profile).build(
+          plan: row.payload, source_digest: source_digest, base_revision: row.version,
+          revision_digest: row.digest, candidate_ids: candidate_ids)
+      end
+    rescue CommercialCandidateHandoff::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Private commercial review: recover from the ledger, require every
     # explicit decision, and append one immutable revision. Never treat a
     # provider hypothesis as confirmed professional evidence.

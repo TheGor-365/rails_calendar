@@ -190,4 +190,31 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     end
     assert_equal 1, requests.size
   end
+
+  test "commercial handoff keeps accepted FAQ private and rejected case out" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.generate!(**args, paid_consent: true) }
+    faq = preview.fetch("faq").sole
+    id = faq.fetch("id")
+    rejected = preview.fetch("cases").sole.fetch("id")
+    reviewed = @discovery.apply_adaptive_commercial_review!(source_digest: @digest, base_revision: @row.version,
+      kind: "portfolio_faq", selection: { "case_ids" => [@case], "service_ids" => [@service_id], "policy_ids" => [] },
+      expected_digest: preview.fetch("digest"), decisions: { id => "accept", rejected => "reject" }, confirmation: true)
+    selection = { source_digest: @digest, base_revision: reviewed.version, candidate_ids: [id] }
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Handoff must not call provider" }) do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+          handoff = @discovery.adaptive_commercial_handoff!(**selection)
+          assert_equal 1, handoff.fetch("current_count")
+          assert_equal faq, handoff.fetch("candidates").sole.fetch("candidate")
+          assert_equal "owner_reviewed_hypothesis", handoff.fetch("candidates").sole.fetch("authority")
+          refute handoff.fetch("compiler_ready")
+          assert_raises(Discovery::Invalid) { @discovery.adaptive_commercial_handoff!(**selection.merge(candidate_ids: [rejected])) }
+          assert_raises(ActiveRecord::RecordNotFound) { Discovery.new(owner: make_test_owner("foreign-handoff@example.test"), profile: @profile) }
+        end
+      end
+    end
+    assert_equal 1, requests.size
+  end
 end
