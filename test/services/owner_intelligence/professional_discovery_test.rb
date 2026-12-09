@@ -43,6 +43,44 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "typed evidence review preview is owner scoped exact and read only" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    row = @service.save_answer!(source_digest: digest, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    candidates = [{ "criterion_id" => "identity:activities", "proposed_state" => "confirmed",
+      "value" => ["Portrait photography"], "reason" => nil, "source_ids" => ["Q-1"] }]
+    args = { source_digest: digest, base_revision: row.version, candidates: candidates }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count",
+      "ProfessionalContextSnapshot.count", "ServiceOffering.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+      preview = @service.preview_evidence!(**args)
+      draft = preview.fetch("draft")
+      assert_equal row.digest, draft.fetch("revision_digest")
+      assert_equal 0.0, preview.dig("projection", "quality", "quality_percent")
+      id = draft.fetch("candidates").sole.fetch("id")
+      review = args.merge(expected_digest: draft.fetch("digest"), decisions: { id => "accept" })
+      assert_raises(Service::Invalid) { @service.review_evidence!(**review, confirmation: false) }
+      accepted = @service.review_evidence!(**review, confirmation: true)
+      assert_equal @owner.id, accepted.fetch("actor_id")
+      assert_equal "confirmed", accepted.fetch("facts").sole.fetch("state")
+      assert_equal accepted, @service.review_evidence!(**review, confirmation: true)
+      assert_equal "draft", @profile.reload.onboarding_state
+      assert_raises(Service::Invalid) do
+        @service.preview_evidence!(**args.merge(candidates: [candidates.first.merge("source_ids" => ["foreign"])]))
+      end
+      assert_raises(Service::Invalid) { @service.review_evidence!(**review.merge(expected_digest: "a" * 64), confirmation: true) }
+      foreign = make_test_owner("foreign-typed-review@example.test")
+      client = make_test_client("client-typed-review@example.test")
+      [foreign, client].each do |actor|
+        assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: actor, profile: @profile) }
+      end
+    end
+    @service.save_answer!(source_digest: digest, base_revision: row.version,
+      question_id: "Q-1", selected: ["O-2"], note: "")
+    assert_raises(Service::Conflict) { @service.preview_evidence!(**args) }
+    assert_equal "Portraits", row.reload.payload.dig("answers", "Q-1", "note")
+  end
+
   test "empty read is side effect free and owner revision resumes after reload" do
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "OwnerInterviewAnswer.count",
       "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do

@@ -39,6 +39,34 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Internal read-only typed review preview. Resolve sources under the
+    # existing owner/profile lock; caller cannot supply their own source map.
+    # Do not persist in v1 or invalidate an existing paid recovery binding.
+    def preview_evidence!(source_digest:, base_revision:, candidates:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        draft, sources = typed_evidence_draft(context, row, candidates)
+        { "draft" => draft, "projection" => GuidedDiscovery::EvidenceReview.preview(draft: draft, sources: sources) }
+      end
+    rescue GuidedDiscovery::EvidenceReview::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # A future owner command must verify the actual review gesture. This
+    # method recomputes the exact draft and returns a preview of the decision;
+    # no profile approval, provider call, revision write or publication.
+    def review_evidence!(source_digest:, base_revision:, candidates:, expected_digest:, decisions:, confirmation:)
+      raise Invalid, "Explicit evidence review required" unless confirmation == true
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        draft, sources = typed_evidence_draft(context, row, candidates)
+        GuidedDiscovery::EvidenceReview.review(draft: draft, sources: sources,
+          expected_digest: expected_digest, actor_id: @owner.id, decisions: decisions)
+      end
+    rescue GuidedDiscovery::EvidenceReview::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Historical reads never rebind old answers to the current professional
     # context. Return only this owner's exact immutable revision.
     def historical_revision!(id:)
@@ -127,6 +155,21 @@ module OwnerIntelligence
     end
 
     private
+
+    def typed_evidence_draft(context, row, candidates)
+      raise Invalid, "No saved discovery revision" unless row
+      sources = GuidedDiscovery::AnswerSources.build(plan: row.payload, source_digest: context.fetch("digest"))
+        .to_h { |source| [source.fetch("id"), source] }
+      context.fetch("sources").each do |source|
+        sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
+          "digest" => source.fetch("digest") }
+      end
+      # Entity discovery/typed inventory persistence belongs to the v2 runner.
+      # The legacy read-only bridge must not invent an entity registry.
+      draft = GuidedDiscovery::EvidenceReview.prepare(entities: [], candidates: candidates, sources: sources,
+        source_revision: row.version, source_digest: context.fetch("digest"), revision_digest: row.digest)
+      [draft, sources]
+    end
 
     def authorize!
       unless @owner&.persisted? && @profile&.persisted? &&
