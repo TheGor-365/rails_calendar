@@ -139,6 +139,7 @@ class OwnerSetupController < ApplicationController
     if params[:workflow] == "profile_discovery"
       response.headers["Cache-Control"] = "private, no-store"
       if params.key?(:revision_id) || params[:history] == "1"
+        raise ActiveRecord::RecordNotFound if params.key?(:quality_rubric) || params.key?(:quality_page)
         load_discovery_history
       else
         load_discovery
@@ -491,6 +492,10 @@ class OwnerSetupController < ApplicationController
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
+    if params.key?(:quality_rubric) || params.key?(:quality_page)
+      load_quality_drilldown
+      return
+    end
     @discovery_recoverable = false
     @discovery_generate_available = false
     @discovery_generation_status_key = "wa_profile_discovery.generation_blocked"
@@ -521,6 +526,29 @@ class OwnerSetupController < ApplicationController
     end
     requested = question_id.presence || @discovery.dig("progress", "next_question_id")
     @discovery_question = @discovery_questions.find { |card| card.fetch("id") == requested }
+  end
+
+  # Free, current owner-only quality view. Pagination does not cap discovery.
+  def load_quality_drilldown
+    rubric = params[:quality_rubric]
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && rubric.is_a?(String) &&
+      @discovery_quality.fetch("rubrics").key?(rubric)
+    raise ActiveRecord::RecordNotFound if %i[question_id review inventory_kind evidence_question_id evidence_question_ids evidence_select].any? { |key| params.key?(key) }
+
+    checks = @discovery_quality.fetch("checks").select { |check| check.fetch("rubric") == rubric }
+    page = params.fetch(:quality_page, "1")
+    raise ActiveRecord::RecordNotFound unless page.is_a?(String) && page.match?(/\A[1-9][0-9]{0,8}\z/)
+    page = page.to_i
+    page_size = 20
+    pages = [(checks.size + page_size - 1) / page_size, 1].max
+    raise ActiveRecord::RecordNotFound if page > pages
+    @discovery_quality_rubric = rubric
+    @discovery_quality_page = page
+    @discovery_quality_pages = pages
+    @discovery_quality_checks = checks.slice((page - 1) * page_size, page_size)
+    @discovery_quality_entities = @discovery.dig("plan", "entities").index_by { |entity| entity.fetch("id") }
+    @discovery_quality_questions = @discovery_questions.group_by { |card| card["criterion_id"] }
+    @discovery_quality_cards = @discovery_questions.index_by { |card| card.fetch("id") }
   end
 
   def render_invalid_answer(key, choices, notes, unsure, message)

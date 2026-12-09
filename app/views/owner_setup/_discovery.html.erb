@@ -19,15 +19,20 @@
         <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.adaptive.rubrics_title") %></summary>
         <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
           <% @discovery_quality.fetch("rubrics").each do |key, rubric| %>
-            <div class="ws-owner-progress-top" data-quality-rubric="<%= key %>">
-              <span><%= t("wa_profile_discovery.adaptive.rubrics.#{key}") %></span>
-              <strong class="ws-owner-progress-value"><%= rubric.fetch("percent").nil? ? "—" : number_to_percentage(rubric.fetch("percent"), precision: 1, strip_insignificant_zeros: true) %></strong>
-            </div>
+            <%= link_to owner_practice_path(workflow: "profile_discovery", quality_rubric: key), class: "wa-record-row", data: { quality_rubric: key }, aria: { current: ("page" if @discovery_quality_rubric == key) } do %>
+              <span class="wa-record-row__icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+              <span class="wa-record-row__title"><%= t("wa_profile_discovery.adaptive.rubrics.#{key}") %></span>
+              <span class="wa-record-row__meta"><%= rubric.fetch("percent").nil? ? "—" : number_to_percentage(rubric.fetch("percent"), precision: 1, strip_insignificant_zeros: true) %></span>
+              <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+            <% end %>
           <% end %>
         </div>
       </details>
     </div>
   <% end %>
+  <% if @discovery_quality_rubric %>
+    <%= render "owner_setup/adaptive_quality" %>
+  <% else %>
   <% if @discovery["state"] == "stale" %>
     <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.changed") %></p>
     <% if @discovery_revalidation %>
@@ -204,4 +209,5 @@
     <%= link_to rc_icon_label("clock-history", t("wa_profile_discovery.history")), owner_practice_path(workflow: "profile_discovery", history: 1), class: "rc-action rc-action--quiet" %>
     <%= link_to rc_icon_label("person-badge", t("owner_setup.my_practice")), owner_practice_path, class: "rc-action rc-action--quiet" %>
   </div>
+  <% end %>
 </section>

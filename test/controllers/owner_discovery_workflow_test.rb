@@ -580,6 +580,11 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_redirected_to workflow(review: 1)
           end
           assert_equal "Photographer", discovery.read.dig("plan", "entities").sole.fetch("label")
+          get workflow(quality_rubric: "identity")
+          assert_response :success
+          assert_select "[data-quality-related-question='Q-1']"
+          assert_select "[data-quality-criterion]", count: 7
+          assert_includes response.body, "Photographer"
           assert_empty row.reload.payload.fetch("entities")
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
             post apply_owner_discovery_evidence_path, params: review
@@ -598,5 +603,48 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   ensure
     ENV["XAI_API_KEY"] = old_key
+  end
+
+  test "quality drilldown is read only, current, localized and owner scoped" do
+    login(@owner)
+    get workflow(quality_rubric: "identity")
+    assert_response :not_found
+    row = @service.start_adaptive!(source_digest: @source, base_revision: 1, locale: "en", confirmation: true)
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality")
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Quality drilldown must not call provider" }) do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: workflow }
+          get workflow(quality_rubric: "identity")
+          assert_response :success
+          assert_select "#wa-quality-drilldown h3", text: I18n.t("wa_profile_discovery.adaptive.rubrics.identity", locale: lang)
+          checks = quality.fetch("checks").select { |check| check.fetch("rubric") == "identity" }
+          assert_select "[data-quality-criterion]", count: checks.size
+          checks.each do |check|
+            assert_select "[data-quality-criterion='#{check.fetch("id")}'][data-quality-status='#{check.fetch("status")}']"
+          end
+          assert_select "#contextual-decision-form", count: 0
+          assert_select "#profile-discovery-generate-form", count: 0
+          assert_select "#wa-quality-drilldown form", count: 0
+          refute_includes response.body, "translation missing"
+          GuidedDiscovery::Quality::RUBRICS.each_value do |fields|
+            fields.each { |field| assert I18n.exists?("wa_profile_discovery.quality_details.fields.#{field}", lang) }
+          end
+          GuidedDiscovery::Quality::ENTITY_FIELDS.each_value do |_rubric, fields|
+            fields.each { |field| assert I18n.exists?("wa_profile_discovery.quality_details.fields.#{field}", lang) }
+          end
+        end
+        [{ quality_rubric: "foreign" }, { quality_rubric: ["identity"] }, { quality_page: "1" },
+          { quality_rubric: "identity", quality_page: "0" }, { quality_rubric: "identity", quality_page: "2" },
+          { quality_rubric: "identity", question_id: "Q-1" }, { quality_rubric: "identity", history: "1" }].each do |params|
+          get workflow(**params)
+          assert_response :not_found
+        end
+        delete sign_out_path
+        login(make_test_client("guided-quality-client@example.test"))
+        get workflow(quality_rubric: "identity")
+        assert_redirected_to sign_in_path
+      end
+    end
   end
 end
