@@ -250,4 +250,54 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
     assert_empty @discovery.read.dig("plan", "entities")
   end
+
+  test "owner confirms only full current inventory and supersedes earlier inventory without new spend" do
+    preview = nil
+    mock_provider(proposal, []) { preview = @service.extract!(**args, paid_consent: true) }
+    id = preview.fetch("entity_proposals").sole.fetch("id")
+    row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true)
+    entity_id = row.payload.fetch("entities").sole.fetch("id")
+    inventory_args = { source_digest: @digest, base_revision: row.version, kind: "profession",
+      entity_ids: [entity_id], question_ids: ["Q-1"] }
+    draft = @discovery.preview_adaptive_inventory!(**inventory_args)
+    confirm = inventory_args.merge(expected_digest: draft.fetch("digest"), confirmation: true)
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_raises(Discovery::Invalid) { @discovery.confirm_adaptive_inventory!(**confirm.merge(confirmation: false)) }
+        assert_raises(Discovery::Invalid) { @discovery.confirm_adaptive_inventory!(**confirm.merge(entity_ids: [])) }
+        assert_raises(Discovery::Invalid) { @discovery.preview_adaptive_inventory!(**inventory_args.merge(entity_ids: ["foreign"])) }
+        assert_raises(Discovery::Invalid) { @discovery.preview_adaptive_inventory!(**inventory_args.merge(question_ids: ["Q-999"])) }
+        assert_raises(Discovery::Conflict) { @discovery.confirm_adaptive_inventory!(**confirm.merge(expected_digest: "f" * 64)) }
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        row = @discovery.confirm_adaptive_inventory!(**confirm)
+        assert_equal row.id, @discovery.confirm_adaptive_inventory!(**confirm).id
+      end
+      state = @discovery.adaptive_context!(source_digest: @digest, base_revision: row.version)
+      assert_equal "satisfied", state.dig("projection", "quality", "checks").find { |check| check["id"] == "identity:professions" }.fetch("status")
+      refute state.dig("projection", "quality", "data_complete")
+      old = row
+      row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+        question_id: "Q-1", selected: %w[O-1 O-2], note: "Both professions")
+      assert_raises(Discovery::Invalid) do
+        @discovery.preview_adaptive_inventory!(**inventory_args.merge(base_revision: row.version))
+      end
+      row = @discovery.register_adaptive_entities!(source_digest: @digest, base_revision: row.version,
+        declarations: [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] },
+          { "kind" => "profession", "label" => "Tailor", "source_ids" => ["Q-1"] }], confirmation: true)
+      ids = row.payload.fetch("entities").map { |entity| entity.fetch("id") }
+      inventory_args = inventory_args.merge(base_revision: row.version, entity_ids: ids)
+      assert_raises(Discovery::Invalid) { @discovery.preview_adaptive_inventory!(**inventory_args.merge(entity_ids: [entity_id])) }
+      draft = @discovery.preview_adaptive_inventory!(**inventory_args)
+      row = @discovery.confirm_adaptive_inventory!(**inventory_args, expected_digest: draft.fetch("digest"), confirmation: true)
+      reviews = row.payload.fetch("reviews").values.select { |review| review.fetch("candidate").fetch("criterion_id") == "identity:professions" }
+      assert_equal %w[accept reject], reviews.map { |review| review.fetch("decision") }.sort
+      state = @discovery.adaptive_context!(source_digest: @digest, base_revision: row.version)
+      assert_equal "satisfied", state.dig("projection", "quality", "checks").find { |check| check["id"] == "identity:professions" }.fetch("status")
+      assert_equal ids.sort, reviews.find { |review| review.fetch("decision") == "accept" }.dig("fact", "value")
+      assert_equal "accept", old.reload.payload.fetch("reviews").values.sole.fetch("decision")
+    end
+    assert_equal "draft", @profile.reload.onboarding_state
+  end
 end

@@ -27,7 +27,7 @@ class OwnerIntakeUnreadSystemTest < ApplicationSystemTestCase
     assert_current_path workspace_path
 
     visit admin_project_intakes_path
-    assert_selector "header a.wa-inbox-nav .wa-unread-count", text: "1"
+    assert_desktop_unread_badge
     assert_selector "nav.rc-mobile-dock--owner a.wa-inbox-mobile .wa-unread-count", text: "1", visible: :all
     assert_selector ".wa-requests__record--unread", count: 1
 

@@ -131,6 +131,57 @@ module GuidedDiscovery
       plan.merge("entities" => registry.values.sort_by { |entity| entity.fetch("id") })
     end
 
+    # A registry of accepted identities is not proof that the owner has
+    # reviewed its full membership. Only an explicit whole-kind inventory
+    # review can replace the prior inventory assertion.
+    def self.inventory_draft(plan, kind:, entity_ids:, question_ids:, sources:, source_revision:, source_digest:, revision_digest:)
+      require_plan!(plan)
+      field = Quality::INVENTORIES.key(kind)
+      unless field && entity_ids.is_a?(Array) && entity_ids.any? &&
+          entity_ids.all? { |id| id.is_a?(String) } && entity_ids.uniq == entity_ids &&
+          question_ids.is_a?(Array) && question_ids.size.between?(1, EvidenceReview::MAX_REFS) &&
+          question_ids.all? { |id| id.is_a?(String) } && question_ids.uniq == question_ids
+        raise Invalid, "Explicit complete inventory required"
+      end
+      criterion_id = "#{Quality::ENTITY_FIELDS.fetch(kind).first}:#{field}"
+      registry = plan.fetch("entities").select { |entity| entity.fetch("kind") == kind }
+      unless entity_ids.sort == registry.map { |entity| entity.fetch("id") }.sort &&
+          registry.all? { |entity| entity.fetch("source_refs").any? &&
+            entity.fetch("source_refs").all? { |ref| valid_source?(sources[ref.fetch("id")]) &&
+              sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest") } }
+        raise Invalid, "Inventory membership or sources changed"
+      end
+      cards = plan.fetch("questions").to_h { |card| [card.fetch("id"), card] }
+      unless question_ids.all? { |id| cards[id] && cards[id]["criterion_id"] == criterion_id &&
+          plan.fetch("answers").key?(id) && valid_source?(sources[id]) }
+        raise Invalid, "Inventory requires current classified answers"
+      end
+      draft(plan, candidates: [{ "criterion_id" => criterion_id, "proposed_state" => "confirmed",
+        "value" => entity_ids.sort, "reason" => nil, "source_ids" => question_ids.sort }],
+        sources: sources, source_revision: source_revision, source_digest: source_digest, revision_digest: revision_digest)
+    end
+
+    def self.confirm_inventory(plan, draft:, sources:, expected_digest:, actor_id:)
+      require_plan!(plan)
+      unless draft.fetch("candidates").size == 1
+        raise Invalid, "Expected one inventory candidate"
+      end
+      candidate = draft.fetch("candidates").first
+      id = candidate.fetch("id")
+      criterion = candidate.fetch("criterion_id")
+      # The server reconstructs this draft from the exact current registry.
+      # An explicit new whole-inventory review supersedes only older
+      # assertions of that same inventory, never unrelated facts.
+      next_plan = apply_review(plan, draft: draft, sources: sources,
+        expected_digest: expected_digest, actor_id: actor_id, decisions: { id => "accept" })
+      next_plan.fetch("reviews").each do |old_id, review|
+        next if old_id == id || review.fetch("decision") == "reject"
+        next unless review.fetch("candidate").fetch("criterion_id") == criterion
+        next_plan = revoke(next_plan, candidate_id: old_id, actor_id: actor_id)
+      end
+      next_plan
+    end
+
     def self.draft(plan, candidates:, sources:, source_revision:, source_digest:, revision_digest:)
       require_plan!(plan)
       EvidenceReview.prepare(entities: plan.fetch("entities"), candidates: candidates, sources: sources,

@@ -205,6 +205,39 @@ module OwnerIntelligence
       raise Invalid, "No valid current extraction to review"
     end
 
+    # The UI may display this exact digest for a separate whole-registry
+    # confirmation. Preview itself does not approve facts or incur spend.
+    def preview_adaptive_inventory!(source_digest:, base_revision:, kind:, entity_ids:, question_ids:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        sources = adaptive_sources(context, row)
+        GuidedDiscovery::AdaptivePlan.inventory_draft(row.payload, kind: kind, entity_ids: entity_ids,
+          question_ids: question_ids, sources: sources, source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest)
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::EvidenceReview::Invalid,
+        GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def confirm_adaptive_inventory!(source_digest:, base_revision:, kind:, entity_ids:, question_ids:, expected_digest:, confirmation:)
+      unless confirmation == true && expected_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_digest) &&
+          entity_ids.is_a?(Array) && entity_ids.all? { |id| id.is_a?(String) } &&
+          question_ids.is_a?(Array) && question_ids.all? { |id| id.is_a?(String) }
+        raise Invalid, "Explicit inventory review required"
+      end
+      adaptive_change!(source_digest, base_revision, "confirm_inventory",
+          [kind, entity_ids.sort, question_ids.sort, expected_digest]) do |row, sources|
+        draft = GuidedDiscovery::AdaptivePlan.inventory_draft(row.payload, kind: kind, entity_ids: entity_ids,
+          question_ids: question_ids, sources: sources, source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest)
+        raise Conflict, "Inventory preview changed" unless draft.fetch("digest") == expected_digest
+        GuidedDiscovery::AdaptivePlan.confirm_inventory(row.payload, draft: draft, sources: sources,
+          expected_digest: expected_digest, actor_id: @owner.id)
+      end
+    end
+
     def register_adaptive_entities!(source_digest:, base_revision:, declarations:, confirmation:)
       raise Invalid, "Explicit entity declaration required" unless confirmation == true
       adaptive_change!(source_digest, base_revision, "register_entities", declarations) do |row, sources|

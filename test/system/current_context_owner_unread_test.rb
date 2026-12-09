@@ -29,7 +29,7 @@ class CurrentContextOwnerUnreadSystemTest < ApplicationSystemTestCase
     assert_equal 1, OwnerIntakeInbox.unread_for(owner: @owner).count
 
     visit admin_project_intakes_path
-    assert_selector "header a.wa-inbox-nav .wa-unread-count", text: "1"
+    assert_desktop_unread_badge
     visit project_intake_path(@request)
     assert_no_selector "header a.wa-inbox-nav .wa-unread-count"
     assert_selector "#intake-current .wa-context__latest-body", text: /320px/
