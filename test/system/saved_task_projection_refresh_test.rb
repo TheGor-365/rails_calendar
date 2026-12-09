@@ -101,12 +101,15 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
 
   test "calendar month day and hour refresh without navigation or replacing creation controls" do
     freeze_time do
+      # This assertion targets the desktop grid; mobile uses the agenda.
+      use_desktop_viewport!
       first = create_task("Synthetic calendar first")
       date = first.created_at.in_time_zone.to_date
       hour = first.created_at.in_time_zone.hour
 
       visit root_path(start_date: date.iso8601)
       assert_selector "[data-wa-saved-task-surface='calendar-month']"
+      assert_selector ".calendar-grid a[href='#{owner_invitation_composer_path(draft_id: first.id)}']"
       page.execute_script("window.__calendarScroll = document.querySelector('.calendar-scroll-region')")
       second = create_task("Synthetic calendar second")
       refresh_calendar
