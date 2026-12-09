@@ -49,9 +49,9 @@ class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
       "inputs" => ["Brief"], "deliverables" => ["Portrait images"] }] }
   end
 
-  def mock_provider(result, requests, before_response: nil)
+  def mock_provider(result, requests, before_response: nil, response_id: "response-opportunity-fictional")
     response = Struct.new(:code, :body).new("200", JSON.generate(
-      status: "completed", id: "response-opportunity-fictional",
+      status: "completed", id: response_id,
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
       usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
     http = Object.new
@@ -297,5 +297,107 @@ class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
       end
     end
     assert_equal 1, requests.size
+  end
+
+  test "explicit replacement recovers the accepted new settled scope without another charge and preserves history" do
+    requests = []
+    initial = nil
+    mock_provider(proposal, requests) { initial = @service.generate!(**args, paid_consent: true) }
+    original_entry = @profile.ai_spend_entries.sole
+    original = initial.fetch("services").sole
+    id = original.fetch("id")
+    review_args = { source_digest: @digest, kind: "services", selection: { "skill_ids" => [@skill] },
+      decisions: { id => "accept" }, confirmation: true }
+    first = @discovery.apply_adaptive_commercial_review!(**review_args,
+      base_revision: @row.version, expected_digest: initial.fetch("digest"))
+    first_payload = first.payload.deep_dup
+    original_retained = first_payload.fetch("commercial_candidates").fetch(id)
+
+    # A newly reviewed relevant criterion changes the request fingerprint;
+    # an unrelated revision must not be used to obtain a second paid result.
+    criterion = @prefix + "methods"
+    evidence = [{ "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => ["Studio lighting"], "reason" => nil, "source_ids" => ["Q-1"] }]
+    draft = @discovery.preview_evidence!(source_digest: @digest, base_revision: first.version,
+      candidates: evidence).fetch("draft")
+    enriched = @discovery.save_adaptive_review!(source_digest: @digest, base_revision: first.version,
+      candidates: evidence, expected_digest: draft.fetch("digest"),
+      decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    changed = proposal
+    changed.fetch("services").sole["scope"] = "One subject with studio lighting setup"
+    changed.fetch("services").sole.fetch("criterion_ids") << criterion
+    updated_preview = nil
+    mock_provider(changed, requests, response_id: "response-opportunity-replacement-fictional") do
+      updated_preview = @service.generate!(**args.merge(base_revision: enriched.version), paid_consent: true)
+    end
+    fresh = updated_preview.fetch("services").sole
+    assert_equal id, fresh.fetch("id")
+    refute_equal original, fresh
+    assert_equal 2, requests.size
+    assert_equal 2, @profile.ai_spend_entries.count
+    replacement_entry = @profile.ai_spend_entries.where.not(id: original_entry.id).sole
+    assert_equal "settled", replacement_entry.status
+    assert_equal "response-opportunity-replacement-fictional", replacement_entry.provider_response_id
+    ledger_before = @profile.ai_spend_entries.order(:id).map { |entry| entry.attributes.deep_dup }
+
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Commercial review and lifecycle must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+          "AiSpendEntry.sum(:charged_ticks)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          reviewed = @discovery.apply_adaptive_commercial_review!(**review_args,
+            base_revision: enriched.version, expected_digest: updated_preview.fetch("digest"))
+          assert_equal original_retained, reviewed.payload.fetch("commercial_candidates").fetch(id)
+          assert_equal "existing_preserved", reviewed.payload.dig("commercial_reviews", replacement_entry.request_digest,
+            "decisions", id, "outcome")
+          prior_handoff = @discovery.adaptive_commercial_handoff!(source_digest: @digest,
+            base_revision: reviewed.version, candidate_ids: [id])
+          assert_equal 0, prior_handoff.fetch("current_count")
+          refute prior_handoff.fetch("candidates").sole.key?("candidate")
+          command = { source_digest: @digest, base_revision: reviewed.version, candidate_id: id,
+            expected_candidate_digest: original_retained.fetch("candidate_digest"),
+            review_request_digest: replacement_entry.request_digest,
+            expected_replacement_digest: GuidedDiscovery::Plan.digest(fresh), confirmation: true }
+          assert_raises(Discovery::Invalid) { @discovery.replace_adaptive_commercial_candidate!(**command.merge(confirmation: false)) }
+          assert_raises(Discovery::Invalid) { @discovery.replace_adaptive_commercial_candidate!(**command.merge(expected_candidate_digest: "f" * 64)) }
+          assert_raises(Discovery::Invalid) { @discovery.replace_adaptive_commercial_candidate!(**command.merge(expected_replacement_digest: "f" * 64)) }
+          assert_raises(Discovery::Invalid) { @discovery.replace_adaptive_commercial_candidate!(**command.merge(review_request_digest: original_entry.request_digest)) }
+          assert_raises(Discovery::Conflict) { @discovery.replace_adaptive_commercial_candidate!(**command.merge(base_revision: enriched.version)) }
+          assert_raises(ActiveRecord::RecordNotFound) do
+            Discovery.new(owner: make_test_owner("foreign-commercial-replacement@example.test"), profile: @profile)
+          end
+          replaced = nil
+          assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+            replaced = @discovery.replace_adaptive_commercial_candidate!(**command)
+            assert_equal replaced.id, @discovery.replace_adaptive_commercial_candidate!(**command).id
+          end
+          assert_equal first_payload, first.reload.payload
+          assert_equal original_retained, reviewed.reload.payload.fetch("commercial_candidates").fetch(id)
+          assert_equal reviewed.payload.fetch("commercial_reviews"), replaced.payload.fetch("commercial_reviews")
+          assert_equal reviewed.payload.fetch("reviews"), replaced.payload.fetch("reviews")
+          assert_equal reviewed.payload.fetch("entities"), replaced.payload.fetch("entities")
+          assert_equal fresh, replaced.payload.dig("commercial_candidates", id, "candidate")
+          handoff = @discovery.adaptive_commercial_handoff!(source_digest: @digest,
+            base_revision: replaced.version, candidate_ids: [id])
+          assert_equal 1, handoff.fetch("current_count")
+          assert_equal fresh, handoff.fetch("candidates").sole.fetch("candidate")
+          refute handoff.fetch("compiler_ready")
+          refute handoff.fetch("publication_allowed")
+          refute handoff.fetch("candidates").sole.fetch("canonical_fact")
+          assert_raises(Discovery::Invalid) do
+            @discovery.replace_adaptive_commercial_candidate!(**command.merge(base_revision: replaced.version))
+          end
+          revoked = @discovery.revoke_adaptive_commercial_candidate!(source_digest: @digest,
+            base_revision: replaced.version, candidate_id: id,
+            expected_candidate_digest: GuidedDiscovery::Plan.digest(fresh), confirmation: true)
+          assert_empty revoked.payload.fetch("commercial_candidates")
+          assert_equal fresh, replaced.reload.payload.dig("commercial_candidates", id, "candidate")
+          assert_raises(Discovery::Invalid) do
+            @discovery.adaptive_commercial_handoff!(source_digest: @digest, base_revision: revoked.version, candidate_ids: [id])
+          end
+        end
+      end
+    end
+    assert_equal ledger_before, @profile.ai_spend_entries.order(:id).map(&:attributes)
+    assert_equal 2, requests.size
   end
 end
