@@ -150,6 +150,29 @@ class ProfessionalDiscoveryGenerationTest < ActiveSupport::TestCase
     assert_equal "settled", entry.reload.status
   end
 
+  test "adaptive transition cannot abandon recoverable v1 charge" do
+    args = arguments
+    requests = []
+    adapter = @service.instance_variable_get(:@discovery)
+    mock_provider(proposal, requests) do
+      adapter.stub(:append_round!, ->(**_) { raise Discovery::Conflict, "Interrupted attachment" }) do
+        assert_raises(Discovery::Conflict) { @service.generate!(**args) }
+      end
+    end
+    transition = args.except(:paid_consent).merge(confirmation: true)
+    Generation.stub(:enabled?, false) do
+      assert_raises(Discovery::Conflict) { @discovery.start_adaptive!(**transition) }
+      assert @service.recoverable?(**args.except(:paid_consent))
+      @service.recover!(**args.except(:paid_consent))
+    end
+    current = @discovery.read
+    row = @discovery.start_adaptive!(source_digest: current.fetch("source_digest"),
+      base_revision: current.fetch("revision"), locale: "en", confirmation: true)
+    assert_equal "guided_discovery_v2", row.payload.fetch("version")
+    assert_equal 1, requests.size
+    assert_equal "settled", @profile.ai_spend_entries.sole.status
+  end
+
   test "capacity exhaustion blocks new paid requests before reservation or quota" do
     3.times do |batch|
       current = @discovery.read

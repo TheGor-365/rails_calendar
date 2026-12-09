@@ -118,7 +118,7 @@ module GuidedDiscovery
           candidate["source_ids"].uniq == candidate["source_ids"] &&
           candidate["source_ids"].all? { |id| id.is_a?(String) && source_valid?(sources[id]) } &&
           (candidate["reason"].nil? || bounded_text?(candidate["reason"], 300)) &&
-          valid_json_value?(candidate["value"])
+          valid_json_value?(candidate["value"], inventory: Quality::INVENTORIES.key?(allowed.fetch(candidate["criterion_id"]).fetch("field")))
         raise Invalid, "Invalid typed candidate"
       end
       state = candidate.fetch("proposed_state")
@@ -167,12 +167,12 @@ module GuidedDiscovery
     end
     private_class_method :bounded_text?
 
-    def self.valid_json_value?(value)
+    def self.valid_json_value?(value, inventory: false)
       case value
       when NilClass then true
       when String then bounded_text?(value, 1000)
       when Array
-        !value.empty? && value.all? { |item| bounded_text?(item, 180) } && JSON.generate(value).bytesize <= 4096
+        !value.empty? && value.all? { |item| bounded_text?(item, 180) } && (inventory || JSON.generate(value).bytesize <= 4096)
       when Hash
         value.keys.all? { |key| key.is_a?(String) } && value.keys.sort == %w[amount_minor currency unit] &&
           value["amount_minor"].is_a?(Integer) && value["amount_minor"] >= 0 && value["amount_minor"].bit_length <= 63 &&

@@ -81,6 +81,54 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_equal "Portraits", row.reload.payload.dig("answers", "Q-1", "note")
   end
 
+  test "adaptive transition and reviews persist exact owner revisions and no duplicate events" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    legacy = @service.save_answer!(source_digest: digest, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    transition = { source_digest: digest, base_revision: legacy.version, locale: "en", confirmation: true }
+    assert_raises(Service::Invalid) { @service.start_adaptive!(**transition.merge(confirmation: false)) }
+    row = nil
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+        row = @service.start_adaptive!(**transition)
+        assert_equal row.id, @service.start_adaptive!(**transition).id
+      end
+      assert_equal legacy.payload.fetch("answers"), row.payload.fetch("answers")
+      declaration = { source_digest: digest, base_revision: row.version, confirmation: true,
+        declarations: [{ "kind" => "skill", "label" => "Portrait photography", "source_ids" => ["Q-1"] }] }
+      row = @service.register_adaptive_entities!(**declaration)
+      assert_equal row.id, @service.register_adaptive_entities!(**declaration).id
+      skill_id = row.payload.fetch("entities").sole.fetch("id")
+      candidates = [{ "criterion_id" => "hard_skills:skill_inventory", "proposed_state" => "confirmed",
+        "value" => [skill_id], "reason" => nil, "source_ids" => ["Q-1"] }]
+      preview = @service.preview_evidence!(source_digest: digest, base_revision: row.version, candidates: candidates)
+      draft = preview.fetch("draft")
+      assert_equal 0.0, preview.dig("projection", "quality", "quality_percent")
+      review = { source_digest: digest, base_revision: row.version, candidates: candidates,
+        expected_digest: draft.fetch("digest"), decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true }
+      assert_raises(Service::Invalid) { @service.save_adaptive_review!(**review.merge(expected_digest: "a" * 64)) }
+      assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+        row = @service.save_adaptive_review!(**review)
+        assert_equal row.id, @service.save_adaptive_review!(**review).id
+      end
+      assert_equal "guided_discovery_v2", @service.read.dig("plan", "version")
+      resumed = Service.new(owner: @owner.reload, profile: @profile.reload)
+      context = resumed.adaptive_context!(source_digest: digest, base_revision: row.version)
+      assert_equal 1, context.dig("projection", "quality", "rubrics", "hard_skills", "earned")
+      assert_equal "draft", @profile.reload.onboarding_state
+      assert_equal "guided_discovery_v1", legacy.reload.payload.fetch("version")
+      assert_raises(Service::Conflict) { resumed.save_adaptive_review!(**review.merge(decisions: { draft.fetch("candidates").sole.fetch("id") => "reject" })) }
+      assert_raises(Service::Invalid) { resumed.save_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-2"], note: "") }
+      assert_raises(Service::Invalid) { resumed.generation_context!(source_digest: digest, base_revision: row.version, locale: "en") }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_owner("foreign-adaptive@example.test"), profile: @profile) }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_client("client-adaptive@example.test"), profile: @profile) }
+    end
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    assert_raises(Service::Conflict) { @service.adaptive_context!(source_digest: digest, base_revision: row.version) }
+    assert_equal "stale", @service.read.fetch("state")
+  end
+
   test "empty read is side effect free and owner revision resumes after reload" do
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "OwnerInterviewAnswer.count",
       "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do

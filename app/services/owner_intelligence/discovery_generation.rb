@@ -112,6 +112,18 @@ module OwnerIntelligence
       false
     end
 
+    # Read-only guard for explicit V1 -> V2 transition under profile lock.
+    # Uses the exact existing fingerprint, including locale and prompt.
+    # A current reserved/uncertain/settled attempt must not be abandoned.
+    def transition_blocked?(source_digest:, base_revision:, locale:)
+      prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+      @profile.ai_spend_entries.where(operation: VERSION, model: Grok::MODEL,
+        request_digest: prepared.fetch(:fingerprint), status: %w[reserved uncertain settled],
+        project_intake_id: nil, invitation_draft_session_id: nil).exists?
+    rescue ProfessionalDiscovery::Invalid, Unavailable
+      false
+    end
+
     # This intentionally works with the provider disabled. A settled request
     # is never sent again. Do not allow a browser to choose an entry or payload.
     def recover!(source_digest:, base_revision:, locale:)

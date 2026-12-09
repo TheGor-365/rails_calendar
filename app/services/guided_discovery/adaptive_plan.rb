@@ -1,0 +1,248 @@
+module GuidedDiscovery
+  # Versioned draft state in the existing immutable discovery revision.
+  # Legacy answers are retained as context, not imported as confirmed facts.
+  # All mutation methods are internal, authorized by the owning service.
+  class AdaptivePlan
+    class Invalid < StandardError; end
+    VERSION = "guided_discovery_v2".freeze
+    MAX_ENTITY_BATCH = 24
+
+    def self.start(legacy:, locale:)
+      old = legacy || Plan.empty(locale: locale)
+      raise Invalid, "Invalid legacy transition" unless old["version"] == Plan::VERSION && old["locale"] == locale
+      Plan.progress(old)
+      old.slice("locale", "next_id", "questions", "answers", "source_manifest", "supersedes_revision")
+        .merge("version" => VERSION, "entities" => [], "reviews" => {}, "attempted_keys" => [])
+    rescue Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def self.legacy_sources(plan, source_digest:)
+      require_plan!(plan)
+      AnswerSources.build(plan: plan.slice("questions", "answers").merge("version" => Plan::VERSION),
+        source_digest: source_digest).to_h { |source| [source.fetch("id"), source] }
+    end
+
+    def self.progress(plan)
+      require_plan!(plan)
+      questions = plan.fetch("questions")
+      answers = plan.fetch("answers")
+      { "answered" => answers.size, "total" => questions.size, "remaining" => questions.size - answers.size,
+        "unresolved" => answers.values.count { |answer| (answer.fetch("selected") & Plan::SPECIAL).any? },
+        "remaining_capacity" => nil, "capacity_exhausted" => false, "needs_followup" => true,
+        "generation_complete" => false, "reviewable" => false,
+        "next_question_id" => questions.find { |card| !answers.key?(card.fetch("id")) }&.fetch("id") }
+    end
+
+    # Every question is tied to a current server-selected gap and attempt.
+    # A model cannot declare readiness, supply persisted IDs or erase answers.
+    def self.append(plan, proposal:, sources:, source_revision:, source_digest:)
+      require_plan!(plan)
+      raise Invalid, "Unanswered questions" if progress(plan).fetch("remaining").positive?
+      current = projection(plan, sources: sources, source_revision: source_revision, source_digest: source_digest)
+      targets = current.fetch("planning").fetch("targets")
+      unless targets.any? && proposal.is_a?(Hash) && proposal.keys == ["questions"] &&
+          proposal["questions"].is_a?(Array) && proposal["questions"].size <= targets.size
+        raise Invalid, "Invalid adaptive round"
+      end
+      by_key = targets.to_h { |target| [target.fetch("attempt_key"), target] }
+      used = []
+      existing = plan.fetch("questions")
+      texts = existing.map { |card| card.fetch("text").strip.downcase }
+      answers = plan.fetch("answers")
+      next_id = plan.fetch("next_id")
+      cards = proposal.fetch("questions").map do |raw|
+        unless raw.is_a?(Hash) && raw.keys.all? { |key| key.is_a?(String) } &&
+            raw.keys.sort == %w[attempt_key criterion_id multiple options source_ids text] &&
+            by_key.key?(raw["attempt_key"]) && by_key.fetch(raw["attempt_key"]).fetch("criterion_id") == raw["criterion_id"] &&
+            !used.include?(raw["attempt_key"])
+          raise Invalid, "Unknown or repeated gap target"
+        end
+        # Reuse V1's individual question validator, NOT its aggregate
+        # capacity, completion or persisted ID allocation.
+        validated = Plan.append(Plan.empty(locale: plan.fetch("locale")),
+          proposal: { "questions" => [raw.slice("multiple", "options", "source_ids", "text")] },
+          source_ids: sources.keys).fetch("questions").first
+        raise Invalid, "Repeated question" if texts.include?(validated.fetch("text").downcase)
+        texts << validated.fetch("text").downcase
+        used << raw.fetch("attempt_key")
+        card = validated.merge("id" => "Q-#{next_id}", "criterion_id" => raw.fetch("criterion_id"),
+          "attempt_key" => raw.fetch("attempt_key"),
+          "answer_sources" => validated.fetch("source_ids").select { |id| answers.key?(id) }.to_h { |id| [id, Plan.digest(answers.fetch(id))] })
+        next_id += 1
+        card
+      end
+      # Empty output records a no-information attempt for this batch,
+      # never completion. A later explicit round may target different gaps.
+      attempted = cards.empty? ? by_key.keys : used
+      plan.merge("questions" => existing + cards, "next_id" => next_id,
+        "attempted_keys" => (plan.fetch("attempted_keys") + attempted).uniq)
+    rescue Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def self.answer(plan, question_id:, selected:, note:)
+      require_plan!(plan)
+      # Reuse the legacy answer validator and transitive card invalidation.
+      # Its next_id bound is only a V1 envelope check; keep V2's actual
+      # monotonic counter and do not use V1 completion/capacity fields.
+      shim = plan.slice("locale", "questions", "answers").merge(
+        "version" => Plan::VERSION, "next_id" => 1, "needs_followup" => false)
+      answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note)
+      return plan if answered == shim
+      retained_ids = answered.fetch("questions").map { |card| card.fetch("id") }
+      invalidated_attempts = plan.fetch("questions").filter_map do |card|
+        card["attempt_key"] unless retained_ids.include?(card.fetch("id"))
+      end
+      plan.merge("questions" => answered.fetch("questions"), "answers" => answered.fetch("answers"),
+        "attempted_keys" => plan.fetch("attempted_keys") - invalidated_attempts)
+    rescue Plan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # Explicit owner declaration of an identity, not a skill or inventory approval.
+    def self.register(plan, declarations:, sources:)
+      require_plan!(plan)
+      unless declarations.is_a?(Array) && declarations.size.between?(1, MAX_ENTITY_BATCH)
+        raise Invalid, "Invalid entity batch"
+      end
+      registry = plan.fetch("entities").to_h { |entity| [entity.fetch("id"), entity] }
+      declarations.each do |row|
+        unless row.is_a?(Hash) && row.keys.all? { |key| key.is_a?(String) } && row.keys.sort == %w[kind label source_ids] &&
+            Quality::ENTITY_FIELDS.key?(row["kind"]) && text?(row["label"]) &&
+            row["source_ids"].is_a?(Array) && row["source_ids"].size.between?(1, EvidenceReview::MAX_REFS) &&
+            row["source_ids"].uniq == row["source_ids"] &&
+            row["source_ids"].all? { |id| id.is_a?(String) && valid_source?(sources[id]) }
+          raise Invalid, "Invalid entity declaration"
+        end
+        label = row.fetch("label").strip.gsub(/\s+/, " ")
+        kind = row.fetch("kind")
+        id = "E-#{Plan.digest([VERSION, kind, label.downcase])}"
+        refs = row.fetch("source_ids").sort.map { |source_id| { "id" => source_id, "digest" => sources.fetch(source_id).fetch("digest") } }
+        entity = { "id" => id, "kind" => kind, "label" => label, "source_refs" => refs }
+        existing = registry[id]
+        if existing
+          # Retain stable display label; an explicit new declaration can
+          # rebind evidence without creating another identity.
+          entity["label"] = existing.fetch("label")
+        end
+        registry[id] = entity
+      end
+      plan.merge("entities" => registry.values.sort_by { |entity| entity.fetch("id") })
+    end
+
+    def self.draft(plan, candidates:, sources:, source_revision:, source_digest:, revision_digest:)
+      require_plan!(plan)
+      EvidenceReview.prepare(entities: plan.fetch("entities"), candidates: candidates, sources: sources,
+        source_revision: source_revision, source_digest: source_digest, revision_digest: revision_digest)
+    end
+
+    def self.apply_review(plan, draft:, sources:, expected_digest:, actor_id:, decisions:)
+      require_plan!(plan)
+      raise Invalid, "Entity registry changed" unless plan.fetch("entities").map { |entity| Plan.canonical(entity) }.sort_by { |entity| JSON.generate(entity) } == draft.fetch("entities")
+      result = EvidenceReview.review(draft: draft, sources: sources, expected_digest: expected_digest,
+        actor_id: actor_id, decisions: decisions)
+      reviews = plan.fetch("reviews").dup
+      facts = result.fetch("facts").each
+      draft.fetch("candidates").each do |candidate|
+        id = candidate.fetch("id")
+        decision = decisions[id]
+        fact = decision == "reject" ? nil : facts.next
+        # A later batch mentioning an already reviewed candidate cannot
+        # silently demote its owner decision. Explicit review may change it.
+        next if decision.nil? && reviews.key?(id)
+        review_sources = fact ? fact.fetch("source_refs").filter_map do |ref|
+          source = result.fetch("sources").fetch(ref.fetch("id"))
+          [ref.fetch("id"), source] if source.fetch("kind") == "owner_review"
+        end.to_h : {}
+        reviews[id] = { "candidate" => candidate, "decision" => decision || "pending",
+          "fact" => fact, "review_sources" => review_sources,
+          "draft_digest" => expected_digest, "actor_id" => decision ? actor_id : nil }
+      end
+      plan.merge("reviews" => reviews)
+    rescue EvidenceReview::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # Reject a previously recorded candidate by its exact current identity,
+    # even when its old source or inventory can no longer pass prepare().
+    # Immutable prior revisions retain the original decision.
+    def self.revoke(plan, candidate_id:, actor_id:)
+      require_plan!(plan)
+      review = plan.fetch("reviews")[candidate_id]
+      raise Invalid, "Unknown review candidate" unless review
+      return plan if review.fetch("decision") == "reject"
+      updated = review.merge("decision" => "reject", "fact" => nil, "review_sources" => {}, "actor_id" => actor_id)
+      plan.merge("reviews" => plan.fetch("reviews").merge(candidate_id => updated))
+    end
+
+    def self.projection(plan, sources:, source_revision:, source_digest:)
+      require_plan!(plan)
+      entities = plan.fetch("entities")
+      # Re-evaluate against fresh source metadata; never trust a cached score
+      # or reanimate a changed/revoked source from a historical review.
+      combined = sources.transform_values { |source| source.slice("kind", "digest", "active") }
+      facts = plan.fetch("reviews").values.filter_map do |review|
+        review.fetch("review_sources").each do |id, source|
+          raise Invalid, "Review source collision" if combined.key?(id) && combined[id] != source
+          combined[id] = source
+        end
+        review.fetch("fact")
+      end
+      # An inventory declaration is not reliable if an identity's own
+      # source binding is no longer current, even if the inventory fact
+      # was reviewed using a different source.
+      stale_kinds = entities.reject do |entity|
+        entity.fetch("source_refs").all? do |ref|
+          source = combined[ref.fetch("id")]
+          source && source["active"] == true && source["digest"] == ref.fetch("digest")
+        end
+      end.map { |entity| entity.fetch("kind") }.uniq
+      stale_inventory_ids = Quality::INVENTORIES.filter_map do |field, kind|
+        "#{Quality::ENTITY_FIELDS.fetch(kind).first}:#{field}" if stale_kinds.include?(kind)
+      end
+      stale_entity_ids = entities.reject do |entity|
+        entity.fetch("source_refs").all? do |ref|
+          source = combined[ref.fetch("id")]
+          source && source["active"] == true && source["digest"] == ref.fetch("digest")
+        end
+      end.map { |entity| entity.fetch("id") }
+      facts = facts.map do |fact|
+        parts = fact.fetch("criterion_id").split(":")
+        stale_ref = fact.fetch("source_refs").any? { |ref| !combined[ref.fetch("id")] || combined[ref.fetch("id")]["active"] != true || combined[ref.fetch("id")]["digest"] != ref.fetch("digest") }
+        stale = stale_inventory_ids.include?(fact.fetch("criterion_id")) ||
+          (parts.size == 4 && stale_entity_ids.include?(parts[2])) || stale_ref
+        stale ? fact.merge("state" => "stale") : fact
+      end
+      planning = GapPlanner.plan(entities: entities, facts: facts, sources: combined,
+        source_revision: source_revision, source_digest: source_digest, attempted_keys: plan.fetch("attempted_keys"))
+      { "entities" => entities, "facts" => facts, "sources" => combined,
+        "quality" => planning.fetch("quality"), "planning" => planning.reject { |key, _| key == "quality" } }
+    rescue Quality::Invalid, GapPlanner::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def self.require_plan!(plan)
+      unless plan.is_a?(Hash) && plan["version"] == VERSION && Plan::LOCALES.include?(plan["locale"]) &&
+          plan["questions"].is_a?(Array) && plan["answers"].is_a?(Hash) &&
+          plan["next_id"].is_a?(Integer) && plan["next_id"].positive? &&
+          plan["entities"].is_a?(Array) && plan["reviews"].is_a?(Hash) && plan["attempted_keys"].is_a?(Array)
+        raise Invalid, "Invalid adaptive draft"
+      end
+    end
+    private_class_method :require_plan!
+
+    def self.text?(value)
+      value.is_a?(String) && value.valid_encoding? && !value.strip.empty? &&
+        value.length <= 180 && !value.match?(/[\u0000-\u001f\u007f]/)
+    end
+    private_class_method :text?
+
+    def self.valid_source?(source)
+      source.is_a?(Hash) && EvidenceReview::SOURCE_KINDS.include?(source["kind"]) &&
+        source["active"] == true && source["digest"].is_a?(String) && Quality::SHA.match?(source["digest"]) &&
+        !%w[unknown delegate].include?(source["disposition"])
+    end
+    private_class_method :valid_source?
+  end
+end

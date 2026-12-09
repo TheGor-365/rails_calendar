@@ -18,7 +18,7 @@ module OwnerIntelligence
           "sources" => context.fetch("sources"),
           "state" => row.nil? ? "empty" : (row.source_digest == context.fetch("digest") ? "draft" : "stale"),
           "plan" => row&.payload,
-          "progress" => row && GuidedDiscovery::Plan.progress(row.payload) }
+          "progress" => row && (adaptive?(row) ? GuidedDiscovery::AdaptivePlan.progress(row.payload) : GuidedDiscovery::Plan.progress(row.payload)) }
       end
     end
 
@@ -31,8 +31,8 @@ module OwnerIntelligence
           "source_revision" => row&.version || 0,
           "source_digest" => context.fetch("digest"),
           "revision_digest" => row&.digest,
-          "answer_sources" => GuidedDiscovery::AnswerSources.build(
-            plan: row&.payload, source_digest: context.fetch("digest"))
+          "answer_sources" => adaptive?(row) ? GuidedDiscovery::AdaptivePlan.legacy_sources(row.payload, source_digest: context.fetch("digest")).values :
+            GuidedDiscovery::AnswerSources.build(plan: row&.payload, source_digest: context.fetch("digest"))
         }
       end
     rescue GuidedDiscovery::AnswerSources::Invalid => error
@@ -67,6 +67,82 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Internal transition only: do not expose this command until V2 UI and
+    # provider integration are ready. The old exact recovery fingerprint
+    # remains unchanged; resolve the current V1 charge before transitioning.
+    def start_adaptive!(source_digest:, base_revision:, locale:, confirmation:)
+      raise Invalid, "Explicit transition required" unless confirmation == true
+      scoped do |context, row|
+        check_source!(context, row, source_digest)
+        command = GuidedDiscovery::Plan.digest(["start_adaptive", source_digest, base_revision, locale])
+        next row if adaptive_replay?(row, base_revision, command)
+        check_current!(context, row, source_digest, base_revision)
+        raise Invalid, "Adaptive draft already started" if adaptive?(row)
+        locales = row ? [row.payload.fetch("locale")] : GuidedDiscovery::Plan::LOCALES
+        generation = DiscoveryGeneration.new(owner: @owner, profile: @profile)
+        if locales.any? { |lang| generation.transition_blocked?(source_digest: source_digest, base_revision: base_revision, locale: lang) }
+          raise Conflict, "Resolve existing discovery attempt before transition"
+        end
+        plan = GuidedDiscovery::AdaptivePlan.start(legacy: row&.payload, locale: locale)
+        persist!(row, context, plan.merge("last_adaptive_command" => command,
+          "source_manifest" => context.fetch("sources").map { |source| source.except("facts") }))
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def adaptive_context!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        sources = adaptive_sources(context, row)
+        { "source_digest" => source_digest, "base_revision" => base_revision, "revision_digest" => row.digest,
+          "plan" => row.payload,
+          "projection" => GuidedDiscovery::AdaptivePlan.projection(row.payload, sources: sources,
+            source_revision: row.version, source_digest: source_digest) }
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def register_adaptive_entities!(source_digest:, base_revision:, declarations:, confirmation:)
+      raise Invalid, "Explicit entity declaration required" unless confirmation == true
+      adaptive_change!(source_digest, base_revision, "register_entities", declarations) do |row, sources|
+        GuidedDiscovery::AdaptivePlan.register(row.payload, declarations: declarations, sources: sources)
+      end
+    end
+
+    def save_adaptive_review!(source_digest:, base_revision:, candidates:, expected_digest:, decisions:, confirmation:)
+      raise Invalid, "Explicit evidence review required" unless confirmation == true
+      adaptive_change!(source_digest, base_revision, "review", [candidates, expected_digest, decisions]) do |row, sources|
+        draft = GuidedDiscovery::AdaptivePlan.draft(row.payload, candidates: candidates, sources: sources,
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest)
+        GuidedDiscovery::AdaptivePlan.apply_review(row.payload, draft: draft, sources: sources,
+          expected_digest: expected_digest, actor_id: @owner.id, decisions: decisions)
+      end
+    end
+
+    def revoke_adaptive_review!(source_digest:, base_revision:, candidate_id:, confirmation:)
+      raise Invalid, "Explicit evidence rejection required" unless confirmation == true
+      adaptive_change!(source_digest, base_revision, "revoke_review", candidate_id) do |row, _sources|
+        GuidedDiscovery::AdaptivePlan.revoke(row.payload, candidate_id: candidate_id, actor_id: @owner.id)
+      end
+    end
+
+    # Trusted server adapter only. No browser route accepts model proposals.
+    def append_adaptive_round!(source_digest:, base_revision:, proposal:)
+      adaptive_change!(source_digest, base_revision, "append_round", proposal) do |row, sources|
+        GuidedDiscovery::AdaptivePlan.append(row.payload, proposal: proposal, sources: sources,
+          source_revision: row.version, source_digest: source_digest)
+      end
+    end
+
+    def save_adaptive_answer!(source_digest:, base_revision:, question_id:, selected:, note:)
+      adaptive_change!(source_digest, base_revision, "answer", [question_id, selected, note]) do |row, _sources|
+        GuidedDiscovery::AdaptivePlan.answer(row.payload, question_id: question_id, selected: selected, note: note)
+      end
+    end
+
     # Historical reads never rebind old answers to the current professional
     # context. Return only this owner's exact immutable revision.
     def historical_revision!(id:)
@@ -93,6 +169,7 @@ module OwnerIntelligence
     # or proposals from a source that is no longer current.
     def refresh_stale!(source_digest:, base_revision:)
       scoped do |context, row|
+        raise Invalid, "Adaptive refresh requires explicit revalidation" if adaptive?(row)
         unless row && source_digest == context.fetch("digest") && base_revision.is_a?(Integer) &&
             base_revision == row.version && row.source_digest != source_digest
           raise Conflict, "No matching stale discovery"
@@ -158,6 +235,12 @@ module OwnerIntelligence
 
     def typed_evidence_draft(context, row, candidates)
       raise Invalid, "No saved discovery revision" unless row
+      if adaptive?(row)
+        sources = adaptive_sources(context, row)
+        draft = GuidedDiscovery::AdaptivePlan.draft(row.payload, candidates: candidates, sources: sources,
+          source_revision: row.version, source_digest: context.fetch("digest"), revision_digest: row.digest)
+        return [draft, sources]
+      end
       sources = GuidedDiscovery::AnswerSources.build(plan: row.payload, source_digest: context.fetch("digest"))
         .to_h { |source| [source.fetch("id"), source] }
       context.fetch("sources").each do |source|
@@ -169,6 +252,43 @@ module OwnerIntelligence
       draft = GuidedDiscovery::EvidenceReview.prepare(entities: [], candidates: candidates, sources: sources,
         source_revision: row.version, source_digest: context.fetch("digest"), revision_digest: row.digest)
       [draft, sources]
+    end
+
+    def adaptive?(row)
+      row&.payload&.fetch("version", nil) == GuidedDiscovery::AdaptivePlan::VERSION
+    end
+
+    def require_adaptive!(row)
+      raise Invalid, "No adaptive draft" unless adaptive?(row)
+    end
+
+    def adaptive_replay?(row, base_revision, command)
+      adaptive?(row) && base_revision.is_a?(Integer) && base_revision == row.version - 1 &&
+        row.payload["last_adaptive_command"] == command
+    end
+
+    def adaptive_change!(source_digest, base_revision, operation, arguments)
+      scoped do |context, row|
+        check_source!(context, row, source_digest)
+        require_adaptive!(row)
+        command = GuidedDiscovery::Plan.digest([operation, source_digest, base_revision, arguments])
+        next row if adaptive_replay?(row, base_revision, command)
+        check_current!(context, row, source_digest, base_revision)
+        candidate = yield row, adaptive_sources(context, row)
+        next row if candidate == row.payload
+        persist!(row, context, candidate.merge("last_adaptive_command" => command))
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::EvidenceReview::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def adaptive_sources(context, row)
+      sources = GuidedDiscovery::AdaptivePlan.legacy_sources(row.payload, source_digest: context.fetch("digest"))
+      context.fetch("sources").each do |source|
+        sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
+          "digest" => source.fetch("digest") }
+      end
+      sources
     end
 
     def authorize!
