@@ -122,6 +122,33 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Private preflight and preview for typed extraction from classified
+    # saved V2 answers. Both resolve current authorized state; no caller
+    # supplies a plan/source map or applies extracted values.
+    def adaptive_evidence_context!(source_digest:, base_revision:, question_ids:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::AdaptiveEvidenceContext.build(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
+          question_ids: question_ids)
+      end
+    rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def preview_adaptive_extraction!(source_digest:, base_revision:, question_ids:, expected_digest:, proposal:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::AdaptiveEvidenceContext.preview(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
+          question_ids: question_ids, expected_digest: expected_digest, proposal: proposal)
+      end
+    rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     def register_adaptive_entities!(source_digest:, base_revision:, declarations:, confirmation:)
       raise Invalid, "Explicit entity declaration required" unless confirmation == true
       adaptive_change!(source_digest, base_revision, "register_entities", declarations) do |row, sources|
