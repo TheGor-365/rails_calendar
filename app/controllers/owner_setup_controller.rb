@@ -158,7 +158,9 @@ class OwnerSetupController < ApplicationController
     return head :unprocessable_entity unless version && version.positive? && version <= 1_000_000
     return head :unprocessable_entity if permitted[:option_id].present? && permitted[:option_ids].present?
     selected = permitted[:option_id].present? ? [permitted[:option_id]] : Array(permitted[:option_ids]).reject(&:blank?)
-    discovery_service.save_answer!(source_digest: permitted[:source_digest],
+    service = discovery_service
+    command = adaptive_discovery?(service.read) ? :save_adaptive_answer! : :save_answer!
+    service.public_send(command, source_digest: permitted[:source_digest],
       base_revision: version, question_id: permitted[:question_id], selected: selected, note: permitted[:note].to_s)
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       flash: { wa_dialog_outcome: "advance" }
@@ -176,11 +178,34 @@ class OwnerSetupController < ApplicationController
     render :practice, status: :unprocessable_entity
   end
 
+  # The transition is explicit and free. Keep the existing V1 draft and
+  # exact recovery path until its owner chooses the local V2 workflow.
+  def start_adaptive_discovery
+    return head :not_found unless Rails.env.development? || Rails.env.test?
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version && params[:confirmation] == "1"
+    discovery_service.start_adaptive!(source_digest: params[:source_digest], base_revision: version,
+      locale: params[:discovery_locale], confirmation: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.adaptive.transition_blocked")
+  end
+
   def refresh_discovery
     version = discovery_base_revision
     return head :unprocessable_entity unless version && version.positive?
     return head :unprocessable_entity unless params[:confirmation] == "1"
-    discovery_service.refresh_stale!(source_digest: params[:source_digest], base_revision: version)
+    service = discovery_service
+    if adaptive_discovery?(service.read)
+      permitted = params.permit(:expected_digest, retain_answer_ids: [])
+      service.revalidate_adaptive_sources!(source_digest: params[:source_digest], base_revision: version,
+        expected_digest: permitted[:expected_digest], retain_answer_ids: Array(permitted[:retain_answer_ids]).reject(&:blank?),
+        confirmation: true)
+    else
+      service.refresh_stale!(source_digest: params[:source_digest], base_revision: version)
+    end
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       notice: t("wa_profile_discovery.refreshed"), flash: { wa_dialog_outcome: "advance" }
   rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
@@ -191,12 +216,12 @@ class OwnerSetupController < ApplicationController
   def recover_discovery
     version = discovery_base_revision
     return head :unprocessable_entity unless version
-    discovery_generation.recover!(source_digest: params[:source_digest], base_revision: version,
+    discovery_generation(discovery_service.read).recover!(source_digest: params[:source_digest], base_revision: version,
       locale: params[:discovery_locale])
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       notice: t("wa_profile_discovery.recovered"), flash: { wa_dialog_outcome: "advance" }
   rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
-         OwnerIntelligence::DiscoveryGeneration::Unavailable
+         OwnerIntelligence::DiscoveryGeneration::Unavailable, OwnerIntelligence::AdaptiveDiscoveryGeneration::Unavailable
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       alert: t("wa_profile_discovery.recovery_unavailable")
   end
@@ -209,7 +234,7 @@ class OwnerSetupController < ApplicationController
     return head :unprocessable_entity unless params[:paid_consent] == "1"
 
     args = { source_digest: params[:source_digest], base_revision: version, locale: params[:discovery_locale] }
-    generation = discovery_generation
+    generation = discovery_generation(discovery_service.read)
     unless generation.available?(**args)
       return redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
         alert: t("wa_profile_discovery.generation_blocked")
@@ -218,7 +243,7 @@ class OwnerSetupController < ApplicationController
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       notice: t("wa_profile_discovery.generated"), flash: { wa_dialog_outcome: "advance" }
   rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
-         OwnerIntelligence::DiscoveryGeneration::Unavailable
+         OwnerIntelligence::DiscoveryGeneration::Unavailable, OwnerIntelligence::AdaptiveDiscoveryGeneration::Unavailable
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       alert: t("wa_profile_discovery.generation_blocked")
   end
@@ -249,8 +274,13 @@ class OwnerSetupController < ApplicationController
     OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: @profile)
   end
 
-  def discovery_generation
-    OwnerIntelligence::DiscoveryGeneration.new(owner: current_user, profile: @profile)
+  def adaptive_discovery?(state)
+    state.dig("plan", "version") == GuidedDiscovery::AdaptivePlan::VERSION
+  end
+
+  def discovery_generation(state)
+    adapter = adaptive_discovery?(state) ? OwnerIntelligence::AdaptiveDiscoveryGeneration : OwnerIntelligence::DiscoveryGeneration
+    adapter.new(owner: current_user, profile: @profile)
   end
 
   def discovery_base_revision
@@ -279,7 +309,17 @@ class OwnerSetupController < ApplicationController
   end
 
   def load_discovery(question_id: params[:question_id])
-    @discovery = discovery_service.read
+    service = discovery_service
+    @discovery = service.read
+    @discovery_adaptive = adaptive_discovery?(@discovery)
+    if @discovery_adaptive
+      binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+      if @discovery["state"] == "stale"
+        @discovery_revalidation = service.preview_adaptive_revalidation!(**binding)
+      else
+        @discovery_quality = service.adaptive_context!(**binding).fetch("projection").fetch("quality")
+      end
+    end
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
@@ -290,7 +330,7 @@ class OwnerSetupController < ApplicationController
         !@discovery.dig("progress", "generation_complete")
       binding = { source_digest: @discovery.fetch("source_digest"),
         base_revision: @discovery.fetch("revision"), locale: @discovery_locale }
-      generation = discovery_generation
+      generation = discovery_generation(@discovery)
       @discovery_recoverable = generation.recoverable?(**binding)
       @discovery_generate_available = !@discovery_recoverable && generation.available?(**binding)
       unless @discovery_generate_available || @discovery_recoverable

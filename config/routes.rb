@@ -120,6 +120,7 @@ Rails.application.routes.draw do
   post "/workspace/setup/approve", to: "owner_setup#approve", as: :owner_setup_approve
   get "/workspace/practice", to: "owner_setup#practice", as: :owner_practice
   patch "/workspace/practice/discovery/answer", to: "owner_setup#save_discovery_answer", as: :owner_discovery_answer
+  post "/workspace/practice/discovery/start_adaptive", to: "owner_setup#start_adaptive_discovery", as: :start_adaptive_owner_discovery
   post "/workspace/practice/discovery/refresh", to: "owner_setup#refresh_discovery", as: :refresh_owner_discovery
   post "/workspace/practice/discovery/recover", to: "owner_setup#recover_discovery", as: :recover_owner_discovery
   post "/workspace/practice/discovery/generate", to: "owner_setup#generate_discovery", as: :generate_owner_discovery

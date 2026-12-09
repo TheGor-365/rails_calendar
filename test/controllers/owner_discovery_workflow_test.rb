@@ -245,4 +245,81 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
     assert_empty @service.read.dig("plan", "answers")
   end
+
+  test "explicit adaptive transition retains legacy answers and quality is server calculated and free" do
+    login(@owner)
+    saved = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    args = { source_digest: @source, base_revision: saved.version, discovery_locale: "en" }
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        get workflow(review: 1)
+        assert_select "#adaptive-discovery-start-form button[name=confirmation][value='1']"
+        post start_adaptive_owner_discovery_path, params: args
+        assert_response :unprocessable_entity
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          post start_adaptive_owner_discovery_path, params: args.merge(confirmation: "1")
+          assert_redirected_to workflow
+        end
+        current = @service.read
+        assert_equal GuidedDiscovery::AdaptivePlan::VERSION, current.dig("plan", "version")
+        assert_equal saved.payload.fetch("answers"), current.dig("plan", "answers")
+        assert_empty current.dig("plan", "reviews")
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          post start_adaptive_owner_discovery_path, params: args.merge(confirmation: "1")
+          assert_redirected_to workflow
+          %w[en ru hy es].each do |lang|
+            post language_path, params: { locale: lang, return_to: workflow }
+            get workflow
+            assert_response :success
+            assert_select "#wa-discovery-quality progress[value='0.0'][max='100']"
+            assert_select "[data-quality-rubric]", count: 10
+            assert_select "#adaptive-discovery-start-form", count: 0
+            assert_select "#contextual-decision-form", count: 1
+            assert_select "input[name=question_id][value='Q-2']"
+          end
+        end
+        patch owner_discovery_answer_path, params: answer(base_revision: current.fetch("revision"), question_id: "Q-2", option_ids: ["O-1"])
+        assert_redirected_to workflow
+        assert_equal 2, @service.read.dig("progress", "answered")
+        assert_equal GuidedDiscovery::AdaptivePlan::VERSION, @service.read.dig("plan", "version")
+        assert_equal saved.payload.fetch("answers"), saved.reload.payload.fetch("answers")
+      end
+    end
+  end
+
+  test "adaptive source revalidation is explicit and does not silently transfer answers" do
+    login(@owner)
+    saved = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: saved.version, locale: "en", confirmation: true)
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    state = @service.read
+    binding = { source_digest: state.fetch("source_digest"), base_revision: row.version }
+    preview = @service.preview_adaptive_revalidation!(**binding)
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        get workflow
+        assert_response :success
+        assert_select "#adaptive-revalidation-form input[name=expected_digest][value=?]", preview.fetch("digest")
+        assert_select "#adaptive-revalidation-form input[checked]", count: 0
+        assert_select "#wa-discovery-quality", count: 0
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          post refresh_owner_discovery_path, params: binding.merge(confirmation: "1", expected_digest: "f" * 64)
+          assert_redirected_to workflow
+        end
+        post refresh_owner_discovery_path, params: binding.merge(confirmation: "1", expected_digest: preview.fetch("digest"))
+        assert_redirected_to workflow
+        assert_empty @service.read.dig("plan", "answers")
+        assert_equal saved.payload.fetch("answers"), row.reload.payload.fetch("answers")
+      end
+    end
+  end
+
+  test "client cannot activate adaptive discovery" do
+    login(make_test_client("guided-adaptive-client@example.test"))
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      post start_adaptive_owner_discovery_path, params: { source_digest: @source, base_revision: 1,
+        discovery_locale: "en", confirmation: "1" }
+      assert_redirected_to sign_in_path
+    end
+  end
 end
