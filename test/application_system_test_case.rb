@@ -11,6 +11,13 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     end
   end
 
+  # Selenium reuses its window across tests; screen_size is only a driver
+  # creation default. Desktop-specific assertions need their own precondition.
+  def use_desktop_viewport!
+    page.driver.browser.manage.window.resize_to(1400, 1400)
+    assert_operator page.evaluate_script("window.innerWidth"), :>=, 768
+  end
+
   # Keep the original visibility assertion. On failure distinguish viewport
   # leakage, responsive ancestor hiding and a cleared polling badge, without
   # printing page bodies, URLs, cookies, identities or arbitrary text.

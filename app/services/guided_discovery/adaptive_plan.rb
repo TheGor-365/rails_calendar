@@ -100,6 +100,42 @@ module GuidedDiscovery
       raise Invalid, error.message
     end
 
+    # Preserve only cards whose explicit dependencies still exist. A changed
+    # global source binding never silently re-confirms typed facts: old review
+    # and entity refs remain immutable and projection evaluates their freshness.
+    # The caller supplies an explicitly reviewed subset of the old answers.
+    def self.revalidate_sources(plan, source_manifest:, retain_answer_ids:)
+      require_plan!(plan)
+      old_manifest = plan.fetch("source_manifest", [])
+      unchanged = source_manifest.select { |source| old_manifest.include?(source) }.map { |source| source.fetch("id") }
+      old_answers = plan.fetch("answers")
+      old_ids = plan.fetch("questions").map { |card| card.fetch("id") }
+      unless retain_answer_ids.is_a?(Array) && retain_answer_ids.all? { |id| id.is_a?(String) } &&
+          retain_answer_ids.uniq == retain_answer_ids && (retain_answer_ids - old_answers.keys).empty?
+        raise Invalid, "Unknown revalidation answer"
+      end
+      # Validate historical selections and dependencies rather than copying
+      # malformed saved values into a new source revision.
+      answers = {}
+      retained = plan.fetch("questions").select do |card|
+        # A classified entity-specific probe depends on the entity's old
+        # source identity even if the model omitted its explicit source IDs.
+        # Rebind that entity separately before asking a new targeted probe.
+        next false if card["criterion_id"].to_s.split(":").size == 4
+        next false unless card.fetch("source_ids").all? { |id| old_ids.include?(id) ? answers.key?(id) : unchanged.include?(id) }
+        next false unless card.fetch("answer_sources").all? { |id, digest| answers.key?(id) && Plan.digest(answers.fetch(id)) == digest }
+        id = card.fetch("id")
+        answers[id] = old_answers.fetch(id) if retain_answer_ids.include?(id)
+        true
+      end
+      kept_ids = retained.map { |card| card.fetch("id") }
+      dropped_keys = plan.fetch("questions").filter_map do |card|
+        card["attempt_key"] unless kept_ids.include?(card.fetch("id"))
+      end
+      plan.merge("questions" => retained, "answers" => answers, "source_manifest" => source_manifest,
+        "attempted_keys" => plan.fetch("attempted_keys") - dropped_keys)
+    end
+
     # Explicit owner declaration of an identity, not a skill or inventory approval.
     def self.register(plan, declarations:, sources:)
       require_plan!(plan)

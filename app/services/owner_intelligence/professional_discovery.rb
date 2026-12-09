@@ -317,6 +317,53 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Free preview of the exact stale revision and current source manifest.
+    # Only independently valid saved answers are eligible for explicit reuse.
+    # Neither preview nor revalidation approves a fact or changes old history.
+    def preview_adaptive_revalidation!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_stale_adaptive!(context, row, source_digest, base_revision)
+        adaptive_revalidation_preview(context, row)
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def revalidate_adaptive_sources!(source_digest:, base_revision:, expected_digest:, retain_answer_ids:, confirmation:)
+      unless confirmation == true && expected_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_digest) &&
+          retain_answer_ids.is_a?(Array) && retain_answer_ids.all? { |id| id.is_a?(String) } &&
+          retain_answer_ids.uniq == retain_answer_ids
+        raise Invalid, "Explicit source revalidation required"
+      end
+      scoped do |context, row|
+        require_adaptive!(row)
+        raise Conflict, "Professional source changed" unless context.fetch("digest") == source_digest
+        command = GuidedDiscovery::Plan.digest(["revalidate_sources", source_digest, base_revision, expected_digest, retain_answer_ids.sort])
+        next row if adaptive_replay?(row, base_revision, command) && row.source_digest == source_digest
+        check_stale_adaptive!(context, row, source_digest, base_revision)
+        preview = adaptive_revalidation_preview(context, row)
+        raise Conflict, "Revalidation preview changed" unless preview.fetch("digest") == expected_digest
+        unless (retain_answer_ids - preview.fetch("eligible_answer_ids")).empty?
+          raise Invalid, "Answer requires new discovery"
+        end
+        candidate = GuidedDiscovery::AdaptivePlan.revalidate_sources(row.payload,
+          source_manifest: preview.fetch("source_manifest"), retain_answer_ids: retain_answer_ids)
+        unless candidate.fetch("answers").keys.sort == retain_answer_ids.sort
+          raise Invalid, "Retained answers require their selected dependencies"
+        end
+        # Validate the new source projection before persisting. Old entity,
+        # typed review and extraction bindings are not rewritten to match it.
+        GuidedDiscovery::AdaptivePlan.legacy_sources(candidate, source_digest: source_digest)
+        persist!(row, context, candidate.merge("supersedes_revision" => row.version,
+          "last_adaptive_command" => command, "source_revalidation" => {
+            "previous_source_digest" => row.source_digest, "previous_revision_digest" => row.digest,
+            "preview_digest" => expected_digest, "actor_id" => @owner.id,
+            "retained_answer_ids" => retain_answer_ids.sort }))
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     def generation_context!(source_digest:, base_revision:, locale:)
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)
@@ -365,6 +412,30 @@ module OwnerIntelligence
     end
 
     private
+
+    def check_stale_adaptive!(context, row, source_digest, base_revision)
+      require_adaptive!(row)
+      unless source_digest == context.fetch("digest") && base_revision.is_a?(Integer) &&
+          base_revision == row.version && row.source_digest != source_digest
+        raise Conflict, "No matching stale adaptive discovery"
+      end
+    end
+
+    def adaptive_revalidation_preview(context, row)
+      GuidedDiscovery::AdaptivePlan.legacy_sources(row.payload, source_digest: row.source_digest)
+      manifest = context.fetch("sources").map { |source| source.except("facts") }
+      all_ids = row.payload.fetch("answers").keys.sort
+      eligible = GuidedDiscovery::AdaptivePlan.revalidate_sources(row.payload, source_manifest: manifest,
+        retain_answer_ids: all_ids)
+      eligible_ids = eligible.fetch("answers").keys.sort
+      kept_cards = eligible.fetch("questions").map { |card| card.fetch("id") }
+      preview = { "version" => "adaptive_source_revalidation_v1", "source_digest" => context.fetch("digest"),
+        "previous_source_digest" => row.source_digest, "base_revision" => row.version, "revision_digest" => row.digest,
+        "source_manifest" => manifest, "eligible_answer_ids" => eligible_ids,
+        "invalidated_answer_ids" => all_ids - eligible_ids,
+        "invalidated_question_ids" => row.payload.fetch("questions").map { |card| card.fetch("id") } - kept_cards }
+      preview.merge("digest" => GuidedDiscovery::Plan.digest(preview))
+    end
 
     def typed_evidence_draft(context, row, candidates)
       raise Invalid, "No saved discovery revision" unless row

@@ -20,6 +20,7 @@ class OwnerIntakeUnreadSystemTest < ApplicationSystemTestCase
   end
 
   test "unread nav badge clears only after opening detail and stays usable at 320px" do
+    use_desktop_viewport!
     visit sign_in_path
     fill_in "Email address", with: @owner.email
     fill_in "Password", with: PASSWORD

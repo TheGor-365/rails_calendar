@@ -21,6 +21,7 @@ class CurrentContextOwnerUnreadSystemTest < ApplicationSystemTestCase
   end
 
   test "collapsed original and history keep latest client turn visible and mark only seen message" do
+    use_desktop_viewport!
     visit sign_in_path
     fill_in "Email address", with: @owner.email
     fill_in "Password", with: PASSWORD

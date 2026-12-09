@@ -226,6 +226,75 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "adaptive stale source revalidation preserves selected independent answers without refreshing old facts" do
+    _, _, snapshot, = approved_profile_for(@owner)
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    row = @service.save_answer!(source_digest: digest, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    second = { "questions" => [{ "text" => "Which services depend on the approved profile?",
+      "options" => ["Existing services", "No services"], "source_ids" => ["S-1"], "multiple" => false }] }
+    row = @service.append_round!(source_digest: digest, base_revision: row.version, locale: "en", proposal: second)
+    row = @service.save_answer!(source_digest: digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    third = { "questions" => [{ "text" => "What follows from those services?",
+      "options" => ["Support", "New work"], "source_ids" => ["Q-2"], "multiple" => false }] }
+    row = @service.append_round!(source_digest: digest, base_revision: row.version, locale: "en", proposal: third)
+    row = @service.save_answer!(source_digest: digest, base_revision: row.version,
+      question_id: "Q-3", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: row.version, locale: "en", confirmation: true)
+    candidate = { "criterion_id" => "identity:activities", "proposed_state" => "confirmed",
+      "value" => ["Portrait photography"], "reason" => nil, "source_ids" => ["Q-1"] }
+    draft = @service.preview_evidence!(source_digest: digest, base_revision: row.version, candidates: [candidate]).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: digest, base_revision: row.version, candidates: [candidate],
+      expected_digest: draft.fetch("digest"), decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true)
+    old_ref = @service.evidence_context!(source_digest: digest, base_revision: row.version).fetch("answer_sources").find { |source| source["id"] == "Q-1" }
+    _, _, newer, = approved_profile_for(@owner, version: snapshot.version + 1)
+    refute_equal snapshot.digest, newer.digest
+    current = @service.read
+    assert_equal "stale", current.fetch("state")
+    args = { source_digest: current.fetch("source_digest"), base_revision: row.version }
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      preview = nil
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+        preview = @service.preview_adaptive_revalidation!(**args)
+        assert_equal ["Q-1"], preview.fetch("eligible_answer_ids")
+        assert_equal %w[Q-2 Q-3], preview.fetch("invalidated_answer_ids")
+        assert_equal %w[Q-2 Q-3], preview.fetch("invalidated_question_ids")
+        assert_equal preview, @service.preview_adaptive_revalidation!(**args)
+        assert_raises(Service::Conflict) { @service.preview_adaptive_revalidation!(**args.merge(source_digest: digest)) }
+        assert_raises(Service::Invalid) { @service.refresh_stale!(**args) }
+        foreign = make_test_owner("foreign-revalidation@example.test")
+        assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: foreign, profile: @profile) }
+      end
+      apply = args.merge(expected_digest: preview.fetch("digest"), retain_answer_ids: ["Q-1"], confirmation: true)
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+        assert_raises(Service::Invalid) { @service.revalidate_adaptive_sources!(**apply.merge(confirmation: false)) }
+        assert_raises(Service::Conflict) { @service.revalidate_adaptive_sources!(**apply.merge(expected_digest: "a" * 64)) }
+        assert_raises(Service::Invalid) { @service.revalidate_adaptive_sources!(**apply.merge(retain_answer_ids: ["Q-2"])) }
+      end
+      refreshed = nil
+      assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+        refreshed = @service.revalidate_adaptive_sources!(**apply)
+        assert_equal refreshed.id, @service.revalidate_adaptive_sources!(**apply).id
+      end
+      assert_equal row.version, refreshed.payload.fetch("supersedes_revision")
+      assert_equal 4, refreshed.payload.fetch("next_id")
+      assert_equal ["Q-1"], refreshed.payload.fetch("answers").keys
+      assert_equal "Portraits", refreshed.payload.dig("answers", "Q-1", "note")
+      assert_equal row.payload.fetch("reviews"), refreshed.payload.fetch("reviews")
+      assert_equal %w[Q-1 Q-2 Q-3], row.reload.payload.fetch("answers").keys.sort
+      fresh_args = { source_digest: refreshed.source_digest, base_revision: refreshed.version }
+      new_ref = @service.evidence_context!(**fresh_args).fetch("answer_sources").sole
+      refute_equal old_ref.fetch("digest"), new_ref.fetch("digest")
+      context = @service.adaptive_context!(**fresh_args)
+      check = context.dig("projection", "quality", "checks").find { |item| item["id"] == "identity:activities" }
+      assert_equal "stale", check.fetch("status")
+      assert_equal "confirmed", row.payload.fetch("reviews").values.sole.dig("fact", "state")
+      assert_raises(Service::Conflict) { @service.revalidate_adaptive_sources!(**apply.merge(retain_answer_ids: [])) }
+    end
+  end
+
   test "approved facts are scoped self-reports without private summary" do
     _, _, snapshot, = approved_profile_for(@owner)
     context = @service.read
