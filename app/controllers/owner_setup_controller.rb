@@ -695,7 +695,8 @@ class OwnerSetupController < ApplicationController
   end
 
   def portfolio_faq_destination(binding = nil)
-    selection = binding ? binding.slice(:case_ids, :service_ids, :policy_ids) : {}
+    # HTML forms omit unselected groups; canonical links do the same.
+    selection = binding ? binding.slice(:case_ids, :service_ids, :policy_ids).reject { |_key, ids| ids.empty? } : {}
     owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", **selection)
   end
 

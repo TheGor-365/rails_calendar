@@ -769,7 +769,10 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
     selection = { case_ids: [case_id], service_ids: [service_id], policy_ids: [] }
     args = selection.merge(source_digest: @source, base_revision: row.version)
-    path = workflow(commercial: "portfolio_faq", **selection)
+    # Real HTML forms omit empty checkbox groups. Keep the complete array
+    # shape only for direct calls to the internal adapter.
+    http_args = args.reject { |_key, value| value.is_a?(Array) && value.empty? }
+    path = workflow(commercial: "portfolio_faq", **selection.reject { |_key, ids| ids.empty? })
     adapter = OwnerIntelligence::AdaptivePortfolioFaqGeneration
     proposal = { "case_ids" => ["C1"], "faq" => [{ "question" => "How is the price determined?", "service_id" => "S1", "criterion_ids" => ["F1"] }] }
     response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-pf",
@@ -792,18 +795,25 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
           get workflow(commercial: "portfolio_faq", case_ids: ["E-#{"f" * 64}"])
           assert_response :not_found
-          post generate_owner_discovery_portfolio_faq_path, params: args
+          post generate_owner_discovery_portfolio_faq_path, params: http_args
           assert_response :unprocessable_entity
-          post generate_owner_discovery_portfolio_faq_path, params: args.merge(case_ids: [case_id, case_id], paid_consent: "1")
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(case_ids: [case_id, case_id], paid_consent: "1")
           assert_response :unprocessable_entity
-          post generate_owner_discovery_portfolio_faq_path, params: args.merge(policy_ids: ["foreign"], paid_consent: "1")
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(policy_ids: ["foreign"], paid_consent: "1")
           assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(policy_ids: "foreign", paid_consent: "1")
+          assert_response :unprocessable_entity
+          get workflow(commercial: "portfolio_faq", service_ids: [service_id])
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='case_ids[]']", count: 0
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='policy_ids[]']", count: 0
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='service_ids[]']", count: 1
         end
       end
       Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
         assert_difference "AiSpendEntry.count", 1 do
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
-            post generate_owner_discovery_portfolio_faq_path, params: args.merge(paid_consent: "1")
+            post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(paid_consent: "1")
             assert_redirected_to path
           end
         end
@@ -825,7 +835,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           preview = adapter.new(owner: @owner, profile: @profile).recover!(**args)
           faq = preview.fetch("faq").sole.fetch("id")
           portfolio = preview.fetch("cases").sole.fetch("id")
-          command = args.merge(expected_digest: preview.fetch("digest"), decisions: { faq => "accept", portfolio => "reject" }, confirmation: "1")
+          command = http_args.merge(expected_digest: preview.fetch("digest"), decisions: { faq => "accept", portfolio => "reject" }, confirmation: "1")
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
             post review_owner_discovery_portfolio_faq_path, params: command.merge(decisions: { faq => "accept" })
             assert_redirected_to path
@@ -846,7 +856,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             login(make_test_client("guided-http-portfolio-faq-client@example.test"))
             get path
             assert_redirected_to sign_in_path
-            post generate_owner_discovery_portfolio_faq_path, params: args.merge(paid_consent: "1")
+            post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(paid_consent: "1")
             assert_redirected_to sign_in_path
           end
         end
