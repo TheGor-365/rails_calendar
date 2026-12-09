@@ -117,6 +117,33 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Owner-private portfolio/FAQ review only. No external disclosure or
+    # provider request follows from building or previewing this packet.
+    def adaptive_portfolio_faq_context!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::PortfolioFaqContext.build(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
+          case_ids: case_ids, service_ids: service_ids, policy_ids: policy_ids)
+      end
+    rescue GuidedDiscovery::PortfolioFaqContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def preview_adaptive_portfolio_faq!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:, expected_digest:, proposal:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::PortfolioFaqContext.preview(plan: row.payload, sources: adaptive_sources(context, row),
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
+          case_ids: case_ids, service_ids: service_ids, policy_ids: policy_ids,
+          expected_digest: expected_digest, proposal: proposal)
+      end
+    rescue GuidedDiscovery::PortfolioFaqContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Internal bounded opportunity protocol. Resolve all inputs from the
     # current owner revision; preview cannot apply, publish or reserve spend.
     def adaptive_opportunity_context!(source_digest:, base_revision:, skill_ids:)

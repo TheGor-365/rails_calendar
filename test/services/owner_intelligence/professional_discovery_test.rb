@@ -351,6 +351,32 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_raises(Service::Conflict) { @service.adaptive_opportunity_context!(**args) }
   end
 
+  test "portfolio FAQ review is private current owner scoped and read only" do
+    digest = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    row = @service.save_answer!(source_digest: digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: digest, base_revision: row.version,
+      declarations: [{ "kind" => "case", "label" => "Practice portrait", "source_ids" => ["Q-1"] }], confirmation: true)
+    id = row.payload.fetch("entities").sole.fetch("id")
+    args = { source_digest: digest, base_revision: row.version, case_ids: [id], service_ids: [], policy_ids: [] }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+      "ProfessionalContextSnapshot.count", "ServiceOffering.count", "DomainOutboxEvent.count", "ActivityEvent.count"] do
+      packet = @service.adaptive_portfolio_faq_context!(**args)
+      result = @service.preview_adaptive_portfolio_faq!(**args, expected_digest: packet.fetch("digest"),
+        proposal: { "case_ids" => [id], "faq" => [] })
+      assert_equal "evidence_gap", result.fetch("cases").sole.fetch("state")
+      refute result.fetch("publication_allowed")
+      assert_raises(Service::Conflict) { @service.adaptive_portfolio_faq_context!(**args.merge(base_revision: row.version - 1)) }
+      assert_raises(Service::Invalid) { @service.preview_adaptive_portfolio_faq!(**args, expected_digest: "f" * 64,
+        proposal: { "case_ids" => [id], "faq" => [] }) }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_owner("foreign-portfolio-faq@example.test"), profile: @profile) }
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: make_test_client("client-portfolio-faq@example.test"), profile: @profile) }
+    end
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    assert_raises(Service::Conflict) { @service.adaptive_portfolio_faq_context!(**args) }
+  end
+
   test "approved facts are scoped self-reports without private summary" do
     _, _, snapshot, = approved_profile_for(@owner)
     context = @service.read
