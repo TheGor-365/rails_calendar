@@ -183,17 +183,22 @@ module OwnerIntelligence
     # Apply only the exact settled extraction's proposed values. The caller
     # supplies decisions, not candidates, source maps, entity labels or facts.
     # A single immutable revision records all decisions, even an empty result.
-    def apply_adaptive_extraction!(source_digest:, base_revision:, question_ids:, expected_digest:, decisions:, confirmation:)
+    def apply_adaptive_extraction!(source_digest:, base_revision:, question_ids:, expected_digest:, decisions:, confirmation:, recovery_request_digest: nil)
       unless confirmation == true && expected_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_digest) &&
           question_ids.is_a?(Array) && question_ids.all? { |id| id.is_a?(String) } &&
           question_ids.size.between?(1, GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) &&
-          question_ids.uniq == question_ids && decisions.is_a?(Hash) &&
+          question_ids.uniq == question_ids &&
+          (recovery_request_digest.nil? || (recovery_request_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(recovery_request_digest))) &&
+          decisions.is_a?(Hash) &&
           decisions.keys.all? { |id| id.is_a?(String) } && decisions.values.all? { |decision| %w[accept reject].include?(decision) }
         raise Invalid, "Explicit extraction review required"
       end
-      adaptive_change!(source_digest, base_revision, "apply_extraction", [question_ids.sort, expected_digest, decisions]) do |row, sources|
+      arguments = [question_ids.sort, expected_digest, decisions]
+      arguments << recovery_request_digest if recovery_request_digest
+      adaptive_change!(source_digest, base_revision, "apply_extraction", arguments) do |row, sources|
         preview = AdaptiveEvidenceExtraction.new(owner: @owner, profile: @profile).recover!(
-          source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+          source_digest: source_digest, base_revision: base_revision, question_ids: question_ids,
+          recovery_request_digest: recovery_request_digest)
         raise Conflict, "Extraction preview changed" unless preview.fetch("digest") == expected_digest
         draft = preview.fetch("draft")
         facts = draft.fetch("candidates")

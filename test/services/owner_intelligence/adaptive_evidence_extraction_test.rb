@@ -165,6 +165,112 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
   end
 
+  test "explicit unchanged subset of a paid batch recovers without importing changed answer proposals" do
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: @row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "client_fit:exclusions" }
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which jobs are outside your scope?", "multiple" => false,
+        "options" => ["Exclude events", "Consider events"], "source_ids" => [] }] })
+    @row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    mixed = proposal.merge("candidates" => [
+      { "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed",
+        "value" => "Exclude events", "reason" => nil, "source_ids" => ["Q-2"] }
+    ])
+    requests = []
+    original = nil
+    mock_provider(mixed, requests) { original = @service.extract!(**args.merge(question_ids: ["Q-1", "Q-2"]), paid_consent: true) }
+    entry = @profile.ai_spend_entries.sole
+    old_result = entry.result.deep_dup
+    changed = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version,
+      question_id: "Q-2", selected: ["O-2"], note: "")
+    fresh = args.merge(base_revision: changed.version)
+    mock_provider(proposal, requests) do
+      assert_equal "recoverable_previous", @service.attempt_state(**fresh)
+      assert_equal "pending_overlap", @service.attempt_state(**fresh.merge(question_ids: ["Q-1", "Q-2"]))
+      assert_equal "available", @service.attempt_state(**fresh.merge(question_ids: ["Q-2"]))
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_raises(Extraction::Unavailable) { @service.extract!(**fresh, paid_consent: true) }
+      end
+    end
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Subset recovery must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          preview = @service.recover!(**fresh)
+          assert_equal [preview], @service.recovery_options!(**fresh)
+          assert_equal ["Q-2"], preview.dig("recovered_from", "omitted_question_ids")
+          assert_equal 1, preview.dig("recovered_from", "omitted_candidate_count")
+          assert_equal 0, preview.dig("recovered_from", "omitted_entity_count")
+          assert_equal original.fetch("packet_digest"), preview.dig("recovered_from", "packet_digest")
+          assert_empty preview.dig("draft", "candidates")
+          assert_empty changed.reload.payload.fetch("entities")
+          decisions = { preview.fetch("entity_proposals").sole.fetch("id") => "accept" }
+          review = fresh.merge(expected_digest: preview.fetch("digest"), decisions: decisions, confirmation: true,
+            recovery_request_digest: entry.request_digest)
+          assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review.merge(recovery_request_digest: "f" * 64)) }
+          assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review.merge(confirmation: false)) }
+          applied = @discovery.apply_adaptive_extraction!(**review)
+          assert_equal applied.id, @discovery.apply_adaptive_extraction!(**review).id
+          assert_empty applied.payload.fetch("reviews")
+          record = applied.payload.fetch("extraction_reviews").fetch(preview.fetch("packet_digest"))
+          assert_equal ["Q-1"], record.fetch("answer_refs").map { |ref| ref.fetch("id") }
+          assert_equal preview.fetch("recovered_from"), record.fetch("recovered_from")
+          assert_equal "reviewed", @service.attempt_state(**fresh.merge(base_revision: applied.version))
+          assert_equal "provider_off", @service.attempt_state(**fresh.merge(base_revision: applied.version, question_ids: ["Q-2"]))
+        end
+      end
+    end
+    assert_equal old_result, entry.reload.result
+    assert_equal 1, requests.size
+  end
+
+  test "multiple valid historical results require explicit exact recovery choice" do
+    requests = []
+    mock_provider(proposal, requests) { @service.extract!(**args, paid_consent: true) }
+    first = @profile.ai_spend_entries.sole
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: @row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] != "identity:professions" }
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "What other experience is relevant?", "multiple" => false,
+        "options" => ["Available", "Not available"], "source_ids" => [] }] })
+    # Simulate a legitimate historical duplicate from before the new guard;
+    # never bypass the guard in application code or make a second HTTP call.
+    historical = @service.send(:prepare, **args.merge(base_revision: row.version))
+    second, = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: historical.fetch(:fingerprint))
+    alternative = { "candidates" => [], "entities" => [] }
+    AiSpendLedger.settle!(entry: second, response: { "usage" => { "cost_in_usd_ticks" => 100_000 } },
+      result: { "binding" => historical.fetch(:binding), "outcome" => "preview", "proposal" => alternative })
+    current = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    fresh = args.merge(base_revision: current.version)
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_equal "reconciliation_required", @service.attempt_state(**fresh)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**fresh, paid_consent: true) }
+        assert_raises(Extraction::Unavailable) { @service.recover!(**fresh) }
+        options = @service.recovery_options!(**fresh)
+        assert_equal [first.request_digest, second.request_digest], options.map { |option| option.dig("recovered_from", "request_digest") }
+        assert_equal options.first, @service.recover!(**fresh, recovery_request_digest: first.request_digest)
+        assert_raises(Extraction::Unavailable) { @service.recover!(**fresh, recovery_request_digest: "f" * 64) }
+        chosen = options.last
+        assert_empty chosen.fetch("entity_proposals")
+        review = fresh.merge(expected_digest: chosen.fetch("digest"), decisions: {}, confirmation: true,
+          recovery_request_digest: second.request_digest)
+        assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review.merge(recovery_request_digest: first.request_digest)) }
+        applied = @discovery.apply_adaptive_extraction!(**review)
+        assert_equal applied.id, @discovery.apply_adaptive_extraction!(**review).id
+        assert_empty applied.payload.fetch("entities")
+        assert_equal "reviewed", @service.attempt_state(**fresh.merge(base_revision: applied.version))
+        assert_empty @service.recovery_options!(**fresh.merge(base_revision: applied.version))
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal 200_000, @profile.ai_spend_entries.sum(:charged_ticks)
+  end
+
   test "prior invalid settled extraction cannot charge unchanged answers again but corrected answers can be processed" do
     requests = []
     bad = proposal

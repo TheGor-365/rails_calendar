@@ -119,18 +119,37 @@ module OwnerIntelligence
       "unavailable"
     end
 
-    def recover!(source_digest:, base_revision:, question_ids:)
+    def recover!(source_digest:, base_revision:, question_ids:, recovery_request_digest: nil)
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
         raise Unavailable, "Previously reviewed answer" if prepared.fetch(:review_state)
         entry = settled_entry(prepared)
-        return preview!(entry, prepared) if entry
+        if entry
+          raise Unavailable, "Recovery selection changed" if recovery_request_digest && recovery_request_digest != entry.request_digest
+          return preview!(entry, prepared)
+        end
         previous = previous_attempt(prepared)
+        if recovery_request_digest
+          options = previous&.fetch(:options, []) || []
+          selected = options.find { |option| option.dig("recovered_from", "request_digest") == recovery_request_digest }
+          raise Unavailable, "No matching recoverable extraction" unless selected
+          return selected
+        end
         raise Unavailable, "No recoverable extraction" unless previous && previous.fetch(:state) == "recoverable_previous"
         previous.fetch(:preview)
       end
     rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
       raise Unavailable, "Invalid stored extraction"
+    end
+
+    # Authorized private preview choices only. Never guess between multiple
+    # paid histories. Apply still requires the exact current preview digest.
+    def recovery_options!(source_digest:, base_revision:, question_ids:)
+      @profile.with_lock do
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+        return [] if prepared.fetch(:review_state) || scope.exists?(request_digest: prepared.fetch(:fingerprint))
+        previous_attempt(prepared)&.fetch(:options, []) || []
+      end
     end
 
     private
@@ -211,7 +230,12 @@ module OwnerIntelligence
         old_rows = JSON.parse(original.fetch(:packet).fetch("input")).fetch("answers")
         old_refs = old_rows.map { |row| row.fetch("answer").values_at("id", "digest") }.to_set
         next if (current_refs & old_refs).empty?
-        if original.fetch(:packet).fetch("input") != prepared.fetch(:packet).fetch("input")
+        original_by_id = old_rows.index_by { |row| row.dig("answer", "id") }
+        selected_ids = binding.fetch("question_ids")
+        # Explicitly selected subset only: every row (including criterion,
+        # target and presented skill refs) must equal its original paid row.
+        # Never blend fresh answers into an older result.
+        unless current_rows.all? { |row| original_by_id[row.dig("answer", "id")] == row }
           overlap = true
           next
         end
@@ -221,22 +245,32 @@ module OwnerIntelligence
         end
         begin
           preview!(entry, original)
-          current = validate!(prepared, stored.fetch("proposal"))
+          original_proposal = stored.fetch("proposal")
+          selected = original_proposal.transform_values do |rows|
+            rows.select { |row| (row.fetch("source_ids") - selected_ids).empty? }
+          end
+          current = validate!(prepared, selected)
         rescue Unavailable, GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
           invalid = true
           next
         end
-        # New exact-current preview, explicit historical lineage. Never
-        # change the paid request fingerprint or its settled accounting.
-        body = current.except("digest").merge("recovered_from" => {
-          "request_digest" => entry.request_digest,
+        # Disclose omissions in the digest-bound preview; do not credit
+        # omitted answers, cross-answer candidates or the original batch.
+        lineage = { "request_digest" => entry.request_digest,
           "packet_digest" => old_binding.fetch("packet_digest"),
           "base_revision" => old_binding.fetch("base_revision"),
-          "revision_digest" => old_binding.fetch("revision_digest") })
+          "revision_digest" => old_binding.fetch("revision_digest") }
+        omitted = old_binding.fetch("question_ids") - selected_ids
+        if omitted.any?
+          lineage.merge!("omitted_question_ids" => omitted,
+            "omitted_candidate_count" => original_proposal.fetch("candidates").size - selected.fetch("candidates").size,
+            "omitted_entity_count" => original_proposal.fetch("entities").size - selected.fetch("entities").size)
+        end
+        body = current.except("digest").merge("recovered_from" => lineage)
         recoverable << body.merge("digest" => GuidedDiscovery::Plan.digest(body))
       end
-      return { state: "reconciliation_required" } if recoverable.size > 1
-      return { state: "recoverable_previous", preview: recoverable.sole } if recoverable.one?
+      return { state: "reconciliation_required", options: recoverable } if recoverable.size > 1
+      return { state: "recoverable_previous", preview: recoverable.sole, options: recoverable } if recoverable.one?
       return { state: "pending_overlap" } if overlap
       return { state: "invalid_result" } if invalid
       nil
