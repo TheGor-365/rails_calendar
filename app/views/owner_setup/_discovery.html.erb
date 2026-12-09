@@ -150,7 +150,7 @@
         <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--primary" %>
       <% end %>
     <% end %>
-    <details class="ws-owner-details mt-3" data-controller="wa-accordion" <%= "open" unless @discovery_question %>>
+    <details class="ws-owner-details mt-3" data-controller="wa-accordion" <%= "open" unless @discovery_question || @discovery_inventory_group %>>
       <summary data-action="click->wa-accordion#toggle"><i class="bi bi-clipboard-check" aria-hidden="true"></i><%= t("contextual_intake.all_decisions") %></summary>
       <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
         <% @discovery_questions.each do |card| %>
@@ -166,10 +166,13 @@
       </div>
     </details>
   <% end %>
-  <% if @discovery_evidence_cards.present? %>
+  <% if @discovery_evidence_cards.present? && !@discovery_inventory_group %>
     <%= render "owner_setup/adaptive_evidence" %>
   <% end %>
-  <% if @discovery_generate_available && !@discovery_question && !@discovery_evidence_card %>
+  <% if @discovery_inventory_groups.present? && !@discovery_evidence_card %>
+    <%= render "owner_setup/adaptive_inventory" %>
+  <% end %>
+  <% if @discovery_generate_available && !@discovery_question && !@discovery_evidence_card && !@discovery_inventory_group %>
     <div class="mt-3">
       <p class="rc-hint"><%= t("wa_profile_discovery.generation_consent") %></p>
       <%= form_with url: generate_owner_discovery_path, method: :post, id: "profile-discovery-generate-form" do %>
@@ -180,7 +183,7 @@
               class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("wa_profile_discovery.generation_consent") } %>
       <% end %>
     </div>
-  <% elsif @discovery_recoverable && !@discovery_question && !@discovery_evidence_card %>
+  <% elsif @discovery_recoverable && !@discovery_question && !@discovery_evidence_card && !@discovery_inventory_group %>
     <div class="mt-3">
       <p class="rc-hint"><%= t("wa_profile_discovery.recover_hint") %></p>
       <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.recover")), recover_owner_discovery_path,

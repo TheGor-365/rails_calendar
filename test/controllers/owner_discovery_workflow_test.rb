@@ -405,4 +405,86 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
   ensure
     ENV["XAI_API_KEY"] = old_key
   end
+
+  test "whole adaptive inventory HTTP preview and confirmation preserve explicit authority and cost" do
+    owner = make_test_owner("guided-http-inventory@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: %w[O-1 O-2], note: "")
+    row = discovery.register_adaptive_entities!(source_digest: digest, base_revision: row.version,
+      declarations: [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] },
+        { "kind" => "profession", "label" => "Tailor", "source_ids" => ["Q-1"] }], confirmation: true)
+    ids = row.payload.fetch("entities").map { |entity| entity.fetch("id") }
+    path = workflow(review: 1, inventory_kind: "profession")
+    login(owner)
+    binding = { source_digest: digest, base_revision: row.version, kind: "profession", entity_ids: ids, question_ids: ["Q-1"] }
+    preview = discovery.preview_adaptive_inventory!(**binding)
+    args = { source_digest: digest, base_revision: row.version, inventory_kind: "profession",
+      inventory_entity_ids: ids, inventory_question_ids: ["Q-1"], expected_digest: preview.fetch("digest"), confirmation: "1" }
+    Net::HTTP.stub(:start, ->(*) { flunk "Inventory must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          get workflow(review: 1)
+          assert_response :success
+          assert_select "#wa-adaptive-inventory a[href='#{path}']"
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-preview-form input[type=checkbox][checked]", count: 0
+          assert_select "[data-inventory-member]", count: 2
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          get workflow(review: 1, inventory_kind: "profession", inventory_preview: "1", inventory_question_ids: ["Q-999"])
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          get workflow(review: 1, inventory_kind: "profession", inventory_preview: "1", inventory_question_ids: ["Q-1"])
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form input[name=expected_digest][value='#{preview.fetch("digest")}']"
+          assert_select "#adaptive-inventory-confirm-form input[name='inventory_entity_ids[]']", count: 2
+          assert_select "#adaptive-inventory-confirm-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+          post confirm_owner_discovery_inventory_path, params: args.except(:confirmation)
+          assert_response :unprocessable_entity
+          post confirm_owner_discovery_inventory_path, params: args.merge(inventory_entity_ids: [ids.first])
+          assert_redirected_to path
+          post confirm_owner_discovery_inventory_path, params: args.merge(expected_digest: "f" * 64)
+          assert_redirected_to path
+          post confirm_owner_discovery_inventory_path, params: args.merge(inventory_question_ids: ["Q-999"])
+          assert_redirected_to path
+        end
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"], 1 do
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+        end
+        revision = discovery.read.fetch("revision")
+        check = discovery.adaptive_context!(source_digest: digest, base_revision: revision).dig("projection", "quality", "checks")
+          .find { |item| item.fetch("id") == "identity:professions" }
+        assert_equal "satisfied", check.fetch("status")
+        assert_empty row.reload.payload.fetch("reviews")
+        assert_equal "draft", profile.reload.onboarding_state
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          delete sign_out_path
+          login(@owner)
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          delete sign_out_path
+          login(make_test_client("guided-http-inventory-client@example.test"))
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  end
 end

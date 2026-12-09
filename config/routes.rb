@@ -125,6 +125,7 @@ Rails.application.routes.draw do
   post "/workspace/practice/discovery/recover", to: "owner_setup#recover_discovery", as: :recover_owner_discovery
   post "/workspace/practice/discovery/evidence/extract", to: "owner_setup#extract_discovery_evidence", as: :extract_owner_discovery_evidence
   post "/workspace/practice/discovery/evidence/apply", to: "owner_setup#apply_discovery_evidence", as: :apply_owner_discovery_evidence
+  post "/workspace/practice/discovery/inventory/confirm", to: "owner_setup#confirm_discovery_inventory", as: :confirm_owner_discovery_inventory
   post "/workspace/practice/discovery/generate", to: "owner_setup#generate_discovery", as: :generate_owner_discovery
 
   # RC055.1f: owner-only, consented and reviewable AI draft generator.

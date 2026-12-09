@@ -1,5 +1,22 @@
 ru:
   wa_profile_discovery:
+    inventory:
+      title: "Профессиональные реестры"
+      confirmed: "Подтверждён"
+      pending: "Требует проверки"
+      sources: "Источники: %{count}"
+      select_sources: "Выберите от 1 до %{count} сохранённых ответов."
+      preview: "Проверить состав"
+      change_sources: "Изменить источники"
+      confirm: "Подтвердить реестр"
+      confirm_message: "Подтвердить полный состав реестра (%{count} записей). Без списания, утверждения профиля или публикации."
+      saved: "Реестр подтверждён."
+      no_sources: "Нет сохранённых ответов для этого реестра."
+      kinds:
+        profession: "Профессии"
+        skill: "Навыки"
+        case: "Кейсы"
+        service: "Услуги"
     evidence:
       title: "Профессиональные факты"
       extract: "Извлечь факты с ИИ"
@@ -95,6 +112,23 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    inventory:
+      title: "Professional inventories"
+      confirmed: "Confirmed"
+      pending: "Needs review"
+      sources: "Sources: %{count}"
+      select_sources: "Select 1 to %{count} saved answers."
+      preview: "Review inventory"
+      change_sources: "Change sources"
+      confirm: "Confirm inventory"
+      confirm_message: "Confirm the complete inventory (%{count} records). No charge, profile approval or publication."
+      saved: "Inventory confirmed."
+      no_sources: "No saved answers for this inventory."
+      kinds:
+        profession: "Professions"
+        skill: "Skills"
+        case: "Cases"
+        service: "Services"
     evidence:
       title: "Professional facts"
       extract: "Extract facts with AI"
@@ -190,6 +224,23 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    inventory:
+      title: "Մասնագիտական գրանցամատյաններ"
+      confirmed: "Հաստատված է"
+      pending: "Պահանջում է ստուգում"
+      sources: "Աղբյուրներ՝ %{count}"
+      select_sources: "Ընտրեք 1-ից %{count} պահպանված պատասխան։"
+      preview: "Ստուգել կազմը"
+      change_sources: "Փոխել աղբյուրները"
+      confirm: "Հաստատել գրանցամատյանը"
+      confirm_message: "Հաստատել գրանցամատյանի ամբողջ կազմը (%{count} գրառում)։ Առանց վճարի, պրոֆիլի հաստատման կամ հրապարակման։"
+      saved: "Գրանցամատյանը հաստատված է։"
+      no_sources: "Այս գրանցամատյանի համար պահպանված պատասխաններ չկան։"
+      kinds:
+        profession: "Մասնագիտություններ"
+        skill: "Հմտություններ"
+        case: "Դեպքեր"
+        service: "Ծառայություններ"
     evidence:
       title: "Մասնագիտական փաստեր"
       extract: "Առանձնացնել փաստերը ԱԲ-ով"
@@ -285,6 +336,23 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    inventory:
+      title: "Registros profesionales"
+      confirmed: "Confirmado"
+      pending: "Requiere revisión"
+      sources: "Fuentes: %{count}"
+      select_sources: "Selecciona entre 1 y %{count} respuestas guardadas."
+      preview: "Revisar el registro"
+      change_sources: "Cambiar fuentes"
+      confirm: "Confirmar registro"
+      confirm_message: "Confirma el registro completo (%{count} elementos). Sin cobro, aprobación del perfil ni publicación."
+      saved: "Registro confirmado."
+      no_sources: "No hay respuestas guardadas para este registro."
+      kinds:
+        profession: "Profesiones"
+        skill: "Habilidades"
+        case: "Casos"
+        service: "Servicios"
     evidence:
       title: "Hechos profesionales"
       extract: "Extraer hechos con IA"

@@ -282,6 +282,18 @@ class OwnerSetupController < ApplicationController
     redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.evidence.invalid")
   end
 
+  def confirm_discovery_inventory
+    binding = inventory_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+
+    discovery_service.confirm_adaptive_inventory!(**binding, expected_digest: params[:expected_digest], confirmation: true)
+    redirect_to inventory_destination(binding[:kind]), status: :see_other,
+      notice: t("wa_profile_discovery.inventory.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to inventory_destination(binding[:kind]), status: :see_other,
+      alert: t("wa_profile_discovery.evidence.invalid")
+  end
+
   def cabinet
     @snapshot = @profile.approved_snapshot
     @answered_count = @profile.completed_sections
@@ -356,6 +368,67 @@ class OwnerSetupController < ApplicationController
     flash.now[:alert] = t("wa_profile_discovery.evidence.invalid")
   end
 
+  def inventory_question_ids(value)
+    return unless value.is_a?(Array) && value.size.between?(1, GuidedDiscovery::EvidenceReview::MAX_REFS) &&
+      value.all? { |id| id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) } &&
+      value.uniq == value
+    value.sort
+  end
+
+  def inventory_binding
+    kind = params[:inventory_kind]
+    revision = discovery_base_revision
+    ids = params[:inventory_entity_ids]
+    questions = inventory_question_ids(params[:inventory_question_ids])
+    source = params[:source_digest]
+    return unless GuidedDiscovery::Quality::INVENTORIES.value?(kind) && revision&.positive? &&
+      source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
+      ids.is_a?(Array) && ids.any? && ids.uniq == ids &&
+      ids.all? { |id| id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) } && questions
+
+    { source_digest: source, base_revision: revision, kind: kind, entity_ids: ids.sort, question_ids: questions }
+  end
+
+  def inventory_destination(kind)
+    owner_practice_path(workflow: "profile_discovery", review: 1, inventory_kind: kind)
+  end
+
+  # This is a private, read-only selector. The service reconstructs and
+  # validates the whole registry and every source at preview and apply.
+  def load_adaptive_inventory
+    entities = @discovery.dig("plan", "entities")
+    @discovery_inventory_groups = GuidedDiscovery::Quality::INVENTORIES.filter_map do |field, kind|
+      members = entities.select { |entity| entity.fetch("kind") == kind }
+      next if members.empty?
+
+      criterion = "#{GuidedDiscovery::Quality::ENTITY_FIELDS.fetch(kind).first}:#{field}"
+      cards = @discovery_questions.select do |card|
+        card["criterion_id"] == criterion && @discovery_answers.key?(card.fetch("id"))
+      end
+      check = @discovery_quality.fetch("checks").find { |row| row.fetch("id") == criterion }
+      { kind: kind, members: members, cards: cards, confirmed: check&.fetch("status") == "satisfied" }
+    end
+    return unless params[:inventory_kind].present?
+
+    raise ActiveRecord::RecordNotFound if params[:evidence_question_id].present?
+    @discovery_inventory_group = @discovery_inventory_groups.find { |group| group[:kind] == params[:inventory_kind] }
+    raise ActiveRecord::RecordNotFound unless @discovery_inventory_group
+    return unless params[:inventory_preview] == "1"
+
+    @discovery_inventory_selected = inventory_question_ids(params[:inventory_question_ids])
+    unless @discovery_inventory_selected
+      flash.now[:alert] = t("wa_profile_discovery.inventory.select_sources", count: GuidedDiscovery::EvidenceReview::MAX_REFS)
+      return
+    end
+    @discovery_inventory_preview = discovery_service.preview_adaptive_inventory!(
+      source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
+      kind: @discovery_inventory_group.fetch(:kind),
+      entity_ids: @discovery_inventory_group.fetch(:members).map { |entity| entity.fetch("id") },
+      question_ids: @discovery_inventory_selected)
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    flash.now[:alert] = t("wa_profile_discovery.evidence.invalid")
+  end
+
   def discovery_base_revision
     raw = params[:base_revision]
     version = Integer(raw.to_s, 10, exception: false)
@@ -418,7 +491,10 @@ class OwnerSetupController < ApplicationController
     end
     return unless @discovery["state"] == "draft"
     if params[:review] == "1" && question_id.blank?
-      load_adaptive_evidence if @discovery_adaptive
+      if @discovery_adaptive
+        load_adaptive_inventory
+        load_adaptive_evidence unless @discovery_inventory_group
+      end
       return
     end
     requested = question_id.presence || @discovery.dig("progress", "next_question_id")
