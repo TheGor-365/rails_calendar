@@ -1,0 +1,191 @@
+require "test_helper"
+require_relative "../../support/owner_service_catalogue_test_data"
+
+class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
+  include OwnerServiceCatalogueTestData
+  Generation = OwnerIntelligence::AdaptiveOpportunityGeneration
+  Discovery = OwnerIntelligence::ProfessionalDiscovery
+
+  setup do
+    @owner = make_test_owner("adaptive-opportunity@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @discovery = Discovery.new(owner: @owner, profile: @profile)
+    @digest = @discovery.read.fetch("source_digest")
+    @discovery.append_round!(source_digest: @digest, base_revision: 0, locale: "en", proposal: { "questions" => [
+      { "text" => "What work do you perform?", "multiple" => false, "options" => ["Photography", "Tailoring"], "source_ids" => [] },
+      { "text" => "What communication channel?", "multiple" => false, "options" => ["Email", "Phone"], "source_ids" => [] }
+    ] })
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @discovery.start_adaptive!(source_digest: @digest, base_revision: row.version, locale: "en", confirmation: true)
+    row = @discovery.register_adaptive_entities!(source_digest: @digest, base_revision: row.version,
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] }], confirmation: true)
+    @skill = row.payload.fetch("entities").sole.fetch("id")
+    @prefix = "hard_skills:skill:#{@skill}:"
+    candidates = { "level" => "independent", "autonomy" => "independent", "willingness" => "actively_offer" }.map do |field, value|
+      { "criterion_id" => @prefix + field, "proposed_state" => "confirmed", "value" => value, "reason" => nil, "source_ids" => ["Q-1"] }
+    end
+    draft = @discovery.preview_evidence!(source_digest: @digest, base_revision: row.version, candidates: candidates).fetch("draft")
+    @row = @discovery.save_adaptive_review!(source_digest: @digest, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    @service = Generation.new(owner: @owner, profile: @profile)
+    @old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+  end
+
+  teardown do
+    ENV["XAI_API_KEY"] = @old_key
+  end
+
+  def args
+    { source_digest: @digest, base_revision: @row.version, skill_ids: [@skill] }
+  end
+
+  def proposal
+    { "services" => [{ "label" => "Studio portraits", "skill_ids" => [@skill],
+      "criterion_ids" => %w[level autonomy willingness].map { |field| @prefix + field },
+      "client_problem" => "Needs a portrait", "outcome" => "Proposed portraits", "scope" => "One subject",
+      "acceptance" => "Agree selection", "prerequisites" => ["Studio access"], "exclusions" => [],
+      "inputs" => ["Brief"], "deliverables" => ["Portrait images"] }] }
+  end
+
+  def mock_provider(result, requests, before_response: nil)
+    response = Struct.new(:code, :body).new("200", JSON.generate(
+      status: "completed", id: "response-opportunity-fictional",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) do |req|
+      requests << JSON.parse(req.body)
+      before_response&.call
+      response
+    end
+    Generation.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) { yield }
+    end
+  end
+
+  test "one exact charge and free replay recovery without domain mutation" do
+    requests = []
+    preview = nil
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+      mock_provider(proposal, requests) do
+        assert_equal "available", @service.attempt_state(**args)
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: "true") }
+        assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+          preview = @service.generate!(**args, paid_consent: true)
+          assert_equal preview, @service.generate!(**args, paid_consent: true)
+        end
+      end
+      Generation.stub(:enabled?, false) do
+        Net::HTTP.stub(:start, ->(*) { flunk "Recovery must not call provider" }) do
+          assert_equal "recoverable", @service.attempt_state(**args)
+          assert_equal preview, @service.recover!(**args)
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal false, requests.first.fetch("store")
+    assert_equal [], requests.first.fetch("tools")
+    assert_equal Generation::VERSION, requests.first.dig("text", "format", "name")
+    assert_equal "proposed", preview.fetch("services").sole.fetch("state")
+    refute preview.fetch("publication_allowed")
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    refute entry.result.key?("input")
+  end
+
+  test "unrelated revision recovers identical relevant input with new binding without recharging" do
+    requests = []
+    original = nil
+    mock_provider(proposal, requests) { original = @service.generate!(**args, paid_consent: true) }
+    entry = @profile.ai_spend_entries.sole
+    stored = entry.result.deep_dup
+    row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version,
+      question_id: "Q-2", selected: ["O-2"], note: "")
+    current = args.merge(base_revision: row.version)
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        recovered = @service.recover!(**current)
+        refute_equal original.fetch("digest"), recovered.fetch("digest")
+        assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
+        assert_equal recovered, @service.generate!(**current, paid_consent: true)
+        assert_raises(Discovery::Conflict) { @service.recover!(**args) }
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal stored, entry.reload.result
+  end
+
+  test "invalid completed result is accounted without storing or retrying invalid proposal" do
+    requests = []
+    invalid = { "services" => [proposal.fetch("services").sole.merge("skill_ids" => ["foreign"])] }
+    mock_provider(invalid, requests) do
+      assert_difference "AiSpendEntry.count", 1 do
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+      assert_equal "invalid_result", @service.attempt_state(**args)
+      assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      assert_raises(Generation::Unavailable) { @service.recover!(**args) }
+    end
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    refute entry.result.key?("proposal")
+    assert_equal 1, requests.size
+  end
+
+  test "timeout blocks fresh requests and both other adaptive operations" do
+    Generation.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { raise Timeout::Error }) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+      assert_equal "uncertain", @service.attempt_state(**args)
+      Net::HTTP.stub(:start, ->(*) { flunk "Uncertain charge must not retry" }) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+    end
+    assert_equal "uncertain", @profile.ai_spend_entries.sole.status
+    discovery = OwnerIntelligence::AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+    extraction = OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: @owner, profile: @profile)
+    assert discovery.send(:unresolved?)
+    assert extraction.send(:unresolved?)
+  end
+
+  test "empty settled result is no change and disabled provider or foreign owner cannot charge" do
+    requests = []
+    assert_no_difference "AiSpendEntry.count" do
+      Generation.stub(:enabled?, false) do
+        assert_equal "provider_off", @service.attempt_state(**args)
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+      assert_raises(ActiveRecord::RecordNotFound) do
+        Generation.new(owner: make_test_owner("foreign-opportunity-generation@example.test"), profile: @profile)
+      end
+    end
+    mock_provider({ "services" => [] }, requests) do
+      result = @service.generate!(**args, paid_consent: true)
+      assert_equal "no_change", result.fetch("state")
+      assert_equal result, @service.recover!(**args)
+      assert_equal result, @service.generate!(**args, paid_consent: true)
+    end
+    assert_equal 1, requests.size
+  end
+
+  test "revision change during network settles original charge and cannot attach stale preview" do
+    requests = []
+    row = nil
+    mock_provider(proposal, requests, before_response: -> {
+      row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version,
+        question_id: "Q-2", selected: ["O-2"], note: "")
+    }) do
+      assert_raises(Discovery::Conflict) { @service.generate!(**args, paid_consent: true) }
+    end
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    assert_equal 1, requests.size
+    assert_equal entry.request_digest, @service.recover!(**args.merge(base_revision: row.version)).dig("recovered_from", "request_digest")
+  end
+end

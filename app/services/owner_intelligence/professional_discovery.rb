@@ -120,25 +120,49 @@ module OwnerIntelligence
     # Internal bounded opportunity protocol. Resolve all inputs from the
     # current owner revision; preview cannot apply, publish or reserve spend.
     def adaptive_opportunity_context!(source_digest:, base_revision:, skill_ids:)
+      GuidedDiscovery::OpportunityContext.build(**adaptive_opportunity_basis!(
+        source_digest: source_digest, base_revision: base_revision, skill_ids: skill_ids))
+    rescue GuidedDiscovery::OpportunityContext::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # Trusted server-only basis; never transmit the full plan to a provider.
+    def adaptive_opportunity_basis!(source_digest:, base_revision:, skill_ids:)
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)
         require_adaptive!(row)
-        GuidedDiscovery::OpportunityContext.build(plan: row.payload, sources: adaptive_sources(context, row),
-          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest, skill_ids: skill_ids)
+        { plan: row.payload, sources: adaptive_sources(context, row), source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest, skill_ids: skill_ids }
       end
-    rescue GuidedDiscovery::OpportunityContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
+    # Rebuild the original paid input from its immutable owner revision.
+    def historical_adaptive_opportunity_basis!(source_digest:, base_revision:, skill_ids:)
+      scoped do |context, current|
+        check_source!(context, current, source_digest)
+        require_adaptive!(current)
+        unless base_revision.is_a?(Integer) && base_revision.positive? && base_revision <= current.version
+          raise Conflict, "Invalid historical opportunity revision"
+        end
+        row = @profile.professional_discovery_revisions.find_by(version: base_revision, author_id: @owner.id)
+        unless row && row.source_digest == source_digest && row.expected_digest == row.digest
+          raise Conflict, "Historical opportunity source changed"
+        end
+        require_adaptive!(row)
+        { plan: row.payload, sources: adaptive_sources(context, row), source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest, skill_ids: skill_ids }
+      end
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
       raise Invalid, error.message
     end
 
     def preview_adaptive_opportunities!(source_digest:, base_revision:, skill_ids:, expected_digest:, proposal:)
-      scoped do |context, row|
-        check_current!(context, row, source_digest, base_revision)
-        require_adaptive!(row)
-        GuidedDiscovery::OpportunityContext.preview(plan: row.payload, sources: adaptive_sources(context, row),
-          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
-          skill_ids: skill_ids, expected_digest: expected_digest, proposal: proposal)
-      end
-    rescue GuidedDiscovery::OpportunityContext::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      GuidedDiscovery::OpportunityContext.preview(**adaptive_opportunity_basis!(
+        source_digest: source_digest, base_revision: base_revision, skill_ids: skill_ids),
+        expected_digest: expected_digest, proposal: proposal)
+    rescue GuidedDiscovery::OpportunityContext::Invalid => error
       raise Invalid, error.message
     end
 
