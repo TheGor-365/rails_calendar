@@ -156,7 +156,7 @@ module OwnerIntelligence
     end
 
     def unresolved?
-      @profile.ai_spend_entries.where(operation: [VERSION, AdaptiveEvidenceExtraction::VERSION, AdaptiveOpportunityGeneration::VERSION],
+      @profile.ai_spend_entries.where(operation: [VERSION, AdaptiveEvidenceExtraction::VERSION, AdaptiveOpportunityGeneration::VERSION, AdaptivePortfolioFaqGeneration::VERSION],
         project_intake_id: nil, invitation_draft_session_id: nil, status: %w[reserved uncertain]).exists?
     end
 

@@ -33,18 +33,18 @@ module OwnerIntelligence
       @discovery = ProfessionalDiscovery.new(owner: owner, profile: profile)
     end
 
-    def generate!(source_digest:, base_revision:, skill_ids:, paid_consent:)
+    def generate!(source_digest:, base_revision:, paid_consent:, **selection)
       entry = nil
       fresh = false
       raise Unavailable unless paid_consent == true && self.class.enabled?
-      args = { source_digest: source_digest, base_revision: base_revision, skill_ids: skill_ids }
+      args = { source_digest: source_digest, base_revision: base_revision, **selection }
       prepared = nil
       @profile.with_lock do
         prepared = prepare(**args)
         entry = settled_entry(prepared)
         unless entry
           raise Unavailable, "Previous adaptive charge requires reconciliation" if unresolved?
-          entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: VERSION,
+          entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: self.class::VERSION,
             model: Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
         end
       end
@@ -57,7 +57,7 @@ module OwnerIntelligence
         begin
           proposal = parse_proposal(raw)
           validate!(prepared, proposal)
-        rescue CONTEXT::Invalid, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError
+        rescue self.class::CONTEXT::Invalid, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError
           # Completed envelope has known usage even if proposal is invalid.
           AiSpendLedger.settle!(entry: entry, response: raw,
             result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result" })
@@ -74,7 +74,7 @@ module OwnerIntelligence
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid
       AiSpendLedger.uncertain!(entry: entry) if fresh && entry&.persisted? && entry.status == "reserved"
       raise
-    rescue CONTEXT::Invalid, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked, AiSpendLedger::Unavailable,
+    rescue self.class::CONTEXT::Invalid, AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked, AiSpendLedger::Unavailable,
         Net::HTTPError, Timeout::Error, IOError, SystemCallError, OpenSSL::SSL::SSLError,
         SocketError, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError, Unavailable => error
       AiSpendLedger.uncertain!(entry: entry) if fresh && entry&.persisted? && entry.status == "reserved"
@@ -82,16 +82,16 @@ module OwnerIntelligence
       raise Unavailable, "Adaptive opportunity generation unavailable"
     end
 
-    def attempt_state(source_digest:, base_revision:, skill_ids:)
+    def attempt_state(source_digest:, base_revision:, **selection)
       @profile.with_lock do
-        prepared = prepare(source_digest: source_digest, base_revision: base_revision, skill_ids: skill_ids)
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, **selection)
         entry = scope.find_by(request_digest: prepared.fetch(:fingerprint))
         if entry
           return entry.status unless entry.status == "settled"
           begin
             preview!(entry, prepared)
             return "recoverable"
-          rescue Unavailable, CONTEXT::Invalid, ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid,
+          rescue Unavailable, self.class::CONTEXT::Invalid, ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid,
               KeyError, TypeError, ArgumentError
             return "invalid_result"
           end
@@ -102,20 +102,20 @@ module OwnerIntelligence
       end
     rescue ProfessionalDiscovery::Conflict
       "stale"
-    rescue ProfessionalDiscovery::Invalid, CONTEXT::Invalid, Unavailable
+    rescue ProfessionalDiscovery::Invalid, self.class::CONTEXT::Invalid, Unavailable
       "unavailable"
     end
 
     # Free recovery, including unchanged relevant input at a newer revision.
     # Never accept the proposal or an arbitrary ledger ID from a caller.
-    def recover!(source_digest:, base_revision:, skill_ids:)
+    def recover!(source_digest:, base_revision:, **selection)
       @profile.with_lock do
-        prepared = prepare(source_digest: source_digest, base_revision: base_revision, skill_ids: skill_ids)
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, **selection)
         entry = settled_entry(prepared)
         raise Unavailable, "No recoverable opportunity result" unless entry
         preview!(entry, prepared)
       end
-    rescue CONTEXT::Invalid, KeyError, TypeError, ArgumentError
+    rescue self.class::CONTEXT::Invalid, KeyError, TypeError, ArgumentError
       raise Unavailable, "Invalid stored opportunity"
     end
 
@@ -140,7 +140,7 @@ module OwnerIntelligence
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, identity,
         SYSTEM, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { basis: basis, packet: packet, schema: schema, binding: binding, fingerprint: fingerprint }
-    rescue CONTEXT::Invalid => error
+    rescue self.class::CONTEXT::Invalid => error
       raise ProfessionalDiscovery::Invalid, error.message
     end
 
@@ -164,12 +164,12 @@ module OwnerIntelligence
     end
 
     def scope
-      @profile.ai_spend_entries.where(operation: VERSION, model: Grok::MODEL,
+      @profile.ai_spend_entries.where(operation: self.class::VERSION, model: Grok::MODEL,
         project_intake_id: nil, invitation_draft_session_id: nil)
     end
 
     def unresolved?
-      @profile.ai_spend_entries.where(operation: [VERSION, AdaptiveDiscoveryGeneration::VERSION, AdaptiveEvidenceExtraction::VERSION],
+      @profile.ai_spend_entries.where(operation: [AdaptiveOpportunityGeneration::VERSION, AdaptivePortfolioFaqGeneration::VERSION, AdaptiveDiscoveryGeneration::VERSION, AdaptiveEvidenceExtraction::VERSION],
         project_intake_id: nil, invitation_draft_session_id: nil, status: %w[reserved uncertain]).exists?
     end
 
@@ -191,11 +191,9 @@ module OwnerIntelligence
       if old == prepared.fetch(:binding)
         return validate!(prepared, stored.fetch("proposal"))
       end
-      original = prepare_basis(@discovery.historical_adaptive_opportunity_basis!(
-        source_digest: prepared.fetch(:binding).fetch("source_digest"), base_revision: old.fetch("base_revision"),
-        skill_ids: prepared.fetch(:binding).fetch("skill_ids")))
+      original = prepare_basis(historical_basis(prepared, old))
       unless old == original.fetch(:binding) && entry.request_digest == original.fetch(:fingerprint) &&
-          original.fetch(:packet).fetch("input") == prepared.fetch(:packet).fetch("input")
+          provider_input(original) == provider_input(prepared)
         raise Unavailable, "Opportunity history changed"
       end
       validate!(original, stored.fetch("proposal"))
@@ -205,15 +203,25 @@ module OwnerIntelligence
       body.merge("digest" => GuidedDiscovery::Plan.digest(body))
     end
 
+    def historical_basis(prepared, old)
+      @discovery.historical_adaptive_opportunity_basis!(
+        source_digest: prepared.fetch(:binding).fetch("source_digest"), base_revision: old.fetch("base_revision"),
+        skill_ids: prepared.fetch(:binding).fetch("skill_ids"))
+    end
+
+    def provider_input(prepared)
+      prepared.fetch(:provider_input) { prepared.fetch(:packet).fetch("input") }
+    end
+
     def request(prepared)
       endpoint = Grok::ENDPOINT
       req = Net::HTTP::Post.new(endpoint.request_uri)
       req["Authorization"] = "Bearer #{ENV.fetch('XAI_API_KEY')}"
       req["Content-Type"] = "application/json"
       req.body = JSON.generate(model: Grok::MODEL, store: false, tools: [],
-        max_output_tokens: MAX_OUTPUT_TOKENS,
-        input: [{ role: "system", content: SYSTEM }, { role: "user", content: prepared.fetch(:packet).fetch("input") }],
-        text: { format: { type: "json_schema", name: VERSION, schema: prepared.fetch(:schema), strict: true } })
+        max_output_tokens: self.class::MAX_OUTPUT_TOKENS,
+        input: [{ role: "system", content: self.class::SYSTEM }, { role: "user", content: provider_input(prepared) }],
+        text: { format: { type: "json_schema", name: self.class::VERSION, schema: prepared.fetch(:schema), strict: true } })
       response = Net::HTTP.start(endpoint.host, endpoint.port, use_ssl: true,
         open_timeout: 8, read_timeout: 45) { |http| http.request(req) }
       raise Unavailable unless response.code == "200" && response.body.bytesize <= 128_000

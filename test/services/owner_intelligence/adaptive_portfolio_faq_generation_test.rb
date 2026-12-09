@@ -1,0 +1,167 @@
+require "test_helper"
+require_relative "../../support/owner_service_catalogue_test_data"
+
+class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
+  include OwnerServiceCatalogueTestData
+  Generation = OwnerIntelligence::AdaptivePortfolioFaqGeneration
+  Discovery = OwnerIntelligence::ProfessionalDiscovery
+
+  setup do
+    @owner = make_test_owner("portfolio-faq-generation@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @discovery = Discovery.new(owner: @owner, profile: @profile)
+    @digest = @discovery.read.fetch("source_digest")
+    @discovery.append_round!(source_digest: @digest, base_revision: 0, locale: "en", proposal: { "questions" => [
+      { "text" => "Which professional work?", "multiple" => false, "options" => ["Tailoring", "Photography"], "source_ids" => [] },
+      { "text" => "Which channel?", "multiple" => false, "options" => ["Email", "Phone"], "source_ids" => [] }
+    ] })
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @discovery.start_adaptive!(source_digest: @digest, base_revision: row.version, locale: "en", confirmation: true)
+    row = @discovery.register_adaptive_entities!(source_digest: @digest, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "PRIVATE_CASE_CANARY", "source_ids" => ["Q-1"] },
+        { "kind" => "service", "label" => "PRIVATE_SERVICE_CANARY", "source_ids" => ["Q-1"] }])
+    @case = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "case" }.fetch("id")
+    @service_id = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "service" }.fetch("id")
+    @criterion = "services:service:#{@service_id}:pricing"
+    @row = review(row, [
+      fact("portfolio:case:#{@case}:contribution", "PRIVATE_CONTRIBUTION_CANARY"),
+      fact(@criterion, nil, "quote_only", "PRIVATE_PRICE_CANARY"),
+      fact("consultation:faq", "PRIVATE_MANUAL_FAQ_CANARY")
+    ])
+    @service = Generation.new(owner: @owner, profile: @profile)
+    @old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+  end
+
+  teardown do
+    ENV["XAI_API_KEY"] = @old_key
+  end
+
+  def fact(id, value, state = "confirmed", reason = nil)
+    { "criterion_id" => id, "proposed_state" => state, "value" => value, "reason" => reason, "source_ids" => ["Q-1"] }
+  end
+
+  def review(row, candidates)
+    draft = @discovery.preview_evidence!(source_digest: @digest, base_revision: row.version, candidates: candidates).fetch("draft")
+    @discovery.save_adaptive_review!(source_digest: @digest, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+  end
+
+  def args
+    { source_digest: @digest, base_revision: @row.version, case_ids: [@case], service_ids: [@service_id], policy_ids: [] }
+  end
+
+  def proposal
+    { "case_ids" => ["C1"], "faq" => [{ "question" => "How is the price determined?", "service_id" => "S1", "criterion_ids" => ["F1"] }] }
+  end
+
+  def mock_provider(result, requests)
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "response-portfolio-faq-fictional",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    Generation.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) { yield }
+    end
+  end
+
+  test "metadata only one paid operation and free exact recovery attaches canonical facts privately" do
+    requests = []
+    result = nil
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+      mock_provider(proposal, requests) do
+        assert_equal "available", @service.attempt_state(**args)
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: "true") }
+        assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+          result = @service.generate!(**args, paid_consent: true)
+          assert_equal result, @service.generate!(**args, paid_consent: true)
+        end
+      end
+      Generation.stub(:enabled?, false) do
+        Net::HTTP.stub(:start, ->(*) { flunk "Recovery must not call provider" }) do
+          assert_equal "recoverable", @service.attempt_state(**args)
+          assert_equal result, @service.recover!(**args)
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    request = requests.sole
+    refute_includes request.to_json, "PRIVATE_"
+    refute_includes request.to_json, @case
+    refute_includes request.to_json, @service_id
+    assert_equal Generation::VERSION, request.dig("text", "format", "name")
+    assert_equal false, request.fetch("store")
+    assert_equal [], request.fetch("tools")
+    assert_equal @case, result.fetch("cases").sole.fetch("case_id")
+    assert_equal "evidence_gap", result.fetch("cases").sole.fetch("state")
+    assert_equal "PRIVATE_PRICE_CANARY", result.fetch("faq").sole.fetch("answer_facts").sole.fetch("reason")
+    assert_equal "PRIVATE_MANUAL_FAQ_CANARY", result.dig("existing_faq", "value")
+    refute result.fetch("publication_allowed")
+    entry = @profile.ai_spend_entries.sole
+    assert_equal Generation::VERSION, entry.operation
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    refute_includes entry.result.to_json, "PRIVATE_"
+  end
+
+  test "unchanged private content recovers across unrelated revisions without another charge" do
+    requests = []
+    result = nil
+    mock_provider(proposal, requests) { result = @service.generate!(**args, paid_consent: true) }
+    row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version,
+      question_id: "Q-2", selected: ["O-2"], note: "")
+    current = args.merge(base_revision: row.version)
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      recovered = @service.recover!(**current)
+      refute_equal result.fetch("digest"), recovered.fetch("digest")
+      assert_equal @profile.ai_spend_entries.sole.request_digest, recovered.dig("recovered_from", "request_digest")
+    end
+    assert_equal 1, requests.size
+  end
+
+  test "foreign aliases are billed as invalid without replay or persistence" do
+    requests = []
+    bad = proposal.merge("case_ids" => ["C999"])
+    mock_provider(bad, requests) do
+      assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      assert_equal "invalid_result", @service.attempt_state(**args)
+      assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+    end
+    assert_equal 1, requests.size
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    refute entry.result.key?("proposal")
+  end
+
+  test "denied rights with no FAQ target never charge and foreign owner is rejected" do
+    @row = review(@row, [fact("portfolio:case:#{@case}:sharing_rights", nil, "excluded", "No permission")])
+    scoped = args.merge(service_ids: [])
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      Generation.stub(:enabled?, true) do
+        Net::HTTP.stub(:start, ->(*) { flunk "No eligible targets must not call provider" }) do
+          assert_equal "unavailable", @service.attempt_state(**scoped)
+          assert_raises(Discovery::Invalid) { @service.generate!(**scoped, paid_consent: true) }
+        end
+      end
+      assert_raises(ActiveRecord::RecordNotFound) { Generation.new(owner: make_test_owner("foreign-pf-generation@example.test"), profile: @profile) }
+    end
+  end
+
+  test "uncertain portfolio FAQ charge blocks other adaptive operations" do
+    Generation.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { raise Timeout::Error }) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+      assert_equal "uncertain", @service.attempt_state(**args)
+      Net::HTTP.stub(:start, ->(*) { flunk "Uncertain charge must not retry" }) do
+        assert_raises(Generation::Unavailable) { @service.generate!(**args, paid_consent: true) }
+      end
+    end
+    [OwnerIntelligence::AdaptiveOpportunityGeneration, OwnerIntelligence::AdaptiveDiscoveryGeneration,
+      OwnerIntelligence::AdaptiveEvidenceExtraction].each do |klass|
+      assert klass.new(owner: @owner, profile: @profile).send(:unresolved?)
+    end
+  end
+end
