@@ -393,6 +393,48 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Explicit owner-only lifecycle commands; no caller-supplied candidate content.
+    def replace_adaptive_commercial_candidate!(source_digest:, base_revision:, candidate_id:, expected_candidate_digest:,
+      review_request_digest:, expected_replacement_digest:, confirmation:)
+      unless confirmation == true && candidate_id.is_a?(String) && candidate_id.length.between?(1, 200) &&
+          [expected_candidate_digest, review_request_digest, expected_replacement_digest].all? { |value|
+            value.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(value) }
+        raise Invalid, "Explicit commercial replacement required"
+      end
+      adaptive_change!(source_digest, base_revision, "commercial_candidate_replace",
+          [candidate_id, expected_candidate_digest, review_request_digest, expected_replacement_digest]) do |row, _sources|
+        review = row.payload.fetch("commercial_reviews", {})[review_request_digest]
+        unless review && review["actor_id"] == @owner.id &&
+            review.dig("decisions", candidate_id)&.values_at("decision", "outcome", "candidate_digest") ==
+              ["accept", "existing_preserved", expected_replacement_digest]
+          raise Invalid, "No matching reviewed replacement"
+        end
+        preview = CommercialCandidateHandoff.new(owner: @owner, profile: @profile).recover(
+          review_request_digest, review.fetch("operation"), source_digest, base_revision)
+        raise Invalid, "Replacement is no longer current" unless preview
+        GuidedDiscovery::CommercialReview.replace(plan: row.payload, preview: preview, candidate_id: candidate_id,
+          expected_candidate_digest: expected_candidate_digest, review_request_digest: review_request_digest,
+          expected_replacement_digest: expected_replacement_digest, actor_id: @owner.id, source_digest: source_digest,
+          base_revision: base_revision, revision_digest: row.digest)
+      end
+    rescue GuidedDiscovery::CommercialReview::Invalid => error
+      raise Invalid, error.message
+    end
+
+    def revoke_adaptive_commercial_candidate!(source_digest:, base_revision:, candidate_id:, expected_candidate_digest:, confirmation:)
+      unless confirmation == true && candidate_id.is_a?(String) && candidate_id.length.between?(1, 200) &&
+          expected_candidate_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_candidate_digest)
+        raise Invalid, "Explicit commercial revocation required"
+      end
+      adaptive_change!(source_digest, base_revision, "commercial_candidate_revoke", [candidate_id, expected_candidate_digest]) do |row, _sources|
+        GuidedDiscovery::CommercialReview.revoke(plan: row.payload, candidate_id: candidate_id,
+          expected_candidate_digest: expected_candidate_digest, actor_id: @owner.id, source_digest: source_digest,
+          base_revision: base_revision, revision_digest: row.digest)
+      end
+    rescue GuidedDiscovery::CommercialReview::Invalid => error
+      raise Invalid, error.message
+    end
+
     # The UI may display this exact digest for a separate whole-registry
     # confirmation. Preview itself does not approve facts or incur spend.
     def preview_adaptive_inventory!(source_digest:, base_revision:, kind:, entity_ids:, question_ids:)

@@ -57,4 +57,48 @@ class GuidedDiscoveryCommercialReviewTest < ActiveSupport::TestCase
     assert_equal "no_change_reviewed", empty.dig("commercial_reviews", "a" * 64, "state")
     assert_raises(Review::Invalid) { apply(@plan, settled([row.merge("publication_allowed" => true)])) }
   end
+
+  test "explicit replacement preserves prior review and validates the lifecycle proof" do
+    first = apply
+    id = "OP-test"
+    old = first.fetch("commercial_candidates").fetch(id)
+    result = settled([row("Revised scope")], request: "b" * 64)
+    reviewed = apply(first, result)
+    fresh = result.fetch("preview").fetch("services").sole
+    args = { plan: reviewed, preview: result.fetch("preview"), candidate_id: id,
+      expected_candidate_digest: old.fetch("candidate_digest"), review_request_digest: "b" * 64,
+      expected_replacement_digest: Plan.digest(fresh), actor_id: 7, source_digest: "c" * 64,
+      base_revision: 6, revision_digest: "e" * 64 }
+    assert_raises(Review::Invalid) { Review.replace(**args.merge(expected_candidate_digest: "f" * 64)) }
+    assert_raises(Review::Invalid) { Review.replace(**args.merge(expected_replacement_digest: "f" * 64)) }
+    assert_raises(Review::Invalid) { Review.replace(**args.merge(actor_id: 8)) }
+    updated = Review.replace(**args)
+    retained = updated.fetch("commercial_candidates").fetch(id)
+    assert_equal fresh, retained.fetch("candidate")
+    assert_equal reviewed.fetch("commercial_reviews"), updated.fetch("commercial_reviews")
+    assert_equal old, reviewed.fetch("commercial_candidates").fetch(id)
+    assert Review.retention_valid?(updated, id, retained, 7)
+    refute Review.retention_valid?(updated.merge("commercial_candidate_replacements" => {}), id, retained, 7)
+    assert_raises(Review::Invalid) { Review.replace(**args.merge(plan: updated)) }
+  end
+
+  test "explicit revocation leaves immutable review and prevents silent restoration" do
+    first = apply
+    id = "OP-test"
+    old = first.fetch("commercial_candidates").fetch(id)
+    args = { plan: first, candidate_id: id, expected_candidate_digest: old.fetch("candidate_digest"),
+      actor_id: 7, source_digest: "c" * 64, base_revision: 5, revision_digest: "e" * 64 }
+    assert_raises(Review::Invalid) { Review.revoke(**args.merge(expected_candidate_digest: "f" * 64)) }
+    assert_raises(Review::Invalid) { Review.revoke(**args.merge(actor_id: 8)) }
+    updated = Review.revoke(**args)
+    assert_empty updated.fetch("commercial_candidates")
+    assert_equal first.fetch("commercial_reviews"), updated.fetch("commercial_reviews")
+    assert_equal old, first.fetch("commercial_candidates").fetch(id)
+    event = updated.fetch("commercial_candidate_revocations").fetch(id)
+    assert_equal Plan.digest(event.except("digest")), event.fetch("digest")
+    assert_equal old.fetch("candidate_digest"), event.fetch("previous_candidate_digest")
+    later = apply(updated, settled([row("Changed again")], request: "b" * 64))
+    assert_empty later.fetch("commercial_candidates")
+    assert_equal "revocation_preserved", later.dig("commercial_reviews", "b" * 64, "decisions", id, "outcome")
+  end
 end

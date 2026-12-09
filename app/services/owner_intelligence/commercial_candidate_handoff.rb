@@ -31,18 +31,7 @@ module OwnerIntelligence
         group = retained.fetch("group")
         candidate = retained.fetch("candidate")
         digest = retained.fetch("candidate_digest")
-        decision = review.fetch("decisions").fetch(id)
-        unless review.fetch("actor_id") == @owner.id &&
-            review.fetch("version") == GuidedDiscovery::CommercialReview::VERSION &&
-            GuidedDiscovery::CommercialReview::KINDS.fetch(review.fetch("operation")).include?(group) &&
-            retained.values_at("source_digest", "base_revision", "revision_digest") ==
-              review.values_at("source_digest", "base_revision", "revision_digest") &&
-            retained.fetch("state") == "private_reviewed_candidate" &&
-            retained.fetch("publication_allowed") == false &&
-            candidate.fetch("id") == id && candidate.fetch("visibility") == "private" &&
-            candidate.fetch("publication_allowed") == false &&
-            decision.values_at("decision", "outcome", "candidate_digest") == ["accept", "retained", digest] &&
-            GuidedDiscovery::Plan.digest(candidate) == digest
+        unless GuidedDiscovery::CommercialReview.retention_valid?(plan, id, retained, @owner.id)
           raise Invalid, "Commercial review integrity failure"
         end
 
@@ -78,8 +67,7 @@ module OwnerIntelligence
       raise Invalid, "Invalid commercial handoff: #{error.class}"
     end
 
-    private
-
+    # Internal exact-ledger revalidation, shared by handoff and replacement.
     def recover(request, operation, source_digest, base_revision)
       entry = @profile.ai_spend_entries.find_by(request_digest: request, operation: operation,
         status: "settled", model: Grok::MODEL, project_intake_id: nil, invitation_draft_session_id: nil)

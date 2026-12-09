@@ -266,4 +266,36 @@ class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
     end
     assert_equal 1, requests.size
   end
+
+  test "revocation is explicit immutable replay safe and prevents handoff without provider access" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.generate!(**args, paid_consent: true) }
+    id = preview.fetch("services").sole.fetch("id")
+    reviewed = @discovery.apply_adaptive_commercial_review!(
+      **args.except(:skill_ids), kind: "services", selection: { "skill_ids" => [@skill] },
+      expected_digest: preview.fetch("digest"), decisions: { id => "accept" }, confirmation: true)
+    retained = reviewed.payload.fetch("commercial_candidates").fetch(id)
+    command = { source_digest: @digest, base_revision: reviewed.version, candidate_id: id,
+      expected_candidate_digest: retained.fetch("candidate_digest"), confirmation: true }
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Revocation must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          assert_raises(Discovery::Invalid) { @discovery.revoke_adaptive_commercial_candidate!(**command.merge(confirmation: false)) }
+          assert_raises(Discovery::Invalid) { @discovery.revoke_adaptive_commercial_candidate!(**command.merge(expected_candidate_digest: "f" * 64)) }
+          assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+            revoked = @discovery.revoke_adaptive_commercial_candidate!(**command)
+            assert_equal revoked.id, @discovery.revoke_adaptive_commercial_candidate!(**command).id
+            assert_empty revoked.payload.fetch("commercial_candidates")
+            assert_equal reviewed.payload.fetch("commercial_reviews"), revoked.payload.fetch("commercial_reviews")
+            assert_equal retained, reviewed.reload.payload.fetch("commercial_candidates").fetch(id)
+            assert_raises(Discovery::Invalid) do
+              @discovery.adaptive_commercial_handoff!(source_digest: @digest, base_revision: revoked.version, candidate_ids: [id])
+            end
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+  end
 end
