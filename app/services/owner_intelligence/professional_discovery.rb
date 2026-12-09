@@ -146,6 +146,28 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Internal historical packet reconstruction for the paid adapter only.
+    # Current owner and professional source must still match; never recover
+    # across a changed source digest or accept historical browser payloads.
+    def historical_adaptive_extraction_basis!(source_digest:, base_revision:, question_ids:)
+      scoped do |context, current|
+        check_source!(context, current, source_digest)
+        require_adaptive!(current)
+        unless base_revision.is_a?(Integer) && base_revision.positive? && base_revision <= current.version
+          raise Conflict, "Invalid historical extraction revision"
+        end
+        row = @profile.professional_discovery_revisions.find_by(version: base_revision, author_id: @owner.id)
+        unless row && row.source_digest == source_digest && row.expected_digest == row.digest
+          raise Conflict, "Historical extraction source changed"
+        end
+        require_adaptive!(row)
+        { plan: row.payload, sources: adaptive_sources(context, row), source_revision: row.version,
+          source_digest: source_digest, revision_digest: row.digest, question_ids: question_ids }
+      end
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     def preview_adaptive_extraction!(source_digest:, base_revision:, question_ids:, expected_digest:, proposal:)
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)
@@ -199,6 +221,9 @@ module OwnerIntelligence
           "revision_digest" => row.digest, "actor_id" => @owner.id,
           "answer_refs" => question_ids.sort.map { |id| { "id" => id, "digest" => sources.fetch(id).fetch("digest") } },
           "decisions" => GuidedDiscovery::Plan.canonical(decisions) }
+        if preview.key?("recovered_from")
+          reviews.fetch(packet_digest)["recovered_from"] = preview.fetch("recovered_from")
+        end
         candidate.merge("extraction_reviews" => reviews)
       end
     rescue AdaptiveEvidenceExtraction::Unavailable

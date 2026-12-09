@@ -47,9 +47,10 @@ module OwnerIntelligence
         prepared = prepare(**args)
         # A settled result is recoverable even if a different operation has
         # an unresolved charge. Only a new paid attempt needs this guard.
+        raise Unavailable, "Previously reviewed answer requires no new extraction" if prepared.fetch(:review_state)
         entry = settled_entry(prepared)
         unless entry
-          raise Unavailable, "Previously reviewed answer requires no new extraction" if prepared.fetch(:review_state)
+          raise Unavailable, "Previous extraction requires recovery or reconciliation" if previous_attempt(prepared)
           raise Unavailable, "Previous adaptive charge requires reconciliation" if unresolved?
           entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: VERSION,
             model: Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
@@ -76,6 +77,7 @@ module OwnerIntelligence
       @profile.with_lock do
         current = prepare(**args)
         raise Unavailable, "Extraction context changed" unless current.fetch(:fingerprint) == prepared.fetch(:fingerprint)
+        raise Unavailable, "Previously reviewed answer" if current.fetch(:review_state)
         preview!(entry, current)
       end
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid
@@ -94,6 +96,7 @@ module OwnerIntelligence
     def attempt_state(source_digest:, base_revision:, question_ids:)
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+        return prepared.fetch(:review_state) if prepared.fetch(:review_state)
         entry = scope.find_by(request_digest: prepared.fetch(:fingerprint))
         if entry
           return entry.status unless entry.status == "settled"
@@ -105,7 +108,8 @@ module OwnerIntelligence
           end
         end
         return "historical" if AiSpendCarryforward.exists?(request_digest: prepared.fetch(:fingerprint))
-        return prepared.fetch(:review_state) if prepared.fetch(:review_state)
+        previous = previous_attempt(prepared)
+        return previous.fetch(:state) if previous
         return "blocked" if unresolved?
         self.class.enabled? ? "available" : "provider_off"
       end
@@ -118,9 +122,12 @@ module OwnerIntelligence
     def recover!(source_digest:, base_revision:, question_ids:)
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+        raise Unavailable, "Previously reviewed answer" if prepared.fetch(:review_state)
         entry = settled_entry(prepared)
-        raise Unavailable, "No recoverable extraction" unless entry
-        preview!(entry, prepared)
+        return preview!(entry, prepared) if entry
+        previous = previous_attempt(prepared)
+        raise Unavailable, "No recoverable extraction" unless previous && previous.fetch(:state) == "recoverable_previous"
+        previous.fetch(:preview)
       end
     rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
       raise Unavailable, "Invalid stored extraction"
@@ -131,6 +138,10 @@ module OwnerIntelligence
     def prepare(source_digest:, base_revision:, question_ids:)
       basis = @discovery.adaptive_extraction_basis!(source_digest: source_digest,
         base_revision: base_revision, question_ids: question_ids)
+      prepare_basis(basis)
+    end
+
+    def prepare_basis(basis)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
       rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
@@ -140,7 +151,7 @@ module OwnerIntelligence
       rows = context.fetch("answers")
       schema = schema_for(rows)
       binding = { "version" => VERSION, "packet_digest" => packet.fetch("digest"),
-        "source_digest" => source_digest, "base_revision" => base_revision,
+        "source_digest" => basis.fetch(:source_digest), "base_revision" => basis.fetch(:source_revision),
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
         "locale" => context.fetch("locale") }
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
@@ -164,6 +175,74 @@ module OwnerIntelligence
       end
       return nil if count.zero?
       count == rows.size ? "reviewed" : "reviewed_overlap"
+    end
+
+    # Only same-source historical settlements with overlapping answer IDs
+    # are considered. Rebuild their original packet from immutable revisions;
+    # a stored result or caller-provided ID alone is not authority.
+    MAX_PREVIOUS_ATTEMPTS = 100
+
+    def previous_attempt(prepared)
+      binding = prepared.fetch(:binding)
+      current_rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+      current_refs = current_rows.map { |row| row.fetch("answer").values_at("id", "digest") }.to_set
+      candidates = scope.where(status: "settled").where.not(request_digest: prepared.fetch(:fingerprint))
+      candidates = candidates.where("result @> CAST(? AS jsonb)", JSON.generate(
+        "binding" => { "source_digest" => binding.fetch("source_digest") }))
+      matches = binding.fetch("question_ids").map do |id|
+        candidates.where("result @> CAST(? AS jsonb)", JSON.generate("binding" => { "question_ids" => [id] }))
+      end.reduce { |left, right| left.or(right) }
+      entries = matches.order(:id).limit(MAX_PREVIOUS_ATTEMPTS + 1).to_a
+      return { state: "reconciliation_required" } if entries.size > MAX_PREVIOUS_ATTEMPTS
+
+      recoverable = []
+      overlap = false
+      invalid = false
+      entries.each do |entry|
+        stored = entry.result
+        old_binding = stored.fetch("binding")
+        old_basis = @discovery.historical_adaptive_extraction_basis!(
+          source_digest: binding.fetch("source_digest"), base_revision: old_binding.fetch("base_revision"),
+          question_ids: old_binding.fetch("question_ids"))
+        original = prepare_basis(old_basis)
+        unless old_binding == original.fetch(:binding) && entry.request_digest == original.fetch(:fingerprint)
+          return { state: "reconciliation_required" }
+        end
+        old_rows = JSON.parse(original.fetch(:packet).fetch("input")).fetch("answers")
+        old_refs = old_rows.map { |row| row.fetch("answer").values_at("id", "digest") }.to_set
+        next if (current_refs & old_refs).empty?
+        if original.fetch(:packet).fetch("input") != prepared.fetch(:packet).fetch("input")
+          overlap = true
+          next
+        end
+        unless stored["outcome"] == "preview"
+          invalid = true
+          next
+        end
+        begin
+          preview!(entry, original)
+          current = validate!(prepared, stored.fetch("proposal"))
+        rescue Unavailable, GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
+          invalid = true
+          next
+        end
+        # New exact-current preview, explicit historical lineage. Never
+        # change the paid request fingerprint or its settled accounting.
+        body = current.except("digest").merge("recovered_from" => {
+          "request_digest" => entry.request_digest,
+          "packet_digest" => old_binding.fetch("packet_digest"),
+          "base_revision" => old_binding.fetch("base_revision"),
+          "revision_digest" => old_binding.fetch("revision_digest") })
+        recoverable << body.merge("digest" => GuidedDiscovery::Plan.digest(body))
+      end
+      return { state: "reconciliation_required" } if recoverable.size > 1
+      return { state: "recoverable_previous", preview: recoverable.sole } if recoverable.one?
+      return { state: "pending_overlap" } if overlap
+      return { state: "invalid_result" } if invalid
+      nil
+    rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid,
+        GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError, ArgumentError
+      { state: "reconciliation_required" }
     end
 
     def schema_for(rows)

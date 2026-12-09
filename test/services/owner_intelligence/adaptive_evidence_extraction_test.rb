@@ -104,6 +104,96 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal "draft", @profile.reload.onboarding_state
   end
 
+  test "settled unreviewed extraction recovers across unrelated revisions with fresh explicit review and no second charge" do
+    requests = []
+    original = nil
+    mock_provider(proposal, requests) { original = @service.extract!(**args, paid_consent: true) }
+    entry = @profile.ai_spend_entries.sole
+    original_result = entry.result.deep_dup
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: @row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] != "identity:professions" }
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "What additional professional evidence is available?", "multiple" => false,
+        "options" => ["Available", "Not available"], "source_ids" => [] }] })
+    row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    fresh = args.merge(base_revision: row.version)
+    mixed = fresh.merge(question_ids: ["Q-1", "Q-2"])
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+        assert_equal "recoverable_previous", @service.attempt_state(**fresh)
+        assert_equal "pending_overlap", @service.attempt_state(**mixed)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**fresh, paid_consent: true) }
+        assert_raises(Extraction::Unavailable) { @service.extract!(**mixed, paid_consent: true) }
+        assert_raises(Extraction::Unavailable) { @service.recover!(**mixed) }
+      end
+    end
+    recovered = nil
+    applied = nil
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Historical recovery must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            recovered = @service.recover!(**fresh)
+            assert_equal recovered, @service.recover!(**fresh)
+            refute_equal original.fetch("digest"), recovered.fetch("digest")
+            assert_equal row.digest, recovered.dig("draft", "revision_digest")
+            assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
+            assert_equal original.fetch("packet_digest"), recovered.dig("recovered_from", "packet_digest")
+            assert_empty row.reload.payload.fetch("entities")
+            decisions = { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" }
+            assert_raises(Discovery::Conflict) do
+              @discovery.apply_adaptive_extraction!(**fresh, expected_digest: original.fetch("digest"), decisions: decisions, confirmation: true)
+            end
+          end
+          decisions = { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" }
+          review = fresh.merge(expected_digest: recovered.fetch("digest"), decisions: decisions, confirmation: true)
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            applied = @discovery.apply_adaptive_extraction!(**review)
+            assert_equal applied.id, @discovery.apply_adaptive_extraction!(**review).id
+          end
+          record = applied.payload.fetch("extraction_reviews").fetch(recovered.fetch("packet_digest"))
+          assert_equal recovered.fetch("recovered_from"), record.fetch("recovered_from")
+          assert_equal "Photographer", applied.payload.fetch("entities").sole.fetch("label")
+          assert_equal "reviewed", @service.attempt_state(**fresh.merge(base_revision: applied.version))
+        end
+      end
+    end
+    assert_equal original_result, entry.reload.result
+    assert_equal 100_000, entry.charged_ticks
+    assert_equal 1, requests.size
+  end
+
+  test "prior invalid settled extraction cannot charge unchanged answers again but corrected answers can be processed" do
+    requests = []
+    bad = proposal
+    bad.fetch("entities").first["source_ids"] = ["Q-999"]
+    mock_provider(bad, requests) { assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) } }
+    packet = @discovery.adaptive_provider_context!(source_digest: @digest, base_revision: @row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] != "identity:professions" }
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which additional work is possible?", "multiple" => false,
+        "options" => ["Available", "Not available"], "source_ids" => [] }] })
+    fresh = args.merge(base_revision: row.version)
+    mock_provider(proposal, requests) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_equal "invalid_result", @service.attempt_state(**fresh)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**fresh, paid_consent: true) }
+        assert_raises(Extraction::Unavailable) { @service.recover!(**fresh) }
+      end
+      changed = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
+        question_id: "Q-1", selected: ["O-2"], note: "")
+      corrected = args.merge(base_revision: changed.version)
+      assert_equal "available", @service.attempt_state(**corrected)
+      assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+        @service.extract!(**corrected, paid_consent: true)
+      end
+    end
+    assert_equal 2, requests.size
+  end
+
   test "invalid semantic proposal retains actual cost but is not recoverable" do
     requests = []
     bad = proposal
