@@ -775,12 +775,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     path = workflow(commercial: "portfolio_faq", **selection.reject { |_key, ids| ids.empty? })
     adapter = OwnerIntelligence::AdaptivePortfolioFaqGeneration
     proposal = { "case_ids" => ["C1"], "faq" => [{ "question" => "How is the price determined?", "service_id" => "S1", "criterion_ids" => ["F1"] }] }
-    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-pf",
+    provider_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-pf",
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
       usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
     requests = []
     http = Object.new
-    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); provider_response }
     old_key = ENV["XAI_API_KEY"]
     ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
     adapter.stub(:enabled?, true) do
