@@ -1,5 +1,39 @@
 ru:
   wa_profile_discovery:
+    evidence:
+      title: "Профессиональные факты"
+      extract: "Извлечь факты с ИИ"
+      accept: "Принять"
+      reject: "Отклонить"
+      apply: "Сохранить решения"
+      apply_confirm: "Сохранить выбранные решения без списания. Это не утверждение профиля и не публикация."
+      saved: "Решения сохранены."
+      invalid: "Результат недоступен или изменился. Проверьте текущую версию и предыдущий запрос."
+      recovered: "Предыдущий результат, ревизия %{revision}."
+      omitted: "Исключено ответов: %{count}."
+      empty: "Нет предложений для подтверждения."
+      reviewed: "Проверено"
+      price_minor: "%{amount} мин. денежных единиц %{currency} / %{unit}"
+      proposed_state: "Предлагаемый статус: %{state}"
+      kinds:
+        profession: "Профессия"
+        skill: "Навык"
+        case: "Кейс"
+        service: "Услуга"
+      states:
+        confirmed: "Подтверждено"
+        supported: "Подкреплено доказательством"
+        excluded: "Исключено"
+        quote_only: "По запросу"
+        not_applicable: "Не применимо"
+        unknown: "Неизвестно"
+        delegated: "Делегировано"
+      units:
+        hour: "час"
+        day: "день"
+        project: "проект"
+        package: "пакет"
+        consultation: "консультация"
     adaptive:
       start: "Перейти к оценке качества данных"
       start_confirm: "Сохранённые ответы и история останутся. Ответы не станут подтверждёнными фактами автоматически. Переход бесплатный."
@@ -61,6 +95,40 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    evidence:
+      title: "Professional facts"
+      extract: "Extract facts with AI"
+      accept: "Accept"
+      reject: "Reject"
+      apply: "Save decisions"
+      apply_confirm: "Save selected decisions without charge. This does not approve the profile or publish anything."
+      saved: "Decisions saved."
+      invalid: "Result unavailable or changed. Check the current revision and previous request."
+      recovered: "Previous result, revision %{revision}."
+      omitted: "Omitted answers: %{count}."
+      empty: "No proposals to confirm."
+      reviewed: "Reviewed"
+      price_minor: "%{amount} minor units of %{currency} / %{unit}"
+      proposed_state: "Proposed state: %{state}"
+      kinds:
+        profession: "Profession"
+        skill: "Skill"
+        case: "Case"
+        service: "Service"
+      states:
+        confirmed: "Confirmed"
+        supported: "Supported"
+        excluded: "Excluded"
+        quote_only: "Quote only"
+        not_applicable: "Not applicable"
+        unknown: "Unknown"
+        delegated: "Delegated"
+      units:
+        hour: "hour"
+        day: "day"
+        project: "project"
+        package: "package"
+        consultation: "consultation"
     adaptive:
       start: "Switch to data-quality discovery"
       start_confirm: "Saved answers and history remain. Answers do not automatically become confirmed facts. No charge."
@@ -122,6 +190,40 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    evidence:
+      title: "Մասնագիտական փաստեր"
+      extract: "Առանձնացնել փաստերը ԱԲ-ով"
+      accept: "Ընդունել"
+      reject: "Մերժել"
+      apply: "Պահպանել որոշումները"
+      apply_confirm: "Պահպանել ընտրված որոշումները առանց վճարի։ Սա պրոֆիլի հաստատում կամ հրապարակում չէ։"
+      saved: "Որոշումները պահպանվել են։"
+      invalid: "Արդյունքն անհասանելի է կամ փոխվել է։ Ստուգեք ընթացիկ տարբերակն ու նախորդ հարցումը։"
+      recovered: "Նախորդ արդյունք՝ տարբերակ %{revision}։"
+      omitted: "Բաց թողնված պատասխաններ՝ %{count}։"
+      empty: "Հաստատման առաջարկներ չկան։"
+      reviewed: "Վերանայված է"
+      price_minor: "%{amount} փոքր դրամական միավոր %{currency} / %{unit}"
+      proposed_state: "Առաջարկվող վիճակ՝ %{state}"
+      kinds:
+        profession: "Մասնագիտություն"
+        skill: "Հմտություն"
+        case: "Օրինակ"
+        service: "Ծառայություն"
+      states:
+        confirmed: "Հաստատված"
+        supported: "Ապացույցով հիմնավորված"
+        excluded: "Բացառված"
+        quote_only: "Ըստ հարցման"
+        not_applicable: "Կիրառելի չէ"
+        unknown: "Անհայտ"
+        delegated: "Պատվիրակված"
+      units:
+        hour: "ժամ"
+        day: "օր"
+        project: "նախագիծ"
+        package: "փաթեթ"
+        consultation: "խորհրդատվություն"
     adaptive:
       start: "Անցնել տվյալների որակի գնահատմանը"
       start_confirm: "Պահված պատասխաններն ու պատմությունը կմնան։ Պատասխաններն ինքնաբերաբար հաստատված փաստեր չեն դառնա։ Առանց վճարի։"
@@ -183,6 +285,40 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    evidence:
+      title: "Hechos profesionales"
+      extract: "Extraer hechos con IA"
+      accept: "Aceptar"
+      reject: "Rechazar"
+      apply: "Guardar decisiones"
+      apply_confirm: "Guardar las decisiones seleccionadas sin coste. No se aprueba el perfil ni se publica nada."
+      saved: "Decisiones guardadas."
+      invalid: "Resultado no disponible o modificado. Revisa la revisión actual y la solicitud anterior."
+      recovered: "Resultado anterior, revisión %{revision}."
+      omitted: "Respuestas omitidas: %{count}."
+      empty: "No hay propuestas para confirmar."
+      reviewed: "Revisado"
+      price_minor: "%{amount} unidades monetarias menores de %{currency} / %{unit}"
+      proposed_state: "Estado propuesto: %{state}"
+      kinds:
+        profession: "Profesión"
+        skill: "Competencia"
+        case: "Caso"
+        service: "Servicio"
+      states:
+        confirmed: "Confirmado"
+        supported: "Respaldado"
+        excluded: "Excluido"
+        quote_only: "Solo presupuesto"
+        not_applicable: "No aplicable"
+        unknown: "Desconocido"
+        delegated: "Delegado"
+      units:
+        hour: "hora"
+        day: "día"
+        project: "proyecto"
+        package: "paquete"
+        consultation: "consulta"
     adaptive:
       start: "Pasar a la evaluación de calidad de datos"
       start_confirm: "Se conservan las respuestas y el historial. Las respuestas no se convierten automáticamente en hechos confirmados. Sin coste."

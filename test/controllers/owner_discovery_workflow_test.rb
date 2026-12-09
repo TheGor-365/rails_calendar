@@ -322,4 +322,87 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       assert_redirected_to sign_in_path
     end
   end
+
+  test "adaptive extraction HTTP review is free on GET and registers only explicitly accepted proposals" do
+    owner = make_test_owner("guided-http-extraction@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-1"], note: "")
+    login(owner)
+    path = workflow(review: 1, evidence_question_id: "Q-1")
+    args = { source_digest: digest, base_revision: row.version, evidence_question_id: "Q-1" }
+    proposal = { "candidates" => [], "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }] }
+    provider_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-extraction",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |_req| provider_response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter = OwnerIntelligence::AdaptiveEvidenceExtraction
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-evidence-extract-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          post extract_owner_discovery_evidence_path, params: args
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post extract_owner_discovery_evidence_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery and review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-evidence-apply-form fieldset[data-evidence-candidate]", count: 1
+          assert_select "#adaptive-evidence-apply-form input[type=radio][checked]", count: 0
+          assert_select "#adaptive-evidence-apply-form input[name=proposal]", count: 0
+          preview = adapter.new(owner: owner, profile: profile).recover!(source_digest: digest, base_revision: row.version, question_ids: ["Q-1"])
+          id = preview.fetch("entity_proposals").sole.fetch("id")
+          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1", decisions: { id => "accept" })
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review.merge(decisions: { "forged" => "accept" })
+            assert_response :unprocessable_entity
+            post apply_owner_discovery_evidence_path, params: review.merge(decisions: { "P-#{'f' * 64}" => "accept" })
+            assert_redirected_to path
+            post apply_owner_discovery_evidence_path, params: review.merge(expected_digest: "f" * 64)
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+          end
+          assert_equal "Photographer", discovery.read.dig("plan", "entities").sole.fetch("label")
+          assert_empty row.reload.payload.fetch("entities")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+          end
+          delete sign_out_path
+          login(make_test_client("guided-http-extraction-client@example.test"))
+          post apply_owner_discovery_evidence_path, params: review
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
 end

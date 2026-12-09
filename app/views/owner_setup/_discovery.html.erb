@@ -166,7 +166,10 @@
       </div>
     </details>
   <% end %>
-  <% if @discovery_generate_available && !@discovery_question %>
+  <% if @discovery_evidence_cards.present? %>
+    <%= render "owner_setup/adaptive_evidence" %>
+  <% end %>
+  <% if @discovery_generate_available && !@discovery_question && !@discovery_evidence_card %>
     <div class="mt-3">
       <p class="rc-hint"><%= t("wa_profile_discovery.generation_consent") %></p>
       <%= form_with url: generate_owner_discovery_path, method: :post, id: "profile-discovery-generate-form" do %>
@@ -177,7 +180,7 @@
               class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("wa_profile_discovery.generation_consent") } %>
       <% end %>
     </div>
-  <% elsif @discovery_recoverable && !@discovery_question %>
+  <% elsif @discovery_recoverable && !@discovery_question && !@discovery_evidence_card %>
     <div class="mt-3">
       <p class="rc-hint"><%= t("wa_profile_discovery.recover_hint") %></p>
       <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.recover")), recover_owner_discovery_path,

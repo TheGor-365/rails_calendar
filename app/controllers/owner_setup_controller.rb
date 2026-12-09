@@ -248,6 +248,40 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.generation_blocked")
   end
 
+  # The ledger, not the browser, supplies the exact proposal.
+  def extract_discovery_evidence
+    binding = evidence_binding
+    return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
+    adapter = discovery_extraction
+    unless adapter.attempt_state(**binding) == "available"
+      return redirect_to evidence_destination(binding), status: :see_other,
+        alert: t("wa_profile_discovery.generation_blocked")
+    end
+    adapter.extract!(**binding, paid_consent: true)
+    redirect_to evidence_destination(binding), status: :see_other, flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::AdaptiveEvidenceExtraction::Unavailable
+    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.generation_blocked")
+  end
+
+  def apply_discovery_evidence
+    binding = evidence_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+    raw = params[:decisions]
+    return head :unprocessable_entity unless raw.nil? || raw.is_a?(ActionController::Parameters)
+    decisions = raw ? raw.each_pair.to_h : {}
+    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::EvidenceReview::MAX_BATCH + GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH
+    return head :unprocessable_entity unless decisions.keys.all? { |id| id.match?(/\A[FP]-[0-9a-f]{64}\z/) } &&
+      decisions.values.all? { |decision| %w[accept reject].include?(decision) }
+    allowed = params.permit(:expected_digest, :recovery_request_digest)
+    discovery_service.apply_adaptive_extraction!(**binding, expected_digest: allowed[:expected_digest],
+      recovery_request_digest: allowed[:recovery_request_digest].presence, decisions: decisions, confirmation: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery", review: 1), status: :see_other,
+      notice: t("wa_profile_discovery.evidence.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.evidence.invalid")
+  end
+
   def cabinet
     @snapshot = @profile.approved_snapshot
     @answered_count = @profile.completed_sections
@@ -281,6 +315,45 @@ class OwnerSetupController < ApplicationController
   def discovery_generation(state)
     adapter = adaptive_discovery?(state) ? OwnerIntelligence::AdaptiveDiscoveryGeneration : OwnerIntelligence::DiscoveryGeneration
     adapter.new(owner: current_user, profile: @profile)
+  end
+
+  def discovery_extraction
+    OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: current_user, profile: @profile)
+  end
+
+  # One classified answer per UI selection; backend batch protocol is unchanged.
+  def evidence_binding
+    id = params[:evidence_question_id]
+    revision = discovery_base_revision
+    return unless id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) && revision && revision.positive?
+    { source_digest: params[:source_digest], base_revision: revision, question_ids: [id] }
+  end
+
+  def evidence_destination(binding)
+    owner_practice_path(workflow: "profile_discovery", review: 1,
+      evidence_question_id: binding&.dig(:question_ids, 0))
+  end
+
+  def load_adaptive_evidence
+    @discovery_evidence_cards = @discovery_questions.select do |card|
+      card["criterion_id"].present? && @discovery_answers.key?(card.fetch("id"))
+    end
+    return if params[:evidence_question_id].blank?
+    @discovery_evidence_card = @discovery_evidence_cards.find { |card| card.fetch("id") == params[:evidence_question_id] }
+    raise ActiveRecord::RecordNotFound unless @discovery_evidence_card
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
+      question_ids: [@discovery_evidence_card.fetch("id")] }
+    adapter = discovery_extraction
+    @discovery_evidence_state = adapter.attempt_state(**binding)
+    selected = params[:evidence_request_digest]
+    if %w[recoverable recoverable_previous].include?(@discovery_evidence_state)
+      @discovery_evidence_preview = adapter.recover!(**binding, recovery_request_digest: selected.presence)
+    elsif @discovery_evidence_state == "reconciliation_required"
+      @discovery_evidence_options = adapter.recovery_options!(**binding)
+      @discovery_evidence_preview = adapter.recover!(**binding, recovery_request_digest: selected) if selected.present?
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::AdaptiveEvidenceExtraction::Unavailable
+    flash.now[:alert] = t("wa_profile_discovery.evidence.invalid")
   end
 
   def discovery_base_revision
@@ -344,7 +417,10 @@ class OwnerSetupController < ApplicationController
       end
     end
     return unless @discovery["state"] == "draft"
-    return if params[:review] == "1" && question_id.blank?
+    if params[:review] == "1" && question_id.blank?
+      load_adaptive_evidence if @discovery_adaptive
+      return
+    end
     requested = question_id.presence || @discovery.dig("progress", "next_question_id")
     @discovery_question = @discovery_questions.find { |card| card.fetch("id") == requested }
   end
