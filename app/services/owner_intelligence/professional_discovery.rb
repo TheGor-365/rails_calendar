@@ -393,6 +393,29 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Read-only exact replacement preview. Run the same pure transition as
+    # apply under the current owner/profile lock, without persisting it.
+    def preview_adaptive_commercial_replacement!(source_digest:, base_revision:, candidate_id:, review_request_digest:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        retained = row.payload.fetch("commercial_candidates", {})[candidate_id]
+        digest = row.payload.dig("commercial_reviews", review_request_digest, "decisions", candidate_id, "candidate_digest")
+        unless retained && digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(digest)
+          raise Invalid, "No matching reviewed replacement"
+        end
+        old_digest = retained.fetch("candidate_digest")
+        updated = commercial_replacement_plan!(row, source_digest, base_revision, candidate_id,
+          old_digest, review_request_digest, digest)
+        replacement = updated.fetch("commercial_candidates").fetch(candidate_id)
+        { "candidate_id" => candidate_id, "kind" => replacement.fetch("group"),
+          "expected_candidate_digest" => old_digest, "review_request_digest" => review_request_digest,
+          "expected_replacement_digest" => digest, "candidate" => replacement.fetch("candidate") }
+      end
+    rescue GuidedDiscovery::CommercialReview::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Explicit owner-only lifecycle commands; no caller-supplied candidate content.
     def replace_adaptive_commercial_candidate!(source_digest:, base_revision:, candidate_id:, expected_candidate_digest:,
       review_request_digest:, expected_replacement_digest:, confirmation:)
@@ -403,19 +426,8 @@ module OwnerIntelligence
       end
       adaptive_change!(source_digest, base_revision, "commercial_candidate_replace",
           [candidate_id, expected_candidate_digest, review_request_digest, expected_replacement_digest]) do |row, _sources|
-        review = row.payload.fetch("commercial_reviews", {})[review_request_digest]
-        unless review && review["actor_id"] == @owner.id &&
-            review.dig("decisions", candidate_id)&.values_at("decision", "outcome", "candidate_digest") ==
-              ["accept", "existing_preserved", expected_replacement_digest]
-          raise Invalid, "No matching reviewed replacement"
-        end
-        preview = CommercialCandidateHandoff.new(owner: @owner, profile: @profile).recover(
-          review_request_digest, review.fetch("operation"), source_digest, base_revision)
-        raise Invalid, "Replacement is no longer current" unless preview
-        GuidedDiscovery::CommercialReview.replace(plan: row.payload, preview: preview, candidate_id: candidate_id,
-          expected_candidate_digest: expected_candidate_digest, review_request_digest: review_request_digest,
-          expected_replacement_digest: expected_replacement_digest, actor_id: @owner.id, source_digest: source_digest,
-          base_revision: base_revision, revision_digest: row.digest)
+        commercial_replacement_plan!(row, source_digest, base_revision, candidate_id,
+          expected_candidate_digest, review_request_digest, expected_replacement_digest)
       end
     rescue GuidedDiscovery::CommercialReview::Invalid => error
       raise Invalid, error.message
@@ -642,6 +654,23 @@ module OwnerIntelligence
     end
 
     private
+
+    def commercial_replacement_plan!(row, source_digest, base_revision, candidate_id,
+      expected_candidate_digest, review_request_digest, expected_replacement_digest)
+      review = row.payload.fetch("commercial_reviews", {})[review_request_digest]
+      unless review && review["actor_id"] == @owner.id &&
+          review.dig("decisions", candidate_id)&.values_at("decision", "outcome", "candidate_digest") ==
+            ["accept", "existing_preserved", expected_replacement_digest]
+        raise Invalid, "No matching reviewed replacement"
+      end
+      preview = CommercialCandidateHandoff.new(owner: @owner, profile: @profile).recover(
+        review_request_digest, review.fetch("operation"), source_digest, base_revision)
+      raise Invalid, "Replacement is no longer current" unless preview
+      GuidedDiscovery::CommercialReview.replace(plan: row.payload, preview: preview, candidate_id: candidate_id,
+        expected_candidate_digest: expected_candidate_digest, review_request_digest: review_request_digest,
+        expected_replacement_digest: expected_replacement_digest, actor_id: @owner.id, source_digest: source_digest,
+        base_revision: base_revision, revision_digest: row.digest)
+    end
 
     def check_stale_adaptive!(context, row, source_digest, base_revision)
       require_adaptive!(row)

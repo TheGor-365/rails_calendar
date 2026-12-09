@@ -654,17 +654,23 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
     row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
     row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version,
-      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] }], confirmation: true)
-    skill = row.payload.fetch("entities").sole.fetch("id")
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] },
+        { "kind" => "skill", "label" => "Studio setup", "source_ids" => ["Q-1"] }], confirmation: true)
+    skills = row.payload.fetch("entities").index_by { |entity| entity.fetch("label") }
+    skill = skills.fetch("Portrait lighting").fetch("id")
+    other_skill = skills.fetch("Studio setup").fetch("id")
     prefix = "hard_skills:skill:#{skill}:"
     candidates = { "level" => "independent", "autonomy" => "independent", "willingness" => "actively_offer" }.map do |field, value|
       { "criterion_id" => prefix + field, "proposed_state" => "confirmed", "value" => value, "reason" => nil, "source_ids" => ["Q-1"] }
     end
+    candidates += candidates.map { |candidate| candidate.merge("criterion_id" => candidate.fetch("criterion_id").sub(skill, other_skill)) }
     draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
     row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
       expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
     args = { source_digest: @source, base_revision: row.version, skill_ids: [skill] }
     path = workflow(commercial: "services", skill_ids: [skill])
+    second_args = args.merge(skill_ids: [skill, other_skill].sort)
+    second_path = workflow(commercial: "services", skill_ids: second_args.fetch(:skill_ids))
     adapter = OwnerIntelligence::AdaptiveOpportunityGeneration
     requests = []
     proposal = { "services" => [{ "label" => "Studio portraits", "skill_ids" => [skill],
@@ -684,7 +690,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
           get workflow(commercial: "services")
           assert_response :success
-          assert_select "#adaptive-opportunity-select-form input[type=checkbox]", count: 1
+          assert_select "#adaptive-opportunity-select-form input[type=checkbox]", count: 2
           assert_select "#adaptive-opportunity-select-form input[checked]", count: 0
           get path
           assert_response :success
@@ -704,9 +710,18 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_redirected_to path
           end
         end
+        revised_proposal = { "services" => [proposal.fetch("services").sole.merge("scope" => "Two portrait sessions")] }
+        revised_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-opportunity-replacement",
+          output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(revised_proposal) }] }],
+          usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+        http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); revised_response }
+        assert_difference "AiSpendEntry.count", 1 do
+          post generate_owner_discovery_opportunities_path, params: second_args.merge(paid_consent: "1")
+          assert_redirected_to second_path
+        end
       end
     end
-    assert_equal 1, requests.size
+    assert_equal 2, requests.size
     adapter.stub(:enabled?, false) do
       Net::HTTP.stub(:start, ->(*) { flunk "Recovery/review must not call provider" }) do
         assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
@@ -738,7 +753,57 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           end
           list_path = workflow(commercial: "candidates")
           detail_path = workflow(commercial: "candidates", candidate_id: id)
+          before_replace = @service.read
+          old = before_replace.dig("plan", "commercial_candidates", id)
+          replacement_args = second_args.merge(base_revision: before_replace.fetch("revision"))
+          settled = adapter.new(owner: @owner, profile: @profile).recover_for_review!(**replacement_args)
+          replacement = settled.fetch("preview").fetch("services").sole
+          assert_equal id, replacement.fetch("id")
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_opportunities_path, params: replacement_args.merge(
+              expected_digest: settled.dig("preview", "digest"), decisions: { id => "accept" }, confirmation: "1")
+            assert_redirected_to second_path
+          end
+          reviewed = @service.read
+          request = settled.fetch("request_digest")
+          assert_equal old, reviewed.dig("plan", "commercial_candidates", id)
+          assert_equal "existing_preserved", reviewed.dig("plan", "commercial_reviews", request, "decisions", id, "outcome")
+          preview_path = workflow(commercial: "candidates", candidate_id: id, replacement_review: request)
+          replace = { source_digest: @source, base_revision: reviewed.fetch("revision"), candidate_id: id,
+            expected_candidate_digest: old.fetch("candidate_digest"), review_request_digest: request,
+            expected_replacement_digest: GuidedDiscovery::Plan.digest(replacement), confirmation: "1" }
+          assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+            get detail_path
+            assert_response :success
+            assert_select "[data-commercial-replacement-review='#{request}']"
+            get preview_path
+            assert_response :success
+            assert_select "[data-commercial-replacement-preview]", text: /Two portrait sessions/
+            assert_select "#adaptive-commercial-replace-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+            get workflow(commercial: "candidates", candidate_id: id, replacement_review: "f" * 64)
+            assert_response :not_found
+            post replace_owner_discovery_commercial_candidate_path, params: replace.except(:confirmation)
+            assert_response :unprocessable_entity
+            post replace_owner_discovery_commercial_candidate_path, params: replace.merge(expected_replacement_digest: "f" * 64)
+            assert_redirected_to list_path
+            post replace_owner_discovery_commercial_candidate_path, params: replace.merge(base_revision: reviewed.fetch("revision") - 1)
+            assert_redirected_to list_path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post replace_owner_discovery_commercial_candidate_path, params: replace
+            assert_redirected_to detail_path
+          end
           current = @service.read
+          assert_equal replacement, current.dig("plan", "commercial_candidates", id, "candidate")
+          assert_equal reviewed.dig("plan", "commercial_reviews"), current.dig("plan", "commercial_reviews")
+          assert_equal 1, current.dig("plan", "commercial_candidate_replacements").size
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post replace_owner_discovery_commercial_candidate_path, params: replace
+            assert_redirected_to detail_path
+            get detail_path
+            assert_select "[data-commercial-candidate-content]", text: /Two portrait sessions/
+            assert_select "[data-commercial-replacement-review='#{request}']", count: 0
+          end
           retained = current.dig("plan", "commercial_candidates", id)
           revoke = { source_digest: @source, base_revision: current.fetch("revision"), candidate_id: id,
             expected_candidate_digest: retained.fetch("candidate_digest"), confirmation: "1" }
@@ -778,6 +843,10 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             get list_path
             assert_redirected_to sign_in_path
             post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to sign_in_path
+            get preview_path
+            assert_redirected_to sign_in_path
+            post replace_owner_discovery_commercial_candidate_path, params: replace
             assert_redirected_to sign_in_path
             get path
             assert_redirected_to sign_in_path

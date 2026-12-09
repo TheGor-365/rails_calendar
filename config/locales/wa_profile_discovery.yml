@@ -1,6 +1,14 @@
 ru:
   wa_profile_discovery:
     candidates:
+      replacements: "Предложения на замену"
+      replacement_title: "Просмотр замены"
+      replacement_revision: "Согласовано в ревизии %{revision}"
+      previous_version: "Предыдущая версия"
+      replace: "Заменить"
+      cancel_replacement: "Отмена"
+      replace_confirm: "Заменить частного кандидата? Предыдущая версия останется в истории. Без оплаты и публикации."
+      replaced: "Кандидат заменён."
       title: "Сохранённые коммерческие кандидаты"
       private_hint: "Частные гипотезы, не утверждённые услуги, факты или разрешение на публикацию."
       counts: "Сохранено: %{active} · Отозвано: %{revoked}"
@@ -267,6 +275,14 @@ ru:
 en:
   wa_profile_discovery:
     candidates:
+      replacements: "Replacement proposals"
+      replacement_title: "Replacement preview"
+      replacement_revision: "Reviewed in revision %{revision}"
+      previous_version: "Previous version"
+      replace: "Replace"
+      cancel_replacement: "Cancel"
+      replace_confirm: "Replace this private candidate? The previous version remains in history. No charge or publication."
+      replaced: "Candidate replaced."
       title: "Retained commercial candidates"
       private_hint: "Private hypotheses, not approved services, facts or publication permission."
       counts: "Retained: %{active} · Revoked: %{revoked}"
@@ -533,6 +549,14 @@ en:
 hy:
   wa_profile_discovery:
     candidates:
+      replacements: "Փոխարինման առաջարկներ"
+      replacement_title: "Փոխարինման նախադիտում"
+      replacement_revision: "Ստուգված է %{revision} տարբերակում"
+      previous_version: "Նախորդ տարբերակը"
+      replace: "Փոխարինել"
+      cancel_replacement: "Չեղարկել"
+      replace_confirm: "Փոխարինե՞լ մասնավոր թեկնածուին։ Նախորդ տարբերակը կմնա պատմության մեջ։ Առանց վճարի կամ հրապարակման։"
+      replaced: "Թեկնածուն փոխարինված է։"
       title: "Պահպանված առևտրային թեկնածուներ"
       private_hint: "Մասնավոր վարկածներ, ոչ հաստատված ծառայություններ, փաստեր կամ հրապարակման թույլտվություն։"
       counts: "Պահպանված՝ %{active} · Չեղարկված՝ %{revoked}"
@@ -799,6 +823,14 @@ hy:
 es:
   wa_profile_discovery:
     candidates:
+      replacements: "Propuestas de sustitución"
+      replacement_title: "Vista previa de sustitución"
+      replacement_revision: "Revisado en la versión %{revision}"
+      previous_version: "Versión anterior"
+      replace: "Sustituir"
+      cancel_replacement: "Cancelar"
+      replace_confirm: "¿Sustituir este candidato privado? La versión anterior queda en el historial. Sin cargo ni publicación."
+      replaced: "Candidato sustituido."
       title: "Candidatos comerciales retenidos"
       private_hint: "Hipótesis privadas, no servicios aprobados, hechos ni permiso de publicación."
       counts: "Retenidos: %{active} · Revocados: %{revoked}"

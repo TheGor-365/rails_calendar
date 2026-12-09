@@ -368,6 +368,22 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.commercial.unavailable")
   end
 
+  def replace_discovery_commercial_candidate
+    binding = commercial_candidate_binding
+    request = params[:review_request_digest]
+    digest = params[:expected_replacement_digest]
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1" &&
+      [request, digest].all? { |value| value.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(value) }
+
+    discovery_service.replace_adaptive_commercial_candidate!(**binding, review_request_digest: request,
+      expected_replacement_digest: digest, confirmation: true)
+    redirect_to commercial_candidates_destination(candidate_id: binding.fetch(:candidate_id)), status: :see_other,
+      notice: t("wa_profile_discovery.candidates.replaced"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to commercial_candidates_destination, status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
   def revoke_discovery_commercial_candidate
     binding = commercial_candidate_binding
     return head :unprocessable_entity unless binding && params[:confirmation] == "1"
@@ -577,7 +593,8 @@ class OwnerSetupController < ApplicationController
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
-    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page].any? { |key| params.key?(key) }
+    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page].any? { |key| params.key?(key) }
+      raise ActiveRecord::RecordNotFound if (params.key?(:replacement_review) || params.key?(:replacement_page)) && params[:commercial] != "candidates"
       case params[:commercial]
       when "portfolio_faq" then load_portfolio_faq
       when "candidates" then load_commercial_candidates
@@ -774,8 +791,8 @@ class OwnerSetupController < ApplicationController
     { source_digest: source, base_revision: revision, candidate_id: id, expected_candidate_digest: digest }
   end
 
-  def commercial_candidates_destination
-    owner_practice_path(workflow: "profile_discovery", commercial: "candidates")
+  def commercial_candidates_destination(**selection)
+    owner_practice_path(workflow: "profile_discovery", commercial: "candidates", **selection)
   end
 
   # Render only revalidated candidate content, never a stale stored claim.
@@ -794,7 +811,9 @@ class OwnerSetupController < ApplicationController
       id = params[:candidate_id]
       raise ActiveRecord::RecordNotFound unless commercial_candidate_id?(id) && registry.key?(id) && !params.key?(:commercial_page)
       @discovery_candidate_detail = discovery_service.adaptive_commercial_handoff!(**binding, candidate_ids: [id]).fetch("candidates").sole
+      load_commercial_replacements(plan, binding, id)
     else
+      raise ActiveRecord::RecordNotFound if params.key?(:replacement_review) || params.key?(:replacement_page)
       raw = params.fetch(:commercial_page, "1")
       raise ActiveRecord::RecordNotFound unless raw.is_a?(String) && raw.match?(/\A[1-9][0-9]{0,8}\z/)
       @discovery_candidate_page = raw.to_i
@@ -807,6 +826,36 @@ class OwnerSetupController < ApplicationController
   rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
     @discovery_candidate_unavailable = true
     flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  # Index only exact owner-reviewed replacement metadata. Revalidate the
+  # selected result before displaying any content; no provider call on GET.
+  def load_commercial_replacements(plan, binding, id)
+    retained = plan.fetch("commercial_candidates").fetch(id)
+    reviews = plan.fetch("commercial_reviews", {}).filter_map do |request, review|
+      decision = review.fetch("decisions", {})[id]
+      next unless review["actor_id"] == current_user.id && review["source_digest"] == binding.fetch(:source_digest) &&
+        review["version"] == GuidedDiscovery::CommercialReview::VERSION &&
+        GuidedDiscovery::CommercialReview::KINDS.fetch(review["operation"], []).include?(retained.fetch("group")) &&
+        decision && decision.values_at("decision", "outcome") == ["accept", "existing_preserved"] &&
+        decision["candidate_digest"] != retained.fetch("candidate_digest")
+
+      { "request" => request, "revision" => review.fetch("base_revision") }
+    end.sort_by { |item| [-item.fetch("revision"), item.fetch("request")] }
+    if params.key?(:replacement_review)
+      request = params[:replacement_review]
+      raise ActiveRecord::RecordNotFound unless !params.key?(:replacement_page) && request.is_a?(String) &&
+        GuidedDiscovery::Quality::SHA.match?(request) && reviews.any? { |item| item.fetch("request") == request }
+      @discovery_candidate_replacement = discovery_service.preview_adaptive_commercial_replacement!(
+        **binding, candidate_id: id, review_request_digest: request)
+    else
+      raw = params.fetch(:replacement_page, "1")
+      raise ActiveRecord::RecordNotFound unless raw.is_a?(String) && raw.match?(/\A[1-9][0-9]{0,8}\z/)
+      @discovery_replacement_page = raw.to_i
+      @discovery_replacement_pages = [(reviews.size + 2) / 3, 1].max
+      raise ActiveRecord::RecordNotFound if @discovery_replacement_page > @discovery_replacement_pages
+      @discovery_replacement_rows = reviews.slice((@discovery_replacement_page - 1) * 3, 3)
+    end
   end
 
   # Free, current owner-only quality view. Pagination does not cap discovery.
