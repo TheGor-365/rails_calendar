@@ -1,5 +1,23 @@
 ru:
   wa_profile_discovery:
+    portfolio_faq:
+      title: "Портфолио и FAQ"
+      select: "Выберите до %{count} кейсов и до %{count} услуг, либо согласованные правила."
+      generate: "Предложить портфолио и FAQ с ИИ"
+      paid_confirm: "Один платный запрос. Резерв USD 0.10; фактическая стоимость может превышать резерв. ИИ получает условные идентификаторы и статусы полей, без текстов кейсов, цен и ручного FAQ."
+      review_confirm: "Сохранить частные гипотезы без оплаты и публикации. Существующие факты и FAQ сохраняются."
+      case_ids: "Кейсы"
+      service_ids: "Услуги для FAQ"
+      policy: "Общие правила"
+      typed_answer: "Согласованные факты для ответа"
+      existing: "Существующий FAQ (без изменений)"
+      no_targets: "Нет актуальных кейсов или согласованных данных для FAQ."
+      states:
+        private_only: "Только частное"
+        evidence_gap: "Недостаточно доказательств"
+        rights_review_required: "Проверить права"
+        incomplete: "Данные неполные"
+        review_required: "Требует согласования"
     commercial:
       title: "Кандидаты услуг"
       select: "Выберите от 1 до %{count} согласованных навыков."
@@ -230,6 +248,24 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    portfolio_faq:
+      title: "Portfolio and FAQ"
+      select: "Select up to %{count} cases and %{count} services, or reviewed policies."
+      generate: "Propose portfolio and FAQ with AI"
+      paid_confirm: "One paid request. USD 0.10 reservation; actual cost may exceed it. AI receives aliases and field states, not case text, prices or manual FAQ."
+      review_confirm: "Save private hypotheses without charge or publication. Existing facts and FAQ are preserved."
+      case_ids: "Cases"
+      service_ids: "Services for FAQ"
+      policy: "General policies"
+      typed_answer: "Reviewed answer facts"
+      existing: "Existing FAQ (unchanged)"
+      no_targets: "No current cases or reviewed FAQ inputs."
+      states:
+        private_only: "Private only"
+        evidence_gap: "Evidence gap"
+        rights_review_required: "Rights review required"
+        incomplete: "Incomplete"
+        review_required: "Review required"
     commercial:
       title: "Service candidates"
       select: "Select 1 to %{count} reviewed skills."
@@ -460,6 +496,24 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    portfolio_faq:
+      title: "Պորտֆոլիո և ՀՏՀ"
+      select: "Ընտրեք մինչև %{count} դեպք և %{count} ծառայություն կամ ստուգված կանոններ։"
+      generate: "Առաջարկել պորտֆոլիո և ՀՏՀ ԱԲ-ով"
+      paid_confirm: "Մեկ վճարովի հարցում։ Պահուստ՝ 0.10 ԱՄՆ դոլար։ Փաստացի արժեքը կարող է գերազանցել պահուստը։ ԱԲ-ն ստանում է պայմանական նույնացուցիչներ և դաշտերի վիճակներ՝ առանց դեպքերի տեքստերի, գների կամ ձեռքով կազմված ՀՏՀ-ի։"
+      review_confirm: "Պահպանել մասնավոր վարկածները՝ առանց վճարի կամ հրապարակման։ Առկա փաստերը և ՀՏՀ-ն պահպանվում են։"
+      case_ids: "Դեպքեր"
+      service_ids: "Ծառայություններ ՀՏՀ-ի համար"
+      policy: "Ընդհանուր կանոններ"
+      typed_answer: "Պատասխանի ստուգված փաստեր"
+      existing: "Առկա ՀՏՀ (անփոփոխ)"
+      no_targets: "Չկան ընթացիկ դեպքեր կամ ստուգված տվյալներ ՀՏՀ-ի համար։"
+      states:
+        private_only: "Միայն մասնավոր"
+        evidence_gap: "Ապացույցները բավարար չեն"
+        rights_review_required: "Իրավունքների ստուգում"
+        incomplete: "Թերի տվյալներ"
+        review_required: "Պահանջվում է ստուգում"
     commercial:
       title: "Ծառայությունների թեկնածուներ"
       select: "Ընտրեք 1-ից %{count} ստուգված հմտություն։"
@@ -690,6 +744,24 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    portfolio_faq:
+      title: "Portafolio y preguntas frecuentes"
+      select: "Selecciona hasta %{count} casos y %{count} servicios, o políticas revisadas."
+      generate: "Proponer portafolio y FAQ con IA"
+      paid_confirm: "Una solicitud de pago. Reserva USD 0.10; el coste real puede superarla. La IA recibe alias y estados de campos, no textos de casos, precios ni FAQ manual."
+      review_confirm: "Guardar hipótesis privadas sin cargo ni publicación. Se conservan los hechos y FAQ existentes."
+      case_ids: "Casos"
+      service_ids: "Servicios para FAQ"
+      policy: "Políticas generales"
+      typed_answer: "Hechos revisados para la respuesta"
+      existing: "FAQ existente (sin cambios)"
+      no_targets: "No hay casos vigentes ni datos revisados para FAQ."
+      states:
+        private_only: "Solo privado"
+        evidence_gap: "Falta evidencia"
+        rights_review_required: "Revisar derechos"
+        incomplete: "Incompleto"
+        review_required: "Requiere revisión"
     commercial:
       title: "Candidatos de servicios"
       select: "Selecciona entre 1 y %{count} habilidades revisadas."

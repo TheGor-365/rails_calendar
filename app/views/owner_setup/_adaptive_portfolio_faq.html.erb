@@ -1,0 +1,88 @@
+<section class="ws-owner-question-panel mt-3" id="wa-adaptive-portfolio-faq" aria-labelledby="wa-adaptive-portfolio-faq-title">
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
+    <h3 id="wa-adaptive-portfolio-faq-title"><%= t("wa_profile_discovery.portfolio_faq.title") %></h3>
+  </div>
+  <% if @discovery_pf_selection %>
+    <div class="ws-owner-skill-list mb-3">
+      <% (@discovery_pf_selected_cases + @discovery_pf_selected_services).each do |row| %>
+        <span class="ws-owner-skill-chip"><i class="bi bi-check-circle" aria-hidden="true"></i><%= row.fetch("label") %></span>
+      <% end %>
+      <% @discovery_pf_selection.fetch(:policy_ids).each do |id| %><span class="ws-owner-skill-chip"><%= t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}") %></span><% end %>
+    </div>
+    <% if @discovery_pf_preview %>
+      <%= form_with url: review_owner_discovery_portfolio_faq_path, method: :post, id: "adaptive-portfolio-faq-review-form", data: { wa_redirect_path: owner_practice_path } do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "pf_review_source" %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "pf_review_revision" %>
+        <%= hidden_field_tag :expected_digest, @discovery_pf_preview.fetch("digest") %>
+        <% @discovery_pf_selection.each do |key, ids| %><% ids.each do |id| %><%= hidden_field_tag "#{key}[]", id, id: nil %><% end %><% end %>
+        <% rows = @discovery_pf_preview.fetch("cases") + @discovery_pf_preview.fetch("faq") %>
+        <% if rows.empty? %><p class="rc-hint"><%= t("wa_profile_discovery.commercial.empty") %></p><% end %>
+        <% rows.each do |candidate| %>
+          <% is_case = candidate.key?("case_id") %>
+          <fieldset class="ws-owner-question-panel mb-3" data-pf-candidate="<%= candidate.fetch("id") %>">
+            <legend class="h6"><%= is_case ? candidate.fetch("label") : candidate.fetch("question") %></legend>
+            <p class="rc-hint"><%= t("wa_profile_discovery.commercial.hypothesis") %> · <%= t("wa_profile_discovery.portfolio_faq.states.#{candidate.fetch("state")}") %></p>
+            <% if is_case %>
+              <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+            <% else %>
+              <% service = @discovery_pf_selected_services.find { |row| row.fetch("id") == candidate["service_id"] } %>
+              <p class="rc-hint"><%= service ? service.fetch("label") : t("wa_profile_discovery.portfolio_faq.policy") %> · <%= t("wa_profile_discovery.portfolio_faq.typed_answer") %></p>
+              <% candidate.fetch("answer_facts").each do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+            <% end %>
+            <div class="d-grid gap-2">
+              <% %w[accept reject].each do |decision| %>
+                <label class="wa-contextual-choice"><%= radio_button_tag "decisions[#{candidate.fetch("id")}]", decision, false, required: true %><span><%= t("wa_profile_discovery.evidence.#{decision}") %></span></label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+        <% if %w[satisfied not_applicable].include?(@discovery_pf_preview.fetch("existing_faq").fetch("status")) %>
+          <details class="ws-owner-details mb-3" data-controller="wa-accordion">
+            <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.portfolio_faq.existing") %></summary>
+            <div data-wa-accordion-target="content"><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: @discovery_pf_preview.fetch("existing_faq") %></div>
+          </details>
+        <% end %>
+        <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.evidence.apply")), type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary", data: { wa_confirm_kind: "overwrite", turbo_confirm: t("wa_profile_discovery.portfolio_faq.review_confirm") } %>
+      <% end %>
+    <% elsif @discovery_pf_reviewed %>
+      <p class="rc-hint" role="status" data-pf-reviewed><%= t("wa_profile_discovery.evidence.reviewed") %></p>
+    <% elsif @discovery_pf_state == "available" %>
+      <%= form_with url: generate_owner_discovery_portfolio_faq_path, method: :post, id: "adaptive-portfolio-faq-generate-form" do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %><%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+        <% @discovery_pf_selection.each do |key, ids| %><% ids.each do |id| %><%= hidden_field_tag "#{key}[]", id, id: nil %><% end %><% end %>
+        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.generate")), type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("wa_profile_discovery.portfolio_faq.paid_confirm") } %>
+      <% end %>
+    <% elsif @discovery_pf_state != "provider_off" %>
+      <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.commercial.unavailable") %></p>
+    <% end %>
+    <div class="mt-3"><%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.commercial.change_selection")), owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"), class: "rc-action rc-action--quiet" %></div>
+  <% elsif @discovery_pf_cases.present? || @discovery_pf_services.present? || @discovery_pf_policy.present? %>
+    <%= form_with url: owner_practice_path, method: :get, id: "adaptive-portfolio-faq-select-form" do %>
+      <%= hidden_field_tag :workflow, "profile_discovery" %><%= hidden_field_tag :commercial, "portfolio_faq" %><%= hidden_field_tag :commercial_select, "1" %>
+      <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.select", count: GuidedDiscovery::PortfolioFaqContext::MAX_SELECTION) %></p>
+      <% { case_ids: @discovery_pf_cases, service_ids: @discovery_pf_services }.each do |key, records| %>
+        <% if records.any? %>
+          <fieldset class="border-0 p-0 mb-3">
+            <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.#{key}") %></legend>
+            <div class="d-grid gap-2">
+              <% records.each do |row| %><label class="wa-contextual-choice"><%= check_box_tag "#{key}[]", row.fetch("id"), false, id: "pf-#{key}-#{row.fetch("id")}" %><span class="text-break"><%= row.fetch("label") %></span></label><% end %>
+            </div>
+          </fieldset>
+        <% end %>
+      <% end %>
+      <% if @discovery_pf_policy.any? %>
+        <fieldset class="border-0 p-0 mb-3">
+          <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.policy") %></legend>
+          <div class="d-grid gap-2">
+            <% @discovery_pf_policy.each_key do |id| %><label class="wa-contextual-choice"><%= check_box_tag "policy_ids[]", id, false, id: "pf-policy-#{id.tr(":", "-")}" %><span><%= t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}") %></span></label><% end %>
+          </div>
+        </fieldset>
+      <% end %>
+      <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.commercial.preview")), type: "submit", class: "rc-action rc-action--primary" %>
+    <% end %>
+  <% else %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.no_targets") %></p>
+  <% end %>
+  <div class="mt-3"><%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %></div>
+</section>

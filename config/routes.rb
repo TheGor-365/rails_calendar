@@ -128,6 +128,8 @@ Rails.application.routes.draw do
   post "/workspace/practice/discovery/inventory/confirm", to: "owner_setup#confirm_discovery_inventory", as: :confirm_owner_discovery_inventory
   post "/workspace/practice/discovery/opportunities/generate", to: "owner_setup#generate_discovery_opportunities", as: :generate_owner_discovery_opportunities
   post "/workspace/practice/discovery/opportunities/review", to: "owner_setup#review_discovery_opportunities", as: :review_owner_discovery_opportunities
+  post "/workspace/practice/discovery/portfolio_faq/generate", to: "owner_setup#generate_discovery_portfolio_faq", as: :generate_owner_discovery_portfolio_faq
+  post "/workspace/practice/discovery/portfolio_faq/review", to: "owner_setup#review_discovery_portfolio_faq", as: :review_owner_discovery_portfolio_faq
   post "/workspace/practice/discovery/generate", to: "owner_setup#generate_discovery", as: :generate_owner_discovery
 
   # RC055.1f: owner-only, consented and reviewable AI draft generator.

@@ -5,7 +5,7 @@ import { requestConfirmation } from "../lib/wa_confirmation"
 // existing parent-owned dirty/pending guard; never show two confirmations.
 export default class extends Controller {
   connect() {
-    this.form = this.element.querySelector("#contextual-decision-form, #adaptive-evidence-apply-form, #adaptive-opportunity-review-form")
+    this.form = this.element.querySelector("#contextual-decision-form, #adaptive-evidence-apply-form, #adaptive-opportunity-review-form, #adaptive-portfolio-faq-review-form")
     if (!this.form || (window.parent !== window && window.frameElement?.hasAttribute("data-wa-embedded-page"))) return
     this.initial = this.snapshot()
     this.invalid = this.form.dataset.waInvalidDraft === "true"

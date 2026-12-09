@@ -748,4 +748,111 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
   ensure
     ENV["XAI_API_KEY"] = old_key
   end
+
+  test "portfolio FAQ HTTP flow sends metadata only and keeps reviewed facts private" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "PRIVATE_HTTP_CASE", "source_ids" => ["Q-1"] },
+        { "kind" => "service", "label" => "PRIVATE_HTTP_SERVICE", "source_ids" => ["Q-1"] }])
+    case_id = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "case" }.fetch("id")
+    service_id = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "service" }.fetch("id")
+    candidates = [
+      { "criterion_id" => "portfolio:case:#{case_id}:contribution", "proposed_state" => "confirmed", "value" => "PRIVATE_HTTP_CONTRIBUTION", "reason" => nil, "source_ids" => ["Q-1"] },
+      { "criterion_id" => "services:service:#{service_id}:pricing", "proposed_state" => "quote_only", "value" => nil, "reason" => "PRIVATE_HTTP_PRICE", "source_ids" => ["Q-1"] },
+      { "criterion_id" => "consultation:faq", "proposed_state" => "confirmed", "value" => "PRIVATE_HTTP_MANUAL_FAQ", "reason" => nil, "source_ids" => ["Q-1"] }
+    ]
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    selection = { case_ids: [case_id], service_ids: [service_id], policy_ids: [] }
+    args = selection.merge(source_digest: @source, base_revision: row.version)
+    path = workflow(commercial: "portfolio_faq", **selection)
+    adapter = OwnerIntelligence::AdaptivePortfolioFaqGeneration
+    proposal = { "case_ids" => ["C1"], "faq" => [{ "question" => "How is the price determined?", "service_id" => "S1", "criterion_ids" => ["F1"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-pf",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    requests = []
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET or invalid POST must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get workflow(commercial: "portfolio_faq")
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-select-form input[type=checkbox]", count: 2
+          assert_select "#adaptive-portfolio-faq-select-form input[checked]", count: 0
+          get path
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          get workflow(commercial: "portfolio_faq", case_ids: ["E-#{"f" * 64}"])
+          assert_response :not_found
+          post generate_owner_discovery_portfolio_faq_path, params: args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: args.merge(case_ids: [case_id, case_id], paid_consent: "1")
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: args.merge(policy_ids: ["foreign"], paid_consent: "1")
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post generate_owner_discovery_portfolio_faq_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    refute_includes requests.sole.to_json, "PRIVATE_HTTP_"
+    refute_includes requests.sole.to_json, case_id
+    refute_includes requests.sole.to_json, service_id
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery/review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-review-form [data-pf-candidate]", count: 2
+          assert_select "#adaptive-portfolio-faq-review-form input[type=radio][checked]", count: 0
+          assert_includes response.body, "PRIVATE_HTTP_PRICE"
+          assert_includes response.body, "PRIVATE_HTTP_MANUAL_FAQ"
+          preview = adapter.new(owner: @owner, profile: @profile).recover!(**args)
+          faq = preview.fetch("faq").sole.fetch("id")
+          portfolio = preview.fetch("cases").sole.fetch("id")
+          command = args.merge(expected_digest: preview.fetch("digest"), decisions: { faq => "accept", portfolio => "reject" }, confirmation: "1")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_portfolio_faq_path, params: command.merge(decisions: { faq => "accept" })
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_portfolio_faq_path, params: command
+            assert_redirected_to path
+          end
+          assert_equal [faq], @service.read.dig("plan", "commercial_candidates").keys
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_portfolio_faq_path, params: command
+            assert_redirected_to path
+            get path
+            assert_response :success
+            assert_select "[data-pf-reviewed]"
+            assert_select "#adaptive-portfolio-faq-review-form", count: 0
+            delete sign_out_path
+            login(make_test_client("guided-http-portfolio-faq-client@example.test"))
+            get path
+            assert_redirected_to sign_in_path
+            post generate_owner_discovery_portfolio_faq_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to sign_in_path
+          end
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
 end

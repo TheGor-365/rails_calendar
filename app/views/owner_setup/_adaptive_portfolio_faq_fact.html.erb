@@ -1,0 +1,20 @@
+<div class="mb-2" data-pf-fact="<%= fact.fetch("criterion_id") %>">
+  <strong><%= t("wa_profile_discovery.quality_details.fields.#{fact.fetch("criterion_id").split(":").last}") %></strong>
+  <span class="d-block"><%= t("wa_profile_discovery.quality_details.statuses.#{fact.fetch("status")}") %></span>
+  <% if %w[satisfied not_applicable].include?(fact.fetch("status")) %>
+    <% if fact["state"].present? %><small class="d-block"><%= t("wa_profile_discovery.evidence.states.#{fact.fetch("state")}") %></small><% end %>
+    <% value = fact["value"] %>
+    <% if value.is_a?(Hash) %>
+      <span class="d-block text-break"><%= t("wa_profile_discovery.evidence.price_minor", amount: value.fetch("amount_minor"), currency: value.fetch("currency"), unit: t("wa_profile_discovery.evidence.units.#{value.fetch("unit")}")) %></span>
+    <% elsif value.is_a?(Array) %>
+      <ul class="mb-1"><% value.each do |item| %><li class="text-break"><%= item %></li><% end %></ul>
+    <% elsif value.present? %>
+      <span class="d-block text-break"><%= value %></span>
+    <% end %>
+    <% if fact["reason"].present? %><span class="d-block text-break"><%= fact.fetch("reason") %></span><% end %>
+    <% Array(fact["source_refs"]).map { |ref| ref.fetch("id") }.uniq.each do |id| %>
+      <% card = @discovery_questions.find { |question| question.fetch("id") == id } %>
+      <% if card && @discovery_answers.key?(id) %><%= link_to rc_icon_label("journal-check", card.fetch("text")), owner_practice_path(workflow: "profile_discovery", question_id: id), class: "d-block text-break" %><% end %>
+    <% end %>
+  <% end %>
+</div>
