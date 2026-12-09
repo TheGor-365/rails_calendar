@@ -22,6 +22,23 @@ module OwnerIntelligence
       end
     end
 
+    # Internal read-only bridge for the next version of discovery. Legacy
+    # answers are context candidates, never automatically typed facts.
+    def evidence_context!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        {
+          "source_revision" => row&.version || 0,
+          "source_digest" => context.fetch("digest"),
+          "revision_digest" => row&.digest,
+          "answer_sources" => GuidedDiscovery::AnswerSources.build(
+            plan: row&.payload, source_digest: context.fetch("digest"))
+        }
+      end
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Historical reads never rebind old answers to the current professional
     # context. Return only this owner's exact immutable revision.
     def historical_revision!(id:)

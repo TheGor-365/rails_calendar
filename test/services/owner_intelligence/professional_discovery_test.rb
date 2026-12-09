@@ -17,6 +17,32 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
       "options" => ["Photography", "Tailoring"], "source_ids" => [], "multiple" => true }] }
   end
 
+  test "legacy evidence context is scoped current read only and never confirms skills" do
+    digest = @service.read.fetch("source_digest")
+    assert_empty @service.evidence_context!(source_digest: digest, base_revision: 0).fetch("answer_sources")
+    @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)
+    row = @service.save_answer!(source_digest: digest, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Portraits")
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count",
+      "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      context = @service.evidence_context!(source_digest: digest, base_revision: 2)
+      assert_equal row.digest, context.fetch("revision_digest")
+      answer = context.fetch("answer_sources").sole
+      assert_equal ["Photography"], answer.fetch("selected_labels")
+      assert_equal "Portraits", answer.fetch("note")
+      assert_equal "legacy_owner_answer", answer.fetch("kind")
+      assert_equal "self_report_pending_typed_review", answer.fetch("status")
+      assert_equal context, @service.evidence_context!(source_digest: digest, base_revision: 2)
+      assert_raises(Service::Conflict) { @service.evidence_context!(source_digest: digest, base_revision: 1) }
+      foreign = make_test_owner("foreign-evidence@example.test")
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: foreign, profile: @profile) }
+      client = make_test_client("client-evidence@example.test")
+      assert_raises(ActiveRecord::RecordNotFound) { Service.new(owner: client, profile: @profile) }
+      @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+      assert_raises(Service::Conflict) { @service.evidence_context!(source_digest: digest, base_revision: 2) }
+    end
+  end
+
   test "empty read is side effect free and owner revision resumes after reload" do
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "OwnerInterviewAnswer.count",
       "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
