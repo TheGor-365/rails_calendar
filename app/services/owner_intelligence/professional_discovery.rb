@@ -346,6 +346,39 @@ module OwnerIntelligence
       raise Invalid, "No valid current extraction to review"
     end
 
+    # Private commercial review: recover from the ledger, require every
+    # explicit decision, and append one immutable revision. Never treat a
+    # provider hypothesis as confirmed professional evidence.
+    def apply_adaptive_commercial_review!(source_digest:, base_revision:, kind:, selection:, expected_digest:, decisions:, confirmation:)
+      keys = case kind
+      when "services" then %w[skill_ids]
+      when "portfolio_faq" then %w[case_ids policy_ids service_ids]
+      else []
+      end
+      unless confirmation == true && keys.any? && selection.is_a?(Hash) &&
+          selection.keys.all? { |key| key.is_a?(String) } && selection.keys.sort == keys &&
+          selection.values.all? { |ids| ids.is_a?(Array) && ids.size <= 8 &&
+            ids.all? { |id| id.is_a?(String) && id.length <= 200 } && ids.uniq == ids } &&
+          expected_digest.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(expected_digest) &&
+          decisions.is_a?(Hash) && decisions.size <= GuidedDiscovery::CommercialReview::MAX_DECISIONS &&
+          decisions.keys.all? { |id| id.is_a?(String) && id.length <= 200 } &&
+          decisions.values.all? { |decision| %w[accept reject].include?(decision) }
+        raise Invalid, "Explicit commercial review required"
+      end
+      normalized = selection.transform_values(&:sort)
+      adaptive_change!(source_digest, base_revision, "commercial_review", [kind, normalized, expected_digest, decisions]) do |row, _sources|
+        adapter = kind == "services" ? AdaptiveOpportunityGeneration : AdaptivePortfolioFaqGeneration
+        settled = adapter.new(owner: @owner, profile: @profile).recover_for_review!(
+          source_digest: source_digest, base_revision: base_revision, **normalized.symbolize_keys)
+        raise Conflict, "Commercial preview changed" unless settled.dig("preview", "digest") == expected_digest
+        GuidedDiscovery::CommercialReview.apply(plan: row.payload, settled: settled,
+          expected_digest: expected_digest, decisions: decisions, actor_id: @owner.id,
+          source_digest: source_digest, base_revision: base_revision, revision_digest: row.digest)
+      end
+    rescue AdaptiveOpportunityGeneration::Unavailable, GuidedDiscovery::CommercialReview::Invalid => error
+      raise Invalid, error.message
+    end
+
     # The UI may display this exact digest for a separate whole-registry
     # confirmation. Preview itself does not approve facts or incur spend.
     def preview_adaptive_inventory!(source_digest:, base_revision:, kind:, entity_ids:, question_ids:)

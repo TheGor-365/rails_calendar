@@ -109,11 +109,18 @@ module OwnerIntelligence
     # Free recovery, including unchanged relevant input at a newer revision.
     # Never accept the proposal or an arbitrary ledger ID from a caller.
     def recover!(source_digest:, base_revision:, **selection)
+      recover_for_review!(source_digest: source_digest, base_revision: base_revision, **selection).fetch("preview")
+    end
+
+    # Internal review authority: resolve the exact settled ledger row and
+    # current preview together. No caller-supplied request ID or proposal.
+    def recover_for_review!(source_digest:, base_revision:, **selection)
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, **selection)
         entry = settled_entry(prepared)
         raise Unavailable, "No recoverable opportunity result" unless entry
-        preview!(entry, prepared)
+        { "operation" => self.class::VERSION, "request_digest" => entry.request_digest,
+          "preview" => preview!(entry, prepared) }
       end
     rescue self.class::CONTEXT::Invalid, KeyError, TypeError, ArgumentError
       raise Unavailable, "Invalid stored opportunity"

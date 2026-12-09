@@ -164,4 +164,30 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
       assert klass.new(owner: @owner, profile: @profile).send(:unresolved?)
     end
   end
+
+  test "explicit portfolio FAQ review retains private gap and preserves existing manual FAQ" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.generate!(**args, paid_consent: true) }
+    case_id = preview.fetch("cases").sole.fetch("id")
+    faq_id = preview.fetch("faq").sole.fetch("id")
+    command = { source_digest: @digest, base_revision: @row.version, kind: "portfolio_faq",
+      selection: { "case_ids" => [@case], "service_ids" => [@service_id], "policy_ids" => [] },
+      expected_digest: preview.fetch("digest"), decisions: { case_id => "reject", faq_id => "accept" }, confirmation: true }
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          reviewed = @discovery.apply_adaptive_commercial_review!(**command)
+          assert_equal @row.payload.fetch("reviews"), reviewed.payload.fetch("reviews")
+          assert_equal [faq_id], reviewed.payload.fetch("commercial_candidates").keys
+          assert_equal "PRIVATE_PRICE_CANARY", reviewed.payload.dig("commercial_candidates", faq_id, "candidate", "answer_facts", 0, "reason")
+          record = reviewed.payload.fetch("commercial_reviews").values.sole
+          assert_equal "rejected", record.dig("decisions", case_id, "outcome")
+          assert_equal "retained", record.dig("decisions", faq_id, "outcome")
+          assert_equal reviewed.id, @discovery.apply_adaptive_commercial_review!(**command).id
+        end
+      end
+    end
+    assert_equal 1, requests.size
+  end
 end

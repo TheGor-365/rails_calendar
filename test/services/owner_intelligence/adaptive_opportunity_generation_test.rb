@@ -188,4 +188,40 @@ class AdaptiveOpportunityGenerationTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
     assert_equal entry.request_digest, @service.recover!(**args.merge(base_revision: row.version)).dig("recovered_from", "request_digest")
   end
+
+  test "explicit paid service review appends one immutable private revision without spending or canonical writes" do
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.generate!(**args, paid_consent: true) }
+    entry = @profile.ai_spend_entries.sole
+    id = preview.fetch("services").sole.fetch("id")
+    command = { source_digest: @digest, base_revision: @row.version, kind: "services",
+      selection: { "skill_ids" => [@skill] }, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true }
+    prior = @row.payload.deep_dup
+    Generation.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_commercial_review!(**command.merge(confirmation: false)) }
+          assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_commercial_review!(**command.merge(decisions: {})) }
+          assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_commercial_review!(**command.merge(expected_digest: "f" * 64)) }
+          reviewed = nil
+          assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+            reviewed = @discovery.apply_adaptive_commercial_review!(**command)
+            assert_equal reviewed.id, @discovery.apply_adaptive_commercial_review!(**command).id
+          end
+          assert_equal prior.fetch("entities"), reviewed.payload.fetch("entities")
+          assert_equal prior.fetch("reviews"), reviewed.payload.fetch("reviews")
+          assert_equal prior, @row.reload.payload
+          assert_equal "retained", reviewed.payload.dig("commercial_reviews", entry.request_digest, "decisions", id, "outcome")
+          assert_equal preview.fetch("services").sole, reviewed.payload.dig("commercial_candidates", id, "candidate")
+          next_preview = @service.recover!(**args.merge(base_revision: reviewed.version))
+          assert_raises(Discovery::Invalid) do
+            @discovery.apply_adaptive_commercial_review!(**command.merge(base_revision: reviewed.version, expected_digest: next_preview.fetch("digest")))
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+  end
 end
