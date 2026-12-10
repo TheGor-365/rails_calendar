@@ -1,0 +1,61 @@
+name: Addressable bounded dependency resolution
+on:
+  push:
+    branches:
+      - security/addressable-resolution-2026-12-10
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: active
+            base: a6256b4caa8c5e8de11a9a5f7456655cb7afa293
+          - target: deployed
+            base: e4980a6a216d76ea3e8db52e9532766b43a2b733
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.base }}
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler: '2.6.9'
+          bundler-cache: false
+      - name: Resolve only addressable using Bundler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp Gemfile.lock "$RUNNER_TEMP/original.lock"
+          bundle _2.6.9_ lock --update addressable --conservative
+          ruby -rbundler -e '
+            before = Bundler::LockfileParser.new(File.read(ARGV.fetch(0)))
+            after = Bundler::LockfileParser.new(File.read("Gemfile.lock"))
+            rows = ->(lock) { lock.specs.map { |s| [s.name, s.version.to_s, s.platform.to_s, s.dependencies.map { |d| [d.name, d.requirement.to_s] }.sort] }.sort }
+            old_rows = rows.call(before)
+            new_rows = rows.call(after)
+            target = new_rows.select { |r| r[0] == "addressable" }
+            abort "Patched version missing" unless target.any? && target.all? { |r| Gem::Version.new(r[1]) >= Gem::Version.new("2.10.0") }
+            changed = ((old_rows - new_rows) + (new_rows - old_rows)).map(&:first).uniq
+            abort "Unexpected dependency changes: #{changed.join(",")}" unless (changed - %w[addressable public_suffix]).empty?
+            abort "Platform changed" unless before.platforms == after.platforms
+            abort "Root dependencies changed" unless before.dependencies == after.dependencies
+            puts "BOUNDED_RESOLUTION_PASS: #{changed.join(",")}"
+          ' "$RUNNER_TEMP/original.lock"
+          git diff --exit-code -- Gemfile
+          git diff -- Gemfile.lock
+          sha256sum Gemfile.lock
+          echo LOCKFILE_BASE64_BEGIN
+          base64 -w 100 Gemfile.lock
+          echo LOCKFILE_BASE64_END
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addressable-lock-${{ matrix.target }}
+          path: Gemfile.lock
+          if-no-files-found: error
+          retention-days: 7
