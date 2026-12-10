@@ -300,6 +300,64 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal 2, requests.size
   end
 
+  test "typed contract scopes inventory source and candidate states to exact criterion" do
+    prepared = @service.send(:prepare, **args)
+    assert_equal Extraction::CONTRACT, prepared.dig(:binding, "contract")
+    schema = prepared.fetch(:schema)
+    candidates = schema.dig(:properties, :candidates, :items, :anyOf)
+    assert_equal [%w[unknown delegated]], candidates.map { |branch| branch.dig(:properties, :proposed_state, :enum) }
+    entity = schema.dig(:properties, :entities, :items, :anyOf).sole
+    assert_equal ["profession"], entity.dig(:properties, :kind, :enum)
+    assert_equal ["Q-1"], entity.dig(:properties, :source_ids, :items, :enum)
+  end
+
+  test "settled invalid legacy contract permits only one corrected exact development request" do
+    basis = @discovery.adaptive_extraction_basis!(**args)
+    old = @service.send(:prepare_basis, basis, contract: nil)
+    entry, = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: old.fetch(:fingerprint))
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "legacy-fixture", "usage" => { "cost_in_usd_ticks" => 100_000 } },
+      result: { "binding" => old.fetch(:binding), "outcome" => "invalid_result" })
+    original = entry.result.deep_dup
+    bad = proposal
+    bad.fetch("entities").first["source_ids"] = ["Q-999"]
+    requests = []
+    mock_provider(bad, requests) do
+      assert_equal "invalid_result", @service.attempt_state(**args)
+      assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) }
+      DevelopmentAiPolicy.stub(:uncapped?, true) do
+        assert_equal "available", @service.attempt_state(**args)
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) }
+        end
+        assert_equal "invalid_result", @service.attempt_state(**args)
+        assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) }
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal original, entry.reload.result
+    assert_equal 200_000, @profile.ai_spend_entries.sum(:charged_ticks)
+    assert_equal "invalid_result", @service.attempt_state(**args)
+  end
+
+  test "historical valid exact preview keeps its original digest without a provider call" do
+    basis = @discovery.adaptive_extraction_basis!(**args)
+    old = @service.send(:prepare_basis, basis, contract: nil)
+    entry, = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: old.fetch(:fingerprint))
+    AiSpendLedger.settle!(entry: entry, response: { "usage" => { "cost_in_usd_ticks" => 100_000 } },
+      result: { "binding" => old.fetch(:binding), "outcome" => "preview", "proposal" => proposal })
+    expected = @service.send(:validate!, old, proposal)
+    DevelopmentAiPolicy.stub(:uncapped?, true) do
+      Extraction.stub(:enabled?, false) do
+        Net::HTTP.stub(:start, ->(*) { flunk "No provider for legacy recovery" }) do
+          assert_equal "recoverable", @service.attempt_state(**args)
+          assert_equal expected, @service.recover!(**args)
+        end
+      end
+    end
+  end
+
   test "invalid semantic proposal retains actual cost but is not recoverable" do
     requests = []
     bad = proposal

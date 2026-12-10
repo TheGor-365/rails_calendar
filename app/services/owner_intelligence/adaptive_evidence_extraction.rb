@@ -28,6 +28,23 @@ module OwnerIntelligence
       Return only the specified JSON object; do not register, approve or publish.
     PROMPT
 
+    # Keep the original SYSTEM and schema byte-for-byte for historical
+    # fingerprint reconstruction. A corrected contract is a distinct request.
+    CONTRACT = "criterion_v1".freeze
+    TYPED_SYSTEM = (SYSTEM + <<~PROMPT).freeze
+      Each candidate must use the exact value type in its criterion-specific schema.
+      For list fields return a nonempty array of distinct short strings, not a sentence.
+      For scalar fields return one string, not an array or object. Do not infer
+      exclusions from vague answers; omit unclear content or mark unknown with null.
+      For excluded, quote_only and not_applicable use null value and a specific
+      source-grounded reason; for unknown and delegated use null value.
+      Inventory answers propose only matching entities or allowed dispositions.
+      Do not claim evidence verification from saved answers. Never return supported.
+      Use the schema's source ID enum for each individual criterion or entity kind.
+      Do not use unknown or delegated answers as sources for affirmative facts.
+      If a source is ambiguous, omit the unsupported candidate rather than guess.
+    PROMPT
+
     def self.enabled?
       DiscoveryGeneration.enabled?
     end
@@ -158,10 +175,21 @@ module OwnerIntelligence
     def prepare(source_digest:, base_revision:, question_ids:)
       basis = @discovery.adaptive_extraction_basis!(source_digest: source_digest,
         base_revision: base_revision, question_ids: question_ids)
-      prepare_basis(basis)
+      current = prepare_basis(basis)
+      return current if scope.exists?(request_digest: current.fetch(:fingerprint)) ||
+        AiSpendCarryforward.exists?(request_digest: current.fetch(:fingerprint))
+      legacy = prepare_basis(basis, contract: nil)
+      old = scope.find_by(request_digest: legacy.fetch(:fingerprint))
+      if old
+        return current if remediable_legacy_invalid?(old, legacy, current)
+        return legacy
+      end
+      return legacy if AiSpendCarryforward.exists?(request_digest: legacy.fetch(:fingerprint))
+      current
     end
 
-    def prepare_basis(basis)
+    def prepare_basis(basis, contract: CONTRACT)
+      raise Unavailable, "Unknown extraction contract" unless contract.nil? || contract == CONTRACT
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
       rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
@@ -169,14 +197,16 @@ module OwnerIntelligence
       end
       context = JSON.parse(packet.fetch("input"))
       rows = context.fetch("answers")
-      schema = schema_for(rows)
+      schema = contract ? typed_schema_for(rows) : schema_for(rows)
+      system = contract ? TYPED_SYSTEM : SYSTEM
       binding = { "version" => VERSION, "packet_digest" => packet.fetch("digest"),
         "source_digest" => basis.fetch(:source_digest), "base_revision" => basis.fetch(:source_revision),
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
         "locale" => context.fetch("locale") }
+      binding["contract"] = contract if contract
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
-        SYSTEM, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
-      { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema,
+        system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
+      { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema, system: system,
         review_state: reviewed_answer_state(basis.fetch(:plan), rows) }
     end
 
@@ -224,7 +254,7 @@ module OwnerIntelligence
         old_basis = @discovery.historical_adaptive_extraction_basis!(
           source_digest: binding.fetch("source_digest"), base_revision: old_binding.fetch("base_revision"),
           question_ids: old_binding.fetch("question_ids"))
-        original = prepare_basis(old_basis)
+        original = prepare_basis(old_basis, contract: old_binding["contract"])
         unless old_binding == original.fetch(:binding) && entry.request_digest == original.fetch(:fingerprint)
           return { state: "reconciliation_required" }
         end
@@ -241,6 +271,10 @@ module OwnerIntelligence
           next
         end
         unless stored["outcome"] == "preview"
+          # Only a known settled-invalid legacy request for the identical
+          # immutable packet can be superseded, and only in opted-in dev.
+          # Any new-contract invalid attempt still blocks identical retries.
+          next if remediable_legacy_invalid?(entry, original, prepared)
           invalid = true
           next
         end
@@ -276,10 +310,92 @@ module OwnerIntelligence
       return { state: "invalid_result" } if invalid
       nil
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid,
-        GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError, ArgumentError
+        GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError, ArgumentError, Unavailable
       { state: "reconciliation_required" }
     end
 
+    def remediable_legacy_invalid?(entry, original, current)
+      DevelopmentAiPolicy.uncapped? &&
+        original.fetch(:binding)["contract"].nil? &&
+        current.fetch(:binding)["contract"] == CONTRACT &&
+        entry.status == "settled" && entry.provider_response_id.present? &&
+        entry.charged_ticks.is_a?(Integer) && entry.result["outcome"] == "invalid_result" &&
+        !entry.result.key?("proposal") &&
+        entry.result["binding"] == original.fetch(:binding) &&
+        entry.request_digest == original.fetch(:fingerprint) &&
+        original.fetch(:binding) == current.fetch(:binding).except("contract")
+    end
+
+    # The typed schema constrains each criterion/state/source combination;
+    # the existing Rails validator remains authoritative, including stale
+    # sources, full inventory review, provenance and domain predicates.
+    def typed_schema_for(rows)
+      quality = GuidedDiscovery::Quality
+      text = { type: "string", minLength: 1, maxLength: 1000 }
+      short = { type: "string", minLength: 1, maxLength: 180 }
+      reason = { type: "string", minLength: 1, maxLength: 300 }
+      nullable_reason = { anyOf: [{ type: "null" }, reason] }
+      list = { type: "array", minItems: 1, maxItems: 24, uniqueItems: true, items: short }
+      branches = []
+      rows.group_by { |row| row.fetch("criterion_id") }.each do |criterion, group|
+        field = group.first.fetch("field")
+        positive = group.reject { |row| %w[unknown delegate].include?(row.dig("answer", "disposition")) }
+        add = lambda do |states, value, why, sources|
+          next if states.empty? || sources.empty?
+          branches << { type: "object", additionalProperties: false,
+            required: %w[criterion_id proposed_state value reason source_ids],
+            properties: { criterion_id: { type: "string", enum: [criterion] },
+              proposed_state: { type: "string", enum: states }, value: value,
+              reason: why, source_ids: source_schema(sources) } }
+        end
+        add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
+        dispositions = []
+        dispositions << "excluded" if quality::DISPOSITIONS.include?(field)
+        dispositions << "quote_only" if field == "pricing"
+        dispositions << "not_applicable" if quality::OPTIONAL_APPLICABILITY.include?(field)
+        add.call(dispositions, { type: "null" }, reason, positive)
+        next if quality::INVENTORIES.key?(field) || field == "evidence"
+        value = case field
+        when "level" then { type: "string", enum: quality::LEVELS }
+        when "autonomy" then { type: "string", enum: quality::AUTONOMY }
+        when "willingness" then { type: "string", enum: quality::WILLINGNESS }
+        when "pricing"
+          { type: "object", additionalProperties: false, required: %w[amount_minor currency unit],
+            properties: { amount_minor: { type: "integer", minimum: 0 },
+              currency: { type: "string", minLength: 3, maxLength: 3, pattern: "^[A-Z]{3}$" },
+              unit: { type: "string", enum: %w[hour day project package consultation] } } }
+        when "capability_refs"
+          ids = positive.flat_map { |row| row.fetch("skill_refs", []).map { |skill| skill.fetch("id") } }.uniq
+          next if ids.empty?
+          list.merge(items: { type: "string", enum: ids })
+        else
+          quality::LIST_FIELDS.include?(field) ? list : text
+        end
+        add.call(["confirmed"], value, nullable_reason, positive)
+      end
+      entities = rows.reject { |row| %w[unknown delegate].include?(row.dig("answer", "disposition")) }
+        .select { |row| row["inventory_kind"] }.group_by { |row| row.fetch("inventory_kind") }
+        .map do |kind, group|
+          { type: "object", additionalProperties: false, required: %w[kind label source_ids],
+            properties: { kind: { type: "string", enum: [kind] }, label: short, source_ids: source_schema(group) } }
+        end
+      # Preserve the legacy empty-array schema shape when no entity is eligible.
+      empty_items = { type: "object", additionalProperties: false, required: %w[kind label source_ids],
+        properties: { kind: { type: "string", enum: quality::ENTITY_FIELDS.keys }, label: short, source_ids: source_schema(rows) } }
+      { type: "object", additionalProperties: false, required: %w[candidates entities],
+        properties: {
+          candidates: { type: "array", maxItems: GuidedDiscovery::EvidenceReview::MAX_BATCH, items: { anyOf: branches } },
+          entities: { type: "array", maxItems: entities.empty? ? 0 : GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH,
+            items: entities.empty? ? empty_items : { anyOf: entities } }
+        } }
+    end
+
+    def source_schema(rows)
+      ids = rows.map { |row| row.fetch("answer").fetch("id") }
+      { type: "array", minItems: 1, maxItems: ids.size, uniqueItems: true, items: { type: "string", enum: ids } }
+    end
+
+    # Legacy schema: retain exact insertion order and values for old digests.
     def schema_for(rows)
       ids = rows.map { |row| row.fetch("answer").fetch("id") }
       criteria = rows.map { |row| row.fetch("criterion_id") }.uniq
@@ -350,7 +466,7 @@ module OwnerIntelligence
       req["Content-Type"] = "application/json"
       req.body = JSON.generate(model: Grok::MODEL, store: false, tools: [],
         max_output_tokens: MAX_OUTPUT_TOKENS,
-        input: [{ role: "system", content: SYSTEM }, { role: "user", content: prepared.fetch(:packet).fetch("input") }],
+        input: [{ role: "system", content: prepared.fetch(:system) }, { role: "user", content: prepared.fetch(:packet).fetch("input") }],
         text: { format: { type: "json_schema", name: VERSION, schema: prepared.fetch(:schema), strict: true } })
       response = Net::HTTP.start(endpoint.host, endpoint.port, use_ssl: true,
         open_timeout: 8, read_timeout: 45) { |http| http.request(req) }
