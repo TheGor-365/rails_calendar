@@ -2,13 +2,15 @@ source "https://rubygems.org"
 git_source(:github) { |repo| "https://github.com/#{repo}.git" }
 
 # RC-003: supported runtime and patched Rails security release (2026-11-04).
-ruby "3.4.12"
+ruby "3.4.13"
 gem "rails", "= 8.1.4.1"
+# GHSA-58mf-c3jj-277p: minimum patched Rack 3.2 release reported by CI.
+gem "rack", "~> 3.2.9"
 gem "bcrypt", "~> 3.1.22"
 
 gem "sprockets-rails"
 gem "pg", "~> 1.5"
-gem "puma", "~> 8.0", ">= 8.0.2"
+gem "puma", "~> 8.0", ">= 8.0.4"
 gem "jsbundling-rails"
 gem "turbo-rails"
 gem "stimulus-rails"
