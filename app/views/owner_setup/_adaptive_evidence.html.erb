@@ -87,8 +87,9 @@
         <% else %>
           <% ids.each do |source_id| %><%= hidden_field_tag "evidence_question_ids[]", source_id, id: nil %><% end %>
         <% end %>
+        <% if DevelopmentAiPolicy.uncapped? %><p class="rc-hint"><%= t("wa_profile_discovery.generation_consent") %></p><% end %>
         <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.evidence.extract")), type: "submit", name: "paid_consent", value: "1",
-              class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("wa_profile_discovery.generation_consent") } %>
+              class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data("wa_profile_discovery.generation_consent") %>
       <% end %>
     <% elsif @discovery_evidence_options.present? %>
       <div class="d-grid gap-2">

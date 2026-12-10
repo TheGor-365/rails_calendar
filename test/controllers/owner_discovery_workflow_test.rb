@@ -152,6 +152,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         generation.stub(:enabled?, true) do
           get workflow
           assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1'][data-wa-confirm-kind=paid][data-turbo-confirm]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get workflow
+            assert_response :success
+            assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
+          end
           assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
           post generate_owner_discovery_path, params: args
           assert_response :unprocessable_entity
@@ -353,6 +359,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           get path
           assert_response :success
           assert_select "#adaptive-evidence-extract-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-evidence-extract-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-evidence-extract-form input[name=paid_consent]", count: 0
+          end
           post extract_owner_discovery_evidence_path, params: args
           assert_response :unprocessable_entity
         end
@@ -695,6 +707,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           get path
           assert_response :success
           assert_select "#adaptive-opportunity-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-opportunity-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-opportunity-generate-form input[name=paid_consent]", count: 0
+          end
           get workflow(commercial: "services", skill_ids: ["E-#{"f" * 64}"])
           assert_response :not_found
           post generate_owner_discovery_opportunities_path, params: args
@@ -904,6 +922,12 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           get path
           assert_response :success
           assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-portfolio-faq-generate-form input[name=paid_consent]", count: 0
+          end
           get workflow(commercial: "portfolio_faq", case_ids: ["E-#{"f" * 64}"])
           assert_response :not_found
           post generate_owner_discovery_portfolio_faq_path, params: http_args

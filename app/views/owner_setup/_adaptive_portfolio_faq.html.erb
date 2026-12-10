@@ -51,7 +51,8 @@
       <%= form_with url: generate_owner_discovery_portfolio_faq_path, method: :post, id: "adaptive-portfolio-faq-generate-form" do %>
         <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %><%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
         <% @discovery_pf_selection.each do |key, ids| %><% ids.each do |id| %><%= hidden_field_tag "#{key}[]", id, id: nil %><% end %><% end %>
-        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.generate")), type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: { wa_confirm_kind: "paid", turbo_confirm: t("wa_profile_discovery.portfolio_faq.paid_confirm") } %>
+        <% if DevelopmentAiPolicy.uncapped? %><p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.paid_confirm") %></p><% end %>
+        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.generate")), type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data("wa_profile_discovery.portfolio_faq.paid_confirm") %>
       <% end %>
     <% elsif @discovery_pf_state != "provider_off" %>
       <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.commercial.unavailable") %></p>

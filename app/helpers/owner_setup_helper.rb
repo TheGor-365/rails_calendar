@@ -1,4 +1,12 @@
 module OwnerSetupHelper
+  # The deliberate POST submitter remains the authorization signal. Only
+  # the opted-in local development runtime skips the redundant UI dialog.
+  def discovery_paid_confirmation_data(message_key)
+    return {} if DevelopmentAiPolicy.uncapped?
+
+    { wa_confirm_kind: "paid", turbo_confirm: t(message_key) }
+  end
+
   def owner_profile_fill_link(css_class: "rc-action rc-action--quiet", full_label: false)
     action = OwnerAi::OperationRegistry.navigation_action("profile_fill", actor: current_user)
     return unless action
