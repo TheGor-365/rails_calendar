@@ -42,32 +42,34 @@ class AiSpendLedger
           return [existing, false]
         end
 
-        now = Time.current
-        day_start = now.utc.beginning_of_day
-        month_start = now.utc.beginning_of_month
-        total = effective_sum(AiSpendEntry.all) + AiSpendCarryforward.sum(:charged_ticks)
-        today = effective_sum(AiSpendEntry.where("created_at >= ?", day_start)) +
-          AiSpendCarryforward.where("occurred_at >= ?", day_start).sum(:charged_ticks)
-        monthly = effective_sum(AiSpendEntry.where("created_at >= ?", month_start)) +
-          AiSpendCarryforward.where("occurred_at >= ?", month_start).sum(:charged_ticks)
-        subject_scope = project_intake ? AiSpendEntry.where(project_intake_id: project_intake.id) :
-                                         AiSpendEntry.where(professional_profile_id: professional_profile.id)
-        project = effective_sum(subject_scope)
-        if professional_profile
-          project += AiSpendCarryforward.where(subject_kind: "profile",
-            owner_user_id: professional_profile.workspace.owner_user_id).sum(:charged_ticks)
-        end
         reserve = PER_CALL_RESERVE_TICKS
+        unless DevelopmentAiPolicy.uncapped?
+          now = Time.current
+          day_start = now.utc.beginning_of_day
+          month_start = now.utc.beginning_of_month
+          total = effective_sum(AiSpendEntry.all) + AiSpendCarryforward.sum(:charged_ticks)
+          today = effective_sum(AiSpendEntry.where("created_at >= ?", day_start)) +
+            AiSpendCarryforward.where("occurred_at >= ?", day_start).sum(:charged_ticks)
+          monthly = effective_sum(AiSpendEntry.where("created_at >= ?", month_start)) +
+            AiSpendCarryforward.where("occurred_at >= ?", month_start).sum(:charged_ticks)
+          subject_scope = project_intake ? AiSpendEntry.where(project_intake_id: project_intake.id) :
+                                           AiSpendEntry.where(professional_profile_id: professional_profile.id)
+          project = effective_sum(subject_scope)
+          if professional_profile
+            project += AiSpendCarryforward.where(subject_kind: "profile",
+              owner_user_id: professional_profile.workspace.owner_user_id).sum(:charged_ticks)
+          end
 
-        if invitation_draft_session && effective_sum(AiSpendEntry.where(invitation_draft_session_id: invitation_draft_session.id)) + reserve > InvitationDraft::SessionBudget.limit(invitation_draft_session)
-          raise LimitReached, "Invitation session budget exhausted"
-        end
+          if invitation_draft_session && effective_sum(AiSpendEntry.where(invitation_draft_session_id: invitation_draft_session.id)) + reserve > InvitationDraft::SessionBudget.limit(invitation_draft_session)
+            raise LimitReached, "Invitation session budget exhausted"
+          end
 
-        if total + reserve > TOTAL_CAP_TICKS ||
-           today + reserve > DAILY_CAP_TICKS ||
-           monthly + reserve > MONTHLY_CAP_TICKS ||
-           project + reserve > PROJECT_CAP_TICKS
-          raise LimitReached, "Pilot USD budget exhausted"
+          if total + reserve > TOTAL_CAP_TICKS ||
+             today + reserve > DAILY_CAP_TICKS ||
+             monthly + reserve > MONTHLY_CAP_TICKS ||
+             project + reserve > PROJECT_CAP_TICKS
+            raise LimitReached, "Pilot USD budget exhausted"
+          end
         end
 
         entry = AiSpendEntry.create!(

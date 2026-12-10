@@ -42,6 +42,21 @@ class InvitationDraftSessionBudgetTest < ActiveSupport::TestCase
     assert_equal 1_000_000_000, budget.summary(@draft).fetch(:remaining_ticks)
   end
 
+  test "development policy skips session ceiling without weakening authorization or replay" do
+    budget = InvitationDraft::SessionBudget
+    budget.authorize!(@draft, revision: @draft.lock_version, cents: 10, consent: true)
+    DevelopmentAiPolicy.stub(:uncapped?, true) do
+      first, = reserve("a", "invitation_discover_v1")
+      AiSpendLedger.settle!(entry: first, response: { "usage" => { "cost_in_usd_ticks" => 1_000_000_000 } }, result: {})
+      second, fresh = reserve("b", "invitation_compose_v1")
+      assert fresh
+      AiSpendLedger.uncertain!(entry: second)
+      assert_raises(AiSpendLedger::ReplayBlocked) { reserve("b", "invitation_compose_v1") }
+      budget.revoke!(@draft, revision: @draft.reload.lock_version)
+      assert_raises(AiSpendLedger::Unavailable) { reserve("c", "invitation_refine_v1") }
+    end
+  end
+
   test "expiry and other session identity cannot reuse consent or charged result" do
     budget = InvitationDraft::SessionBudget
     budget.authorize!(@draft, revision: @draft.lock_version, cents: 20, consent: true)
