@@ -4,7 +4,27 @@ module GuidedDiscovery
   # One bounded extraction request from actual saved V2 answers. This is
   # not approval, independent evidence, or a new canonical fact store.
   class AdaptiveEvidenceContext
-    class Invalid < StandardError; end
+    class Invalid < StandardError
+      # Only static protocol codes may leave the validation boundary.
+      # Never persist exception messages or rejected provider values.
+      REASON_CODES = {
+        "Invalid extraction result" => "invalid_envelope",
+        "Candidate outside presented answer scope" => "candidate_source_scope",
+        "Inventory requires explicit entity review" => "inventory_requires_review",
+        "Unpresented capability reference" => "unpresented_capability",
+        "Entity outside presented inventory scope" => "entity_source_scope",
+        "Invalid entity declaration" => "invalid_entity",
+        "Invalid typed candidate" => "invalid_typed_candidate",
+        "Disposition cannot assert a value" => "disposition_value",
+        "Disposition requires a reason" => "disposition_reason",
+        "Unresolved answer cannot support a declaration" => "unresolved_source",
+        "Candidate does not satisfy typed predicate" => "typed_predicate"
+      }.freeze
+
+      def reason_code
+        REASON_CODES.fetch(message, "validation_failed")
+      end
+    end
     VERSION = "professional_evidence_context_v1".freeze
     MAX_ANSWERS = 6
     MAX_INPUT_BYTES = 24_000

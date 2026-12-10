@@ -64,11 +64,12 @@ module OwnerIntelligence
         raw, proposal = request(prepared)
         begin
           validate!(prepared, proposal)
-        rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid
+        rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
           # The completed envelope reports actual cost. Do not discard a
           # known charge or retain an invalid provider candidate as a draft.
           AiSpendLedger.settle!(entry: entry, response: raw,
-            result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result" })
+            result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result",
+              "reason_code" => error.reason_code })
           raise Unavailable, "Invalid extraction output"
         end
         AiSpendLedger.settle!(entry: entry, response: raw,

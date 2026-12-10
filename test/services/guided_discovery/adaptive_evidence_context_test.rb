@@ -84,6 +84,22 @@ class GuidedDiscoveryAdaptiveEvidenceContextTest < Minitest::Test
     assert_raises(Context::Invalid) { preview(plan, candidates: [inventory], ids: ["Q-2"]) }
   end
 
+  def test_safe_rejection_codes_distinguish_scope_inventory_and_typed_errors
+    plan = draft
+    cases = [
+      ["candidate_source_scope", { candidates: [candidate.merge("source_ids" => ["Q-3"])], ids: %w[Q-1 Q-3] }],
+      ["entity_source_scope", { entities: [entity] }],
+      ["inventory_requires_review", { candidates: [candidate.merge("criterion_id" => "identity:professions",
+        "source_ids" => ["Q-2"])], ids: ["Q-2"] }],
+      ["disposition_value", { candidates: [candidate.merge("proposed_state" => "unknown")] }]
+    ]
+    cases.each do |code, options|
+      error = assert_raises(Context::Invalid) { preview(plan, **options) }
+      assert_equal code, error.reason_code
+    end
+    assert_equal "validation_failed", Context::Invalid.new("private provider text").reason_code
+  end
+
   def test_unknown_answer_cannot_assert_fact_or_entity
     plan = Plan.answer(draft, question_id: "Q-1", selected: ["unknown"], note: "")
     assert_raises(Context::Invalid) { preview(plan) }

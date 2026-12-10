@@ -316,6 +316,11 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal "settled", entry.status
     assert_equal 100_000, entry.charged_ticks
     refute entry.result.key?("proposal")
+    assert_equal "invalid_result", entry.result.fetch("outcome")
+    assert_equal "entity_source_scope", entry.result.fetch("reason_code")
+    assert_equal %w[binding outcome reason_code], entry.result.keys.sort
+    refute_includes entry.result.to_json, "Photographer"
+    refute_includes entry.result.to_json, "Q-999"
   end
 
   test "answer correction during provider call retains charge and blocks stale preview" do
