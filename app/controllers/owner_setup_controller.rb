@@ -256,13 +256,13 @@ class OwnerSetupController < ApplicationController
     adapter = discovery_extraction
     unless adapter.attempt_state(**binding) == "available"
       return redirect_to evidence_destination(binding), status: :see_other,
-        alert: t("wa_profile_discovery.generation_blocked")
+        alert: t("wa_profile_discovery.evidence.action_failed")
     end
     adapter.extract!(**binding, paid_consent: true)
     redirect_to evidence_destination(binding), status: :see_other, flash: { wa_dialog_outcome: "advance" }
   rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
          OwnerIntelligence::AdaptiveEvidenceExtraction::Unavailable
-    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.generation_blocked")
+    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.evidence.action_failed")
   end
 
   def apply_discovery_evidence
@@ -481,6 +481,9 @@ class OwnerSetupController < ApplicationController
       question_ids: ids }
     adapter = discovery_extraction
     @discovery_evidence_state = adapter.attempt_state(**binding)
+    if @discovery_evidence_state == "invalid_result"
+      @discovery_evidence_failure = adapter.failure_metadata(**binding)
+    end
     selected = params[:evidence_request_digest]
     if %w[recoverable recoverable_previous].include?(@discovery_evidence_state)
       @discovery_evidence_preview = adapter.recover!(**binding, recovery_request_digest: selected.presence)

@@ -107,8 +107,16 @@
       <span class="ws-owner-tag"><%= t("wa_profile_discovery.evidence.reviewed") %></span>
     <% elsif %w[reviewed_overlap pending_overlap].include?(@discovery_evidence_state) %>
       <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.evidence.overlap") %></p>
-    <% elsif @discovery_evidence_state != "provider_off" %>
-      <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.evidence.invalid") %></p>
+    <% else %>
+      <% status = @discovery_evidence_state %>
+      <% known = %w[invalid_result reserved uncertain blocked cancelled historical reconciliation_required stale provider_off] %>
+      <div class="rc-notice rc-notice--neutral" role="status" data-evidence-status="<%= known.include?(status) ? status : "unavailable" %>">
+        <p class="mb-0"><%= t("wa_profile_discovery.evidence.status.#{known.include?(status) ? status : "unavailable"}") %></p>
+        <% if @discovery_evidence_failure %>
+          <p class="mb-0 mt-1"><%= t("wa_profile_discovery.evidence.charged", amount: format("$%.8f", @discovery_evidence_failure.fetch(:charged_ticks).to_f / AiSpendLedger::USD_TICKS)) %></p>
+          <p class="mb-0 mt-1" data-evidence-reason="<%= @discovery_evidence_failure.fetch(:reason_code) %>"><%= t("wa_profile_discovery.evidence.reasons.#{@discovery_evidence_failure.fetch(:reason_code)}") %></p>
+        <% end %>
+      </div>
     <% end %>
     <div class="mt-3">
       <%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>

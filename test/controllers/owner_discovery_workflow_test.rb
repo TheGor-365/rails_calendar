@@ -418,6 +418,39 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     ENV["XAI_API_KEY"] = old_key
   end
 
+  test "invalid exact extraction renders safe reason and recorded cost without a paid GET or retry" do
+    owner = make_test_owner("guided-http-invalid-evidence@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-1"], note: "")
+    adapter = OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: owner, profile: profile)
+    prepared = adapter.send(:prepare, source_digest: digest, base_revision: row.version, question_ids: ["Q-1"])
+    entry, = AiSpendLedger.reserve!(professional_profile: profile, operation: OwnerIntelligence::AdaptiveEvidenceExtraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "fixture-not-for-display", "usage" => { "cost_in_usd_ticks" => 50_881_000 } },
+      result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result", "reason_code" => "entity_source_scope" })
+    login(owner)
+    Net::HTTP.stub(:start, ->(*) { flunk "No provider call for failed result" }) do
+      assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+        get workflow(review: 1, evidence_question_id: "Q-1")
+        assert_response :success
+        assert_select "[data-evidence-status=invalid_result]"
+        assert_select "[data-evidence-reason=entity_source_scope]"
+        assert_includes response.body, "$0.00508810"
+        refute_includes response.body, "fixture-not-for-display"
+        assert_select "#adaptive-evidence-extract-form", count: 0
+        assert_select "#adaptive-evidence-apply-form", count: 0
+      end
+    end
+  end
+
   test "whole adaptive inventory HTTP preview and confirmation preserve explicit authority and cost" do
     owner = make_test_owner("guided-http-inventory@example.test")
     profile = owner.create_owner_workspace!.create_professional_profile!

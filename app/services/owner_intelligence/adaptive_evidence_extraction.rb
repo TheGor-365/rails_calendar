@@ -137,6 +137,25 @@ module OwnerIntelligence
       "unavailable"
     end
 
+    # Read-only metadata for the exact authorized packet, never rejected
+    # provider content. Do not infer billing for a historical overlap.
+    def failure_metadata(source_digest:, base_revision:, question_ids:)
+      @profile.with_lock do
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)
+        return if prepared.fetch(:review_state)
+        entry = scope.find_by(request_digest: prepared.fetch(:fingerprint), status: "settled")
+        return unless entry && entry.result["binding"] == prepared.fetch(:binding) &&
+          entry.result["outcome"] == "invalid_result"
+
+        code = entry.result["reason_code"]
+        allowed = GuidedDiscovery::AdaptiveEvidenceContext::Invalid::REASON_CODES.values
+        { reason_code: allowed.include?(code) ? code : "validation_failed",
+          charged_ticks: entry.charged_ticks }
+      end
+    rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable
+      nil
+    end
+
     def recover!(source_digest:, base_revision:, question_ids:, recovery_request_digest: nil)
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, question_ids: question_ids)

@@ -87,7 +87,7 @@
       <span class="ws-account-metric-icon"><i class="bi bi-stars" aria-hidden="true"></i></span>
       <small><%= t("account_hub.ai_spending") %></small>
       <strong><%= format("$%.5f", @ai_spend[:billed_ticks].to_f / AiSpendLedger::USD_TICKS) %></strong>
-      <span><%= t("account_hub.ai_cap", cap: format("%.2f", @ai_spend[:cap_ticks].to_f / AiSpendLedger::USD_TICKS)) %></span>
+      <span><%= DevelopmentAiPolicy.uncapped? ? t("wa_profile_discovery.dev_uncapped") : t("account_hub.ai_cap", cap: format("%.2f", @ai_spend[:cap_ticks].to_f / AiSpendLedger::USD_TICKS)) %></span>
     </div>
   </section>
 
