@@ -820,6 +820,93 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_current_path client_home_path
   end
 
+  test "client badge focus invalidation survives a stale in-flight authorized read" do
+    use_desktop_viewport!
+    owner = make_test_owner("badge-race-owner-#{SecureRandom.hex(4)}@example.test")
+    workspace, = approved_profile_for(owner)
+    client = make_test_client("badge-race-client-#{SecureRandom.hex(4)}@example.test")
+    visit sign_in_path
+    fill_in "Email address", with: client.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path client_home_path, wait: 10
+    badge = "header [data-wa-badge='client_invites']"
+    assert_selector "#{badge}[hidden].d-none", visible: :all, count: 2
+
+    # Hold a real authorized zero-count response after receipt, then commit
+    # the new invitation. Disable the periodic poll only in this regression
+    # so an eventual poll cannot masquerade as the explicit focus refresh.
+    assert page.evaluate_async_script(<<~JS), "expected a held authorized zero-count response"
+      const done = arguments[arguments.length - 1]
+      const deadline = performance.now() + 5000
+      const prepare = () => {
+        const control = window.Stimulus?.getControllerForElementAndIdentifier(document.body, "wa-badges")
+        if (!control?.connected || control.abort || document.visibilityState !== "visible") {
+          if (performance.now() >= deadline) { done(false); return }
+          setTimeout(prepare, 10)
+          return
+        }
+        const original = window.fetch
+        const endpoint = new URL(control.urlValue, location.origin)
+        const probe = { original, reads: 0 }
+        window.__badgeRefreshProbe = probe
+        window.clearInterval(control.timer)
+        window.fetch = async function(input, options) {
+          const url = new URL(input instanceof Request ? input.url : input, location.href)
+          if (url.origin !== endpoint.origin || url.pathname !== endpoint.pathname) {
+            return original.call(window, input, options)
+          }
+          const read = ++probe.reads
+          if (read === 1) probe.firstSignal = options?.signal
+          const response = await original.call(window, input, options)
+          if (read === 1) {
+            const data = await response.clone().json()
+            if (data.role !== "client" || data.badges?.client_invites?.count !== 0) {
+              done(false)
+              return response
+            }
+            await new Promise(resolve => { probe.release = resolve; done(true) })
+          }
+          return response
+        }
+        control.refresh()
+      }
+      prepare()
+    JS
+
+    invite = workspace.client_request_invitations.create!(
+      recipient_user: client, delivery_key: SecureRandom.hex(16),
+      seed_title: "Synthetic concurrent badge invitation", seed_project_type: "rails_bugfix",
+      seed_goal: "Synthetic private owner hypothesis", service_version_ids: [],
+      expires_at: 48.hours.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    assert page.evaluate_script(<<~JS), "focus must invalidate the older authorized read"
+      (() => {
+        const probe = window.__badgeRefreshProbe
+        window.dispatchEvent(new Event("focus"))
+        window.dispatchEvent(new Event("focus"))
+        const invalidated = probe.firstSignal?.aborted === true
+        probe.release()
+        return invalidated
+      })()
+    JS
+    assert_selector "#{badge}:not([hidden])", text: "1", count: 2, wait: 10
+    assert_selector "nav.rc-mobile-dock--client [data-wa-badge='client_invites']:not([hidden])", text: "1", visible: :all
+    assert_operator page.evaluate_script("window.__badgeRefreshProbe.reads"), :>=, 2
+    assert_nil invite.reload.recipient_read_at
+    assert_current_path client_home_path
+  ensure
+    page.execute_script(<<~JS)
+      const probe = window.__badgeRefreshProbe
+      if (probe) {
+        probe.release?.()
+        window.fetch = probe.original
+        delete window.__badgeRefreshProbe
+      }
+    JS
+  end
+
   test "compact composer sends selected contact a reviewed public proposal" do
     owner = make_test_owner("e2-compact-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, _, _, capabilities = approved_profile_for(owner)

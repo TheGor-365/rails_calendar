@@ -7,6 +7,9 @@ export default class extends Controller {
     this.embedded = window.self !== window.top
     if (this.embedded && (!this.embeddedFrame() || this.roleValue !== "owner" ||
         !this.element.querySelector("[data-wa-saved-task-surface], [data-wa-live-notifications]"))) return
+    // A disconnected generation must not block a new page's initial read.
+    this.abort?.abort()
+    this.abort = null
     this.connected = true
     this.feedRevision = null
     this.requestsRevision = null
@@ -14,19 +17,16 @@ export default class extends Controller {
     this.saveRefreshPending = false
     this.onSavedTask = () => {
       if (!this.connected || this.roleValue !== "owner") return
-      this.saveRefreshPending = true
-      // Never apply a response captured before the canonical commit.
-      // The aborted request's finally block starts one fresh read.
-      if (this.abort) this.abort.abort()
-      else this.refresh()
+      this.requestRefresh()
     }
     window.addEventListener("wa:saved-task-committed", this.onSavedTask)
     this.startSubmit = () => { this.submitting = true; this.abort?.abort() }
-    this.endSubmit = () => { this.submitting = false; this.refresh() }
+    this.endSubmit = () => { this.submitting = false; this.requestRefresh() }
+    this.onFocus = () => this.requestRefresh()
     this.refresh = this.refresh.bind(this)
     this.visibilityChanged = this.visibilityChanged.bind(this)
     document.addEventListener("visibilitychange", this.visibilityChanged)
-    window.addEventListener("focus", this.refresh)
+    window.addEventListener("focus", this.onFocus)
     this.element.addEventListener("turbo:submit-start", this.startSubmit)
     this.element.addEventListener("turbo:submit-end", this.endSubmit)
     if (this.embedded) {
@@ -53,8 +53,9 @@ export default class extends Controller {
     if (this.onSavedTask) window.removeEventListener("wa:saved-task-committed", this.onSavedTask)
     window.clearInterval(this.timer)
     this.abort?.abort()
+    this.abort = null
     document.removeEventListener("visibilitychange", this.visibilityChanged)
-    window.removeEventListener("focus", this.refresh)
+    window.removeEventListener("focus", this.onFocus)
     this.element.removeEventListener("turbo:submit-start", this.startSubmit)
     this.element.removeEventListener("turbo:submit-end", this.endSubmit)
   }
@@ -89,8 +90,17 @@ export default class extends Controller {
     } catch (_) { /* A navigated or inaccessible frame is not an active projection. */ }
   }
 
+  // Explicit invalidations must survive a concurrent request. Coalesce them
+  // into one fresh authorized read; the periodic poll stays non-interrupting.
+  requestRefresh() {
+    if (!this.connected) return
+    this.saveRefreshPending = true
+    if (this.abort) this.abort.abort()
+    else this.refresh()
+  }
+
   visibilityChanged() {
-    if (document.visibilityState === "visible") this.refresh()
+    if (document.visibilityState === "visible") this.requestRefresh()
     else this.abort?.abort()
   }
 
