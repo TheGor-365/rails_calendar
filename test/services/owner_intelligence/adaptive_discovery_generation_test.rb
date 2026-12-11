@@ -163,6 +163,22 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "novelty context budget failure is unavailable without reservation or provider call" do
+    args = arguments
+    policy = GuidedDiscovery::QuestionNovelty
+    policy.stub(:provider_input, ->(*_args, **_kwargs) { raise policy::Invalid, "Question context exceeds input budget" }) do
+      Generation.stub(:enabled?, true) do
+        Net::HTTP.stub(:start, ->(*) { flunk "Preflight failure must not call provider" }) do
+          assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+            refute @service.available?(**args.except(:paid_consent))
+            refute @service.recoverable?(**args.except(:paid_consent))
+            assert_raises(Generation::Unavailable) { @service.generate!(**args) }
+          end
+        end
+      end
+    end
+  end
+
   test "normalized duplicate choices settle once and never attach" do
     requests = []
     bad = proposal

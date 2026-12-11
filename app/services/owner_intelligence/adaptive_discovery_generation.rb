@@ -193,6 +193,10 @@ module OwnerIntelligence
       { packet: packet, state: state, schema: schema, binding: binding, fingerprint: fingerprint,
         legacy_fingerprint: legacy_fingerprint, previous_fingerprints: previous_fingerprints,
         legacy: legacy, novelty: use_novelty, input: input, system: system }
+    rescue GuidedDiscovery::QuestionNovelty::Invalid
+      # A context-envelope budget failure is preflight, not a provider result.
+      # Read-only availability and recovery probes must fail closed.
+      raise Unavailable, "Question context unavailable"
     end
 
     def validate!(prepared, proposal)
