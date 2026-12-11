@@ -35,7 +35,7 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
     JS
     second = create_task("Synthetic workspace second")
     page.execute_script("window.dispatchEvent(new Event('wa:saved-task-committed'))")
-    assert_selector "[data-wa-badge='owner_activity']", text: "2", exact_text: true, wait: 10
+    assert_owner_activity_badge(2)
     assert_no_selector "[data-invitation-draft-id='#{second.id}']", wait: 0
     refresh_calendar
     assert_selector "[data-invitation-draft-id='#{second.id}']", wait: 10
@@ -373,6 +373,55 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
   end
 
   private
+
+  # Preserve the original assertion. Capture only bounded state on failure;
+  # never log participant IDs, URLs, cookies, records, response bodies or text.
+  def assert_owner_activity_badge(expected)
+    assert_selector "[data-wa-badge='owner_activity']", text: expected.to_s, exact_text: true, wait: 10
+  rescue Minitest::Assertion
+    begin
+      state = page.evaluate_script(<<~JS)
+        (() => {
+          const body = document.body;
+          const control = window.Stimulus?.getControllerForElementAndIdentifier(body, "wa-badges");
+          const root = body.querySelector("[data-wa-saved-task-surface]");
+          const endpoint = body.dataset.waBadgesUrlValue;
+          const badgePath = endpoint ? new URL(endpoint, location.origin).pathname : null;
+          const resources = performance.getEntriesByType("resource").filter(entry => {
+            try { return badgePath && new URL(entry.name).pathname === badgePath; }
+            catch (_) { return false; }
+          }).slice(-8).map(entry => ({
+            status: entry.responseStatus ?? null,
+            duration: Math.round(entry.duration),
+            redirected: entry.redirectEnd > 0
+          }));
+          return {
+            viewport: [innerWidth, innerHeight], visibility: document.visibilityState,
+            focused: document.hasFocus(), embedded: self !== top,
+            endpointPresent: Boolean(endpoint), controllerPresent: Boolean(control),
+            connected: control?.connected === true, submitting: control?.submitting === true,
+            refreshPending: control?.saveRefreshPending === true, inFlight: Boolean(control?.abort),
+            aborted: control?.abort?.signal.aborted === true,
+            surfacePresent: Boolean(root), revisionPresent: Boolean(root?.dataset.waSavedTaskRevision),
+            sameWorkspaceSection: document.querySelector("[aria-labelledby='owner-invitation-drafts-heading']") === window.__workspaceDrafts,
+            badges: [...body.querySelectorAll("[data-wa-badge='owner_activity']")].map(node => {
+              const value = node.textContent.trim();
+              return {count: /^[0-9]+\\+?$/.test(value) ? value : null, empty: value === "",
+                hidden: node.hidden, dNone: node.classList.contains("d-none"),
+                visible: node.getClientRects().length > 0,
+                parentDisplay: getComputedStyle(node.parentElement).display};
+            }), resources
+          };
+        })()
+      JS
+      scoped = ActivityEvent.visible_for_owner(include_saved_tasks: true).where(workspace_id: @workspace.id)
+      state["canonical_unread"] = scoped.where.not(id: ActivityEventRead.where(owner_user_id: @owner.id).select(:activity_event_id)).count
+      warn "RC_OWNER_ACTIVITY_DIAGNOSTIC=#{JSON.generate(state)}"
+    rescue StandardError => error
+      warn "RC_OWNER_ACTIVITY_DIAGNOSTIC_UNAVAILABLE=#{error.class}"
+    end
+    raise
+  end
 
   # Measure the settled native disclosure, not a transient discrete
   # content-visibility transition or an unfinished viewport resize.
