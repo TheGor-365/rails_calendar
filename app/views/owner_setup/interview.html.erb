@@ -1,0 +1,82 @@
+<div class="container ws-owner-page my-4 my-sm-5" id="r1b-interview">
+  <%= render "shared/wa_banner", icon: "person-workspace", path: t("r1b_interview.path"), title: t("r1b_interview.title") %>
+  <% unless @profile %>
+    <section class="ws-owner-question-panel mt-3">
+      <h2><%= t("r1b_interview.title") %></h2>
+      <p><%= t("r1b_interview.intro") %></p>
+      <%= button_to rc_icon_label("play-circle", t("r1b_interview.start")), start_owner_setup_path(format: :html), class: "rc-action rc-action--primary" %>
+    </section>
+  <% else %>
+    <section class="ws-owner-progress" aria-label="<%= t("r1b_interview.progress") %>">
+      <div class="ws-owner-progress-top">
+        <strong><%= t("r1b_interview.progress") %></strong>
+        <span class="ws-owner-progress-value"><%= @answers.size %> / <%= @keys.size %></span>
+      </div>
+      <div class="ws-owner-progress-track" role="progressbar" aria-label="<%= t("r1b_interview.progress") %>" aria-valuenow="<%= @answers.size %>" aria-valuemin="0" aria-valuemax="<%= @keys.size %>">
+        <% @keys.each do |key| %><span class="ws-owner-progress-segment <%= 'is-complete' if @answers.key?(key) %>"></span><% end %>
+      </div>
+    </section>
+    <div class="ws-owner-interview-layout">
+      <nav class="ws-owner-step-nav" aria-label="<%= t("r1b_interview.sections") %>">
+        <ol class="ws-owner-step-list">
+          <% @keys.each_with_index do |key, index| %>
+            <li><%= link_to owner_setup_path(format: :html, step: key), class: "ws-owner-step #{'is-active' if key == @current_key} #{'is-complete' if @answers.key?(key)}", aria: { current: ("step" if key == @current_key) } do %>
+              <span class="ws-owner-step-number"><%= @answers.key?(key) ? "✓" : index + 1 %></span>
+              <span><strong><%= t("r1b_interview.steps.#{key}.short") %></strong><small><%= t(@answers.key?(key) ? "r1b_interview.saved" : "r1b_interview.pending") %></small></span>
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            <% end %></li>
+          <% end %>
+        </ol>
+      </nav>
+      <section class="ws-owner-question-panel" aria-labelledby="r1b-question">
+        <div class="ws-owner-panel-top">
+          <span class="ws-owner-tag"><i class="bi bi-ui-checks-grid" aria-hidden="true"></i><%= @keys.index(@current_key) + 1 %> / <%= @keys.size %></span>
+          <span class="ws-owner-panel-meta"><i class="bi bi-shield-lock" aria-hidden="true"></i><%= t("r1b_cabinet.private") %></span>
+        </div>
+        <% question = OwnerIntelligence::Catalog.question(@current_key) %>
+        <h2 id="r1b-question"><%= t("r1b_interview.steps.#{@current_key}.title", default: question.fetch(:title)) %></h2>
+        <p class="ws-owner-section-lead"><%= t("r1b_interview.steps.#{@current_key}.hint", default: question.fetch(:hint)) %></p>
+        <% if @error %><p role="alert" class="rc-notice rc-notice--error"><%= t("r1b_interview.#{@error}") %></p><% end %>
+        <%= form_with url: owner_setup_section_path(format: :html, section_key: @current_key), method: :patch, class: "ws-owner-form", data: { wa_invalid_draft: (@error ? "true" : nil) } do %>
+          <%= hidden_field_tag "owner_answer[base_revision]", @revision %>
+          <fieldset>
+            <legend><%= t("r1b_interview.choose") %></legend>
+            <div class="ws-owner-choice-list">
+              <% question.fetch(:options).each do |value, label| %>
+                <% id = "r1b-choice-#{value}" %>
+                <label class="ws-owner-choice" for="<%= id %>">
+                  <%= check_box_tag "owner_answer[selected_options][]", value, @choices.include?(value), id: id %>
+                  <span><%= t("r1b_interview.options.#{@current_key}.#{value}", default: label) %></span><i class="bi bi-check-lg" aria-hidden="true"></i>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+          <div class="ws-owner-field">
+            <%= hidden_field_tag "owner_answer[unsure]", "0", id: nil %>
+            <label class="ws-owner-choice" for="r1b-unsure"><%= check_box_tag "owner_answer[unsure]", "1", @unsure, id: "r1b-unsure" %><span><%= t("r1b_interview.unsure") %></span><i class="bi bi-question-circle" aria-hidden="true"></i></label>
+          </div>
+          <div class="ws-owner-field">
+            <%= label_tag "r1b-notes", rc_icon_label("chat-left-text", t("r1b_interview.notes")), class: "rc-field-label" %>
+            <%= text_area_tag "owner_answer[notes]", @notes, id: "r1b-notes", rows: 1, maxlength: 800, class: "rc-input", data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+          </div>
+          <div class="ws-owner-form-actions">
+            <%= button_tag rc_icon_label("check2", t("r1b_interview.save")), type: "submit", class: "rc-action rc-action--primary", disabled: @error == "stale" %>
+            <% if @keys.index(@current_key).positive? %>
+              <%= link_to rc_icon_label("arrow-left", t("r1b_interview.previous")), owner_setup_path(format: :html, step: @keys[@keys.index(@current_key) - 1]), class: "rc-action rc-action--quiet" %>
+            <% end %>
+          </div>
+        <% end %>
+      </section>
+      <aside class="ws-owner-guide">
+        <div class="ws-owner-guide-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></div>
+        <h3><%= t("r1b_cabinet.private") %></h3>
+        <p><%= t("r1b_interview.intro") %></p>
+        <p><%= t("r1b_interview.remaining", count: @keys.size - @answers.size) %></p>
+        <% if @answers.size == @keys.size %>
+          <p role="status"><%= t("r1b_interview.complete") %></p>
+          <%= link_to rc_icon_label("clipboard2-check", t("r1b_review.title")), owner_setup_review_page_path, class: "rc-action rc-action--primary", data: { wa_page_dialog: "frame" } %>
+        <% end %>
+      </aside>
+    </div>
+  <% end %>
+</div>

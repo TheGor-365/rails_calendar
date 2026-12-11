@@ -17,14 +17,21 @@ class AiSpendLedger
   ADVISORY_KEY = 20_261_113_051
 
   class << self
-    def reserve!(project_intake:, operation:, model:, request_digest:)
+    def reserve!(project_intake: nil, professional_profile: nil, operation:, model:, request_digest:)
       raise Unavailable, "PostgreSQL required" unless AiSpendEntry.connection.adapter_name == "PostgreSQL"
       raise Unavailable, "Invalid request fingerprint" unless request_digest.match?(/\A[0-9a-f]{64}\z/)
+
+      raise Unavailable, "Exactly one billable subject required" if project_intake.present? == professional_profile.present?
+      subject = project_intake ? AiSpendEntry.where(project_intake_id: project_intake.id) :
+                                 AiSpendEntry.where(professional_profile_id: professional_profile.id)
 
       AiSpendEntry.transaction do
         AiSpendEntry.connection.select_value("SELECT pg_advisory_xact_lock(#{ADVISORY_KEY})")
         existing = AiSpendEntry.find_by(request_digest: request_digest)
         if existing
+          unless subject.exists?(id: existing.id) && existing.operation == operation && existing.model == model
+            raise ReplayBlocked, "Request fingerprint belongs to another subject or operation"
+          end
           raise ReplayBlocked, "Previous request has uncertain billing or is in progress" unless existing.status == "settled"
           return [existing, false]
         end
@@ -33,7 +40,7 @@ class AiSpendLedger
         day_start = now.utc.beginning_of_day
         total = effective_sum(AiSpendEntry.all)
         today = effective_sum(AiSpendEntry.where("created_at >= ?", day_start))
-        project = effective_sum(AiSpendEntry.where(project_intake_id: project_intake.id))
+        project = effective_sum(subject)
         reserve = PER_CALL_RESERVE_TICKS
 
         if total + reserve > TOTAL_CAP_TICKS ||
@@ -43,7 +50,7 @@ class AiSpendLedger
         end
 
         entry = AiSpendEntry.create!(
-          project_intake: project_intake, operation: operation, model: model,
+          project_intake: project_intake, professional_profile: professional_profile, operation: operation, model: model,
           request_digest: request_digest, status: "reserved", reserved_ticks: reserve
         )
         [entry, true]
@@ -88,6 +95,16 @@ class AiSpendLedger
         billed_ticks: AiSpendEntry.where(status: "settled").sum(:charged_ticks),
         held_ticks: AiSpendEntry.where(status: %w[reserved uncertain]).sum(:reserved_ticks),
         cap_ticks: TOTAL_CAP_TICKS
+      }
+    end
+
+    # For an already-authorized profile; never expose the global ledger as a tenant summary.
+    def profile_spend_summary(professional_profile:)
+      entries = professional_profile.ai_spend_entries
+      {
+        billed_ticks: entries.where(status: "settled").sum(:charged_ticks),
+        held_ticks: entries.where(status: %w[reserved uncertain]).sum(:reserved_ticks),
+        cap_ticks: PROJECT_CAP_TICKS
       }
     end
 

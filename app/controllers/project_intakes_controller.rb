@@ -83,14 +83,14 @@ class ProjectIntakesController < ApplicationController
   end
 
   def require_intake_demo!
-    return if admin_signed_in? || ENV["RC_INTAKE_PUBLIC_DEMO"] == "true"
+    return if admin_signed_in? || (!r1b_scoped_owner_mode? && ENV["RC_INTAKE_PUBLIC_DEMO"] == "true")
 
     redirect_to admin_login_path, alert: "Intake is restricted to a synthetic demonstration"
   end
 
   def require_intake_access!
     return if admin_signed_in?
-    return if ENV["RC_INTAKE_PUBLIC_DEMO"] == "true" && session[:project_intake_id] == @intake.id
+    return if !r1b_scoped_owner_mode? && ENV["RC_INTAKE_PUBLIC_DEMO"] == "true" && session[:project_intake_id] == @intake.id
 
     head :not_found
   end

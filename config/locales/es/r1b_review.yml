@@ -1,0 +1,18 @@
+es:
+  r1b_review:
+    path: "Perfil profesional / revisión"
+    title: "Perfil profesional"
+    answers: "Respuestas guardadas"
+    edit: "Editar descripción"
+    headline: "Título profesional"
+    private_summary: "Descripción privada"
+    public_summary: "Posible descripción pública"
+    not_public: "Borrador privado. Nada se publica automáticamente."
+    preview: "Revisar versión exacta"
+    approve: "Aprobar esta versión"
+    confirm_hint: "Aprueba solo tras comprobar este perfil exacto y las respuestas. Se crea una versión privada, no una publicación."
+    direct: "Experiencia personal"
+    ai_assisted: "Trabajo condicionado con IA"
+    unverified: "Autodeclarado, sin verificación independiente. Evalúa antes de presupuestar."
+    invalid: "Revisa el perfil y completa las seis secciones. No se aprobó nada."
+    stale: "Las respuestas o la versión aprobada cambiaron. Revisa otra vez antes de aprobar."

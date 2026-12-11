@@ -17,6 +17,7 @@
       <% if owner_signed_in? %>
         <%= link_to rc_icon_label("grid-1x2", t("nav.workspace")), workspace_path, class: "rc-nav-link" %>
       <% end %>
+      <% unless owner_signed_in? && r1b_scoped_owner_mode? && !admin_signed_in? %>
       <%= link_to root_path,
                   class: "rc-nav-link #{'active' if controller_name == 'pages' && action_name == 'home'}",
                   aria: { current: ("page" if controller_name == 'pages' && action_name == 'home') } do %>
@@ -39,6 +40,7 @@
           <%= link_to rc_icon_label("inboxes", t("nav.intake_inbox")), admin_project_intakes_path,
                       class: "rc-nav-link #{'active' if controller_path == 'admin/project_intakes' && action_name == 'index'}" %>
         <% end %>
+      <% end %>
       <% end %>
       <% end %>
     </div>

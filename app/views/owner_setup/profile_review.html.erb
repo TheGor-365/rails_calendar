@@ -1,0 +1,78 @@
+<div class="container ws-owner-page my-4 my-sm-5" id="r1b-profile-review">
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("list-check", t("r1b_interview.title")), owner_setup_path(format: :html), class: "rc-action rc-action--quiet" %>
+  <% end %>
+  <%= render "shared/wa_banner", icon: "clipboard2-check", path: t("r1b_review.path"), title: t("r1b_review.title"), actions: actions %>
+  <% if @review_error %>
+    <p class="rc-notice rc-notice--error mt-3" role="alert"><%= t("r1b_review.#{@review_error}") %></p>
+  <% end %>
+  <% if @payload %>
+    <section class="ws-owner-question-panel mt-3" id="r1b-exact-profile">
+      <div class="ws-owner-panel-top">
+        <span class="ws-owner-tag"><i class="bi bi-shield-lock" aria-hidden="true"></i><%= t("r1b_cabinet.private") %></span>
+        <span class="ws-owner-panel-meta"><%= @approved ? t("r1b_cabinet.version", number: @approved.version) : t("r1b_review.preview") %></span>
+      </div>
+      <h2><%= @payload.fetch("headline") %></h2>
+      <h3 class="h6"><%= t("r1b_review.private_summary") %></h3>
+      <p class="r1b-exact-text"><%= @payload.fetch("private_summary") %></p>
+      <h3 class="h6"><%= t("r1b_review.public_summary") %></h3>
+      <p class="r1b-exact-text"><%= @payload.fetch("public_summary_draft") %></p>
+      <p class="rc-hint"><%= t("r1b_review.not_public") %></p>
+      <% %w[direct ai_assisted].each do |mode| %>
+        <h3 class="h6 mt-3"><%= t("r1b_review.#{mode}") %></h3>
+        <div class="ws-owner-skill-list">
+          <% @payload.fetch("capabilities").select { |item| item.fetch("delivery_mode") == mode }.each do |item| %>
+            <% key = mode == "direct" ? "B" : "C" %>
+            <% domain = item.fetch("domain") %>
+            <span class="ws-owner-skill-chip <%= 'ws-owner-skill-chip--conditional' if mode == 'ai_assisted' %>"><i class="bi bi-<%= mode == "direct" ? "check-circle" : "lightning-charge" %>" aria-hidden="true"></i><%= t("r1b_interview.options.#{key}.#{domain}", default: OwnerIntelligence::Catalog.options_for(key).fetch(domain)) %></span>
+          <% end %>
+        </div>
+      <% end %>
+      <p class="rc-hint mt-2"><%= t("r1b_review.unverified") %></p>
+      <%= render "owner_setup/review_answers", answers: @payload.fetch("interview_answers") %>
+      <% if @approved %>
+        <p class="rc-hint r1b-exact-text"><%= @approved.digest %></p>
+        <%= link_to rc_icon_label("pencil-square", t("r1b_review.edit")), owner_setup_review_page_path(edit: "1"), class: "rc-action rc-action--quiet" %>
+      <% else %>
+        <p class="rc-hint mt-3"><%= t("r1b_review.confirm_hint") %></p>
+        <%= form_with url: owner_setup_approve_path(format: :html), method: :post, class: "ws-owner-form", data: { wa_invalid_draft: "true" } do %>
+          <%= hidden_field_tag "professional_profile[headline]", @payload.fetch("headline") %>
+          <%= hidden_field_tag "professional_profile[private_summary]", @payload.fetch("private_summary") %>
+          <%= hidden_field_tag "professional_profile[public_summary]", @payload.fetch("public_summary_draft") %>
+          <%= hidden_field_tag :review_token, @review_token %>
+          <%= button_tag rc_icon_label("shield-check", t("r1b_review.approve")), type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
+        <% end %>
+        <%= form_with url: owner_setup_review_path(format: :html), method: :post, class: "mt-2", data: { turbo: false } do %>
+          <%= hidden_field_tag "professional_profile[headline]", @payload.fetch("headline"), id: nil %>
+          <%= hidden_field_tag "professional_profile[private_summary]", @payload.fetch("private_summary"), id: nil %>
+          <%= hidden_field_tag "professional_profile[public_summary]", @payload.fetch("public_summary_draft"), id: nil %>
+          <%= button_tag rc_icon_label("pencil-square", t("r1b_review.edit")), type: "submit", name: "edit_preview", value: "1", class: "rc-action rc-action--quiet" %>
+        <% end %>
+      <% end %>
+    </section>
+  <% else %>
+    <div class="ws-owner-review-layout mt-3">
+      <section class="ws-owner-question-panel">
+        <h2><%= t("r1b_review.answers") %></h2>
+        <%= render "owner_setup/review_answers", answers: @answers.transform_values(&:snapshot) %>
+      </section>
+      <section class="ws-owner-question-panel">
+        <h2><%= t("r1b_review.edit") %></h2>
+        <p class="rc-hint"><%= t("r1b_review.not_public") %></p>
+        <%= form_with url: owner_setup_review_path(format: :html), method: :post, class: "ws-owner-form", data: { turbo: false, wa_invalid_draft: ((@review_error || @provisional_edit) ? "true" : nil) } do %>
+          <div class="ws-owner-field">
+            <%= label_tag "r1b-headline", t("r1b_review.headline"), class: "rc-field-label" %>
+            <%= text_field_tag "professional_profile[headline]", @text.fetch(:headline), id: "r1b-headline", required: true, minlength: 5, maxlength: 160, class: "rc-input" %>
+          </div>
+          <% { private_summary: 1500, public_summary: 1000 }.each do |key, limit| %>
+            <div class="ws-owner-field">
+              <%= label_tag "r1b-#{key}", t("r1b_review.#{key}"), class: "rc-field-label" %>
+              <%= text_area_tag "professional_profile[#{key}]", @text.fetch(key), id: "r1b-#{key}", rows: 2, maxlength: limit, required: key == :private_summary, minlength: (10 if key == :private_summary), class: "rc-input", data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+            </div>
+          <% end %>
+          <%= button_tag rc_icon_label("eye", t("r1b_review.preview")), type: "submit", class: "rc-action rc-action--primary" %>
+        <% end %>
+      </section>
+    </div>
+  <% end %>
+</div>

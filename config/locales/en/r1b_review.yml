@@ -1,0 +1,18 @@
+en:
+  r1b_review:
+    path: "Professional profile / review"
+    title: "Professional profile"
+    answers: "Saved interview answers"
+    edit: "Edit profile text"
+    headline: "Professional headline"
+    private_summary: "Private summary"
+    public_summary: "Potential public description"
+    not_public: "Private draft. Nothing is published automatically."
+    preview: "Review exact version"
+    approve: "Approve this version"
+    confirm_hint: "Approve only after checking this exact profile and its recorded answers. Approval creates a private version, not publication."
+    direct: "Personal experience"
+    ai_assisted: "Conditional AI-assisted work"
+    unverified: "Self-reported, not independently verified. Assess before quoting."
+    invalid: "Check the profile and complete all six sections. Nothing was approved."
+    stale: "The answers or approved version changed. Review again before approving."

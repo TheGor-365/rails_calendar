@@ -80,7 +80,8 @@ class IntakeQuizzesController < ApplicationController
   private
 
   def require_quiz_owner!
-    return if owner_signed_in?
+    return if legacy_owner_admin?
+    return head :forbidden if owner_signed_in?
 
     redirect_to sign_in_path, alert: I18n.t("quiz.owner_required")
   end

@@ -1,0 +1,18 @@
+es:
+  r1b_cabinet:
+    path: "Espacio privado / profesional"
+    title: "Panel del profesional"
+    profile: "Perfil"
+    interview: "Entrevista"
+    approved: "Versión aprobada"
+    none: "Sin aprobar"
+    version: "Versión %{number}"
+    states:
+      not_started: "Sin iniciar"
+      draft: "Borrador"
+      approved: "Aprobado"
+    context: "Contexto profesional"
+    no_context: "Aún no hay un perfil aprobado."
+    pending: "Los cambios del borrador no sustituyen la versión aprobada."
+    private: "Datos privados"
+    boundary: "Tu perfil y respuestas son privados. No se publica nada automáticamente."

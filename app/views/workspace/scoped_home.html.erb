@@ -1,0 +1,49 @@
+<div class="container ws-hub my-4 my-sm-5" id="r1b-scoped-cabinet">
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("list-check", t("r1b_interview.title")), owner_setup_path(format: :html), class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
+  <% end %>
+  <%= render "shared/wa_banner", actions: actions, icon: "person-badge", path: t("r1b_cabinet.path"), title: t("r1b_cabinet.title") %>
+
+  <section class="ws-hub-metrics mt-3" id="r1b-cabinet-metrics" data-wa-dialog-refresh aria-label="<%= t("r1b_cabinet.title") %>">
+    <div class="ws-hub-metric">
+      <i class="bi bi-person-check" aria-hidden="true"></i>
+      <span><%= t("r1b_cabinet.profile") %></span>
+      <strong><%= t("r1b_cabinet.states.#{@profile ? @profile.onboarding_state : 'not_started'}") %></strong>
+    </div>
+    <div class="ws-hub-metric">
+      <i class="bi bi-list-check" aria-hidden="true"></i>
+      <span><%= t("r1b_cabinet.interview") %></span>
+      <strong id="r1b-progress"><%= @completed %> / <%= @total %></strong>
+    </div>
+    <div class="ws-hub-metric">
+      <i class="bi bi-patch-check" aria-hidden="true"></i>
+      <span><%= t("r1b_cabinet.approved") %></span>
+      <strong><%= @snapshot ? t("r1b_cabinet.version", number: @snapshot.version) : t("r1b_cabinet.none") %></strong>
+    </div>
+  </section>
+
+  <section class="ws-hub-panel mt-3" id="r1b-cabinet-context" data-wa-dialog-refresh aria-labelledby="r1b-context-heading">
+    <div class="ws-hub-panel-head">
+      <h2 id="r1b-context-heading"><%= t("r1b_cabinet.context") %></h2>
+      <% if @profile&.interview_complete? %>
+        <%= link_to rc_icon_label("person-vcard", t("r1b_review.title")), owner_setup_review_page_path, class: "rc-action rc-action--quiet", data: { wa_page_dialog: "frame" } %>
+      <% end %>
+    </div>
+    <% if @snapshot %>
+      <p class="mb-0"><%= @snapshot.payload.fetch("headline") %></p>
+      <% if @profile.onboarding_state == "draft" %>
+        <p class="rc-muted mb-0"><%= t("r1b_cabinet.pending") %></p>
+      <% end %>
+    <% else %>
+      <p class="rc-muted mb-0"><%= t("r1b_cabinet.no_context") %></p>
+    <% end %>
+  </section>
+
+  <aside class="ws-hub-boundary mt-3">
+    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+    <div>
+      <strong><%= t("r1b_cabinet.private") %></strong>
+      <p><%= t("r1b_cabinet.boundary") %></p>
+    </div>
+  </aside>
+</div>
