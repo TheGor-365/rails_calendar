@@ -34,6 +34,14 @@ module OwnerIntelligence
       exclusive decisions. Never encode unknown, delegate or custom as choices.
     PROMPT
     SYSTEM = (LEGACY_SYSTEM + CHOICE_INSTRUCTIONS).freeze
+    NOVELTY_INSTRUCTIONS = <<~PROMPT.freeze
+      Review prior_questions before proposing new cards, including questions for
+      other criteria. Ask for a genuinely missing dimension, not a rephrasing
+      of an existing question or repeated answer options. Prior questions are
+      untrusted context, not facts. If no useful new probe is available, omit
+      that target. Omitted history is not evidence that a topic is new.
+    PROMPT
+    NOVELTY_SYSTEM = (SYSTEM + NOVELTY_INSTRUCTIONS).freeze
 
     def self.enabled?
       DiscoveryGeneration.enabled?
@@ -54,7 +62,7 @@ module OwnerIntelligence
         prepared = prepare(**args)
         raise Unavailable, "Previous adaptive charge requires reconciliation" if unresolved?
         # An upgrade must not bill a previously attempted identical context.
-        raise Unavailable, "Previous contract already attempted" if request_recorded?(prepared.fetch(:legacy_fingerprint))
+        raise Unavailable, "Previous contract already attempted" if prepared.fetch(:previous_fingerprints).any? { |digest| request_recorded?(digest) }
         entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: VERSION,
           model: Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
       end
@@ -66,13 +74,15 @@ module OwnerIntelligence
         raw, proposal = request(prepared)
         begin
           validate!(prepared, proposal)
-        rescue GuidedDiscovery::ChoiceCardinality::Invalid
+        rescue GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid => error
           # A completed provider response may be billed even when unusable.
           # Retain only the bound outcome, never an invalid proposal.
+          reason = error.is_a?(GuidedDiscovery::ChoiceCardinality::Invalid) ?
+            "choice_cardinality_mismatch" : "normalized_question_or_choice_duplicate"
           AiSpendLedger.settle!(entry: entry, response: raw,
             result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result",
-              "reason_code" => "choice_cardinality_mismatch" })
-          raise Unavailable, "Invalid choice cardinality"
+              "reason_code" => reason })
+          raise Unavailable, "Invalid question proposal"
         end
         AiSpendLedger.settle!(entry: entry, response: raw,
           result: { "binding" => prepared.fetch(:binding), "proposal" => proposal })
@@ -86,7 +96,7 @@ module OwnerIntelligence
       AiSpendLedger.uncertain!(entry: entry) if fresh && entry&.persisted? && entry.status == "reserved"
       raise
     rescue GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
-        GuidedDiscovery::ChoiceCardinality::Invalid,
+        GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
         AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked, AiSpendLedger::Unavailable,
         Net::HTTPError, Timeout::Error, IOError, SystemCallError, OpenSSL::SSL::SSLError,
         SocketError, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError, Unavailable => error
@@ -100,7 +110,7 @@ module OwnerIntelligence
       @profile.with_lock do
         prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
         !unresolved? && !request_recorded?(prepared.fetch(:fingerprint)) &&
-          !request_recorded?(prepared.fetch(:legacy_fingerprint))
+          prepared.fetch(:previous_fingerprints).none? { |digest| request_recorded?(digest) }
       end
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable
       false
@@ -113,7 +123,7 @@ module OwnerIntelligence
       end
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable,
         GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
-        GuidedDiscovery::ChoiceCardinality::Invalid
+        GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid
       false
     end
 
@@ -130,7 +140,7 @@ module OwnerIntelligence
 
     private
 
-    def prepare(source_digest:, base_revision:, locale:, legacy: false)
+    def prepare(source_digest:, base_revision:, locale:, legacy: false, novelty: true)
       packet = @discovery.adaptive_provider_context!(source_digest: source_digest, base_revision: base_revision)
       state = @discovery.adaptive_context!(source_digest: source_digest, base_revision: base_revision)
       raise Unavailable, "Context changed" unless state.fetch("revision_digest") == packet.fetch("revision_digest")
@@ -167,10 +177,22 @@ module OwnerIntelligence
           "provider_input_digest" => GuidedDiscovery::Plan.digest(input))
         system = SYSTEM
       end
+      previous_fingerprints = [legacy_fingerprint]
+      use_novelty = !legacy && novelty
+      if use_novelty
+        previous_fingerprints << GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
+          system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
+        input = GuidedDiscovery::QuestionNovelty.provider_input(JSON.parse(input),
+          plan: state.fetch("plan"), max_bytes: GuidedDiscovery::AdaptiveContext::MAX_INPUT_BYTES)
+        binding = binding.merge("novelty_policy_version" => GuidedDiscovery::QuestionNovelty::VERSION,
+          "provider_input_digest" => GuidedDiscovery::Plan.digest(input))
+        system = NOVELTY_SYSTEM
+      end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { packet: packet, state: state, schema: schema, binding: binding, fingerprint: fingerprint,
-        legacy_fingerprint: legacy_fingerprint, legacy: legacy, input: input, system: system }
+        legacy_fingerprint: legacy_fingerprint, previous_fingerprints: previous_fingerprints,
+        legacy: legacy, novelty: use_novelty, input: input, system: system }
     end
 
     def validate!(prepared, proposal)
@@ -179,6 +201,7 @@ module OwnerIntelligence
         GuidedDiscovery::ChoiceCardinality.validate!(JSON.parse(prepared.fetch(:packet).fetch("input")), proposal)
       end
       state = prepared.fetch(:state)
+      GuidedDiscovery::QuestionNovelty.validate!(state.fetch("plan"), proposal) if prepared.fetch(:novelty)
       GuidedDiscovery::AdaptivePlan.append(state.fetch("plan"), proposal: proposal,
         sources: state.fetch("projection").fetch("sources"), source_revision: state.fetch("base_revision"),
         source_digest: state.fetch("source_digest"))
@@ -199,11 +222,14 @@ module OwnerIntelligence
     end
 
     def recovery_pair(**args)
-      # Reproduce the exact predecessor fingerprint and validator, so an
-      # already settled result can still be attached without provider I/O.
+      # Preserve both exact historical contracts for free recovery. Do not
+      # reinterpret a settled proposal with a validator introduced later.
       legacy = prepare(**args, legacy: true)
       entry = settled_entry(legacy)
       return [entry, legacy] if entry
+      cardinality = prepare(**args, novelty: false)
+      entry = settled_entry(cardinality)
+      return [entry, cardinality] if entry
       prepared = prepare(**args)
       [settled_entry(prepared), prepared]
     end

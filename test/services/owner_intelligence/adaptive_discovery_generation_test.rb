@@ -82,6 +82,8 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
     context = JSON.parse(requests.first.fetch("input").last.fetch("content"))
     assert_equal GuidedDiscovery::ChoiceCardinality::VERSION, context.fetch("choice_policy_version")
     assert_equal "multiple", context.fetch("targets").first.fetch("choice_cardinality")
+    assert_equal GuidedDiscovery::QuestionNovelty::VERSION, context.fetch("question_novelty_version")
+    assert_empty context.fetch("prior_questions")
     entry = @profile.ai_spend_entries.sole
     assert_equal "settled", entry.status
     assert_equal 100_000, entry.charged_ticks
@@ -155,6 +157,62 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
           assert_difference "ProfessionalDiscoveryRevision.count", 1 do
             row = @service.recover!(**recovery)
             assert_equal false, row.payload.fetch("questions").first.fetch("multiple")
+          end
+        end
+      end
+    end
+  end
+
+  test "normalized duplicate choices settle once and never attach" do
+    requests = []
+    bad = proposal
+    bad.fetch("questions").first["options"] = ["Portrait photography", "Portrait  photography"]
+    args = arguments
+    mock_provider(bad, requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_difference "AiSpendEntry.count", 1 do
+          2.times { assert_raises(Generation::Unavailable) { @service.generate!(**args) } }
+        end
+      end
+      refute @service.available?(**args.except(:paid_consent))
+      refute @service.recoverable?(**args.except(:paid_consent))
+    end
+    assert_equal 1, requests.size
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    assert_equal "normalized_question_or_choice_duplicate", entry.result.fetch("reason_code")
+    refute entry.result.key?("proposal")
+  end
+
+  test "cardinality predecessor stays recoverable without novelty revalidation or new spend" do
+    args = arguments
+    recovery = args.except(:paid_consent)
+    prior = @service.send(:prepare, **recovery, novelty: false)
+    current = @service.send(:prepare, **recovery)
+    assert_includes current.fetch(:previous_fingerprints), prior.fetch(:fingerprint)
+    refute_equal prior.fetch(:fingerprint), current.fetch(:fingerprint)
+    refute prior.fetch(:binding).key?("novelty_policy_version")
+    old_proposal = proposal
+    old_proposal.fetch("questions").first["options"] = ["Portrait photography", "Portrait  photography"]
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Generation::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "cardinality-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "proposal" => old_proposal })
+    Net::HTTP.stub(:start, ->(*) { flunk "Predecessor result must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        Generation.stub(:enabled?, true) do
+          refute @service.available?(**recovery)
+          assert_raises(Generation::Unavailable) { @service.generate!(**args) }
+        end
+        Generation.stub(:enabled?, false) do
+          assert @service.recoverable?(**recovery)
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            row = @service.recover!(**recovery)
+            assert_equal old_proposal.fetch("questions").first.fetch("options"),
+              row.payload.fetch("questions").first.fetch("options").map { |option| option.fetch("label") }
           end
         end
       end
