@@ -519,8 +519,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     refute_equal colors["pending"], colors["saved"]
     refute_equal "rgba(0, 0, 0, 0)", colors["saved"]
     assert_selector "#contextual-decision-form legend", text: "Staging access"
-    find("[data-contextual-navigation='previous_question']").click
-    assert_checked_field "option_id_retain"
+    assert_contextual_previous_saved_answer
     assert_field "note", with: "Duplicates with concurrent requests"
     assert_selector "[data-contextual-progress-track][aria-valuenow='1']"
     find("[data-contextual-navigation='next_question']").click
@@ -789,6 +788,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
   end
 
   test "client badges follow canonical unread changes without page navigation" do
+    use_desktop_viewport!
     owner = make_test_owner("badge-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, = approved_profile_for(owner)
     client = make_test_client("badge-client-#{SecureRandom.hex(4)}@example.test")
@@ -1020,6 +1020,68 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_unchecked_field "proposal_share_preview"
     assert_equal 0, AiSpendEntry.count
     assert_equal 0, ClientRequestInvitation.count
+  end
+
+  private
+
+  # Do not retry a failed click or log form values/URLs. Distinguish an
+  # intercepted visit, an incomplete navigation and an unexpected response.
+  def assert_contextual_previous_saved_answer
+    page.execute_script(<<~JS)
+      const link = document.querySelector("[data-contextual-navigation='previous_question']")
+      const expected = new URL(link.href)
+      const initialForm = document.querySelector("#contextual-decision-form")
+      const events = []
+      const snapshot = () => {
+        const section = document.querySelector("#contextual-decisions")
+        const guard = section && window.Stimulus?.getControllerForElementAndIdentifier(section, "wa-contextual-navigation")
+        const form = document.querySelector("#contextual-decision-form")
+        return {
+          pathMatches: location.pathname === expected.pathname,
+          queryMatches: location.search === expected.search,
+          sameForm: form === initialForm, formPresent: Boolean(form),
+          retainPresent: Boolean(form?.querySelector("#option_id_retain")),
+          guardPresent: Boolean(guard), guardFormMatches: Boolean(guard && guard.form === form),
+          pending: guard?.pending === true, redirectPending: Boolean(guard?.redirect),
+          dirty: guard?.form ? guard.dirty() : null,
+          departing: guard?.departing === true,
+          busy: document.documentElement.hasAttribute("aria-busy"),
+          confirmationOpen: Boolean(document.querySelector("dialog.wa-confirm-dialog[open]"))
+        }
+      }
+      const listener = event => {
+        if (events.length >= 12) return
+        const record = { type: event.type, state: snapshot(), prevented: event.defaultPrevented }
+        events.push(record)
+        queueMicrotask(() => { record.prevented = event.defaultPrevented })
+      }
+      const types = ["turbo:before-visit", "turbo:visit", "turbo:before-render", "turbo:render", "turbo:load", "turbo:submit-end"]
+      types.forEach(type => document.addEventListener(type, listener, true))
+      window.__contextualReturnProbe = { initial: snapshot(), events, snapshot, types, listener }
+    JS
+    find("[data-contextual-navigation='previous_question']").click
+    assert_checked_field "option_id_retain"
+  rescue Minitest::Assertion
+    begin
+      state = page.evaluate_script(<<~JS)
+        (() => {
+          const probe = window.__contextualReturnProbe
+          return probe ? { initial: probe.initial, events: probe.events, final: probe.snapshot() } : { probePresent: false }
+        })()
+      JS
+      warn "RC_CONTEXTUAL_RETURN_DIAGNOSTIC=#{JSON.generate(state)}"
+    rescue StandardError => error
+      warn "RC_CONTEXTUAL_RETURN_DIAGNOSTIC_UNAVAILABLE=#{error.class}"
+    end
+    raise
+  ensure
+    page.execute_script(<<~JS)
+      const probe = window.__contextualReturnProbe
+      if (probe) {
+        probe.types.forEach(type => document.removeEventListener(type, probe.listener, true))
+        delete window.__contextualReturnProbe
+      }
+    JS
   end
 
 end

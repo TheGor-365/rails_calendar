@@ -21,6 +21,7 @@ class SavedTaskProjectionRefreshTest < ApplicationSystemTestCase
   end
 
   test "workspace refreshes saved records and bound invitation transitions without replacing navigation" do
+    use_desktop_viewport!
     approved_profile_for(@owner)
     first = create_task("Synthetic workspace first")
     visit workspace_path
