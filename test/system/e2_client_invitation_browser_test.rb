@@ -409,7 +409,34 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     within("dialog.wa-confirm-dialog") { click_button "Keep editing" }
     assert_checked_field "option_id_retain"
     assert_field "note", with: "Unsaved fictional note"
+
+    # Exercise actual Stimulus disconnect/reconnect while the native form is dirty.
+    # A new controller must not mistake the edited DOM values for committed defaults.
+    assert page.evaluate_async_script(<<~JS), "contextual guard should reconnect with an unsaved draft"
+      const done = arguments[arguments.length - 1]
+      const section = document.querySelector("#contextual-decisions")
+      const stimulus = window.Stimulus
+      const identifier = "wa-contextual-navigation"
+      if (!section || !stimulus?.getControllerForElementAndIdentifier(section, identifier)) { done(false); return }
+      const controllers = section.getAttribute("data-controller")
+      const deadline = performance.now() + 3000
+      const waitFor = (connected, callback) => {
+        const current = Boolean(stimulus.getControllerForElementAndIdentifier(section, identifier))
+        if (current === connected) { callback(); return }
+        if (performance.now() >= deadline) { section.setAttribute("data-controller", controllers); done(false); return }
+        setTimeout(() => waitFor(connected, callback), 10)
+      }
+      section.removeAttribute("data-controller")
+      waitFor(false, () => {
+        section.setAttribute("data-controller", controllers)
+        waitFor(true, () => done(true))
+      })
+    JS
+    assert_checked_field "option_id_retain"
+    assert_field "note", with: "Unsaved fictional note"
+    assert_equal 0, intake.intake_answers.count
     find("[data-contextual-navigation='next_question']").click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='discard']", count: 1
     within("dialog.wa-confirm-dialog[open]") { click_button "Discard changes" }
     assert_selector "#contextual-decision-form legend", text: "Staging access"
     assert_selector "[data-contextual-progress-track][aria-valuenow='0']"

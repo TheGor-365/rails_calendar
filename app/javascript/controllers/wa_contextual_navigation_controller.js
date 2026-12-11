@@ -7,7 +7,11 @@ export default class extends Controller {
   connect() {
     this.form = this.element.querySelector("#contextual-decision-form, #adaptive-evidence-apply-form, #adaptive-opportunity-review-form, #adaptive-portfolio-faq-review-form")
     if (!this.form || (window.parent !== window && window.frameElement?.hasAttribute("data-wa-embedded-page"))) return
-    this.initial = this.snapshot()
+    // Stimulus can connect/reconnect after native controls have already changed.
+    // Reset only a detached copy to the server-rendered defaults; never clear the live draft.
+    const baseline = this.form.cloneNode(true)
+    baseline.reset()
+    this.initial = this.snapshot(baseline)
     this.invalid = this.form.dataset.waInvalidDraft === "true"
     this.pending = false
     this.redirect = null
@@ -39,8 +43,8 @@ export default class extends Controller {
     window.addEventListener("beforeunload", this.onUnload)
   }
 
-  snapshot() {
-    return JSON.stringify(Array.from(new FormData(this.form)).filter(([key]) =>
+  snapshot(form = this.form) {
+    return JSON.stringify(Array.from(new FormData(form)).filter(([key]) =>
       ["option_id", "option_ids[]", "note"].includes(key) || /^decisions\[[FP]-[0-9a-f]{64}\]$/.test(key)))
   }
 
