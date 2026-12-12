@@ -1,5 +1,6 @@
 require "digest"
 require "json"
+require_relative "choice_assessment"
 
 module GuidedDiscovery
   # Read-only projection of saved legacy answers. These are discovery context,
@@ -47,13 +48,20 @@ module GuidedDiscovery
           raise Invalid, "Stale answer dependency"
         end
         special = (selected & SPECIAL).first
-        { "id" => id, "kind" => "legacy_owner_answer", "active" => true,
+        row = { "id" => id, "kind" => "legacy_owner_answer", "active" => true,
           "digest" => digest_for([VERSION, source_digest, card, answer]),
           "question" => card.fetch("text"), "selected_labels" => selected.filter_map { |key| labels[key] },
           "disposition" => special || "selected", "note" => answer.fetch("note"),
           "dependencies" => card.fetch("answer_sources").keys.sort,
           "status" => "self_report_pending_typed_review" }
+        if answer.key?("assessment")
+          row["choice_assessments"] = ChoiceAssessment.project(card: card, selected: selected,
+            assessment: answer.fetch("assessment"))
+        end
+        row
       end
+    rescue ChoiceAssessment::Invalid => error
+      raise Invalid, error.message
     end
 
     def self.digest_for(value)

@@ -129,6 +129,44 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_equal "stale", @service.read.fetch("state")
   end
 
+  test "typed assessment saves once and remains self report in exact extraction context" do
+    digest = @service.read.fetch("source_digest")
+    row = @service.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    binding = { source_digest: digest, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets")
+      .find { |candidate| candidate.fetch("criterion_id") == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Ruby", "Photography"], "multiple" => true, "source_ids" => [] }
+    ] })
+    save = { source_digest: digest, base_revision: row.version, question_id: "Q-1",
+      selected: %w[O-1 O-2], note: "", assessments: { "O-1" => "advanced" } }
+    prior = row
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_raises(Service::Invalid) { @service.save_adaptive_answer!(**save.merge(assessments: { "O-99" => "basic" })) }
+      end
+      assert_difference ["ProfessionalDiscoveryRevision.count", "DomainOutboxEvent.count", "ActivityEvent.count"], 1 do
+        row = @service.save_adaptive_answer!(**save)
+        assert_equal row.id, @service.save_adaptive_answer!(**save).id
+      end
+      assert_empty prior.reload.payload.fetch("answers")
+      resumed = Service.new(owner: @owner.reload, profile: @profile.reload)
+      current = { source_digest: digest, base_revision: row.version }
+      assert_equal({ "O-1" => "advanced", "O-2" => nil }, resumed.read.dig("plan", "answers", "Q-1", "assessment", "values"))
+      assert_equal 0.0, resumed.adaptive_context!(**current).dig("projection", "quality", "quality_percent")
+      packet = resumed.adaptive_evidence_context!(**current, question_ids: ["Q-1"])
+      assessments = JSON.parse(packet.fetch("input")).fetch("answers").sole.dig("answer", "choice_assessments")
+      assert_equal ["advanced", nil], assessments.map { |item| item.fetch("value") }
+      assert_equal ["owner_self_report"], assessments.map { |item| item.fetch("provenance") }.uniq
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_equal row.id, resumed.save_adaptive_answer!(**save.merge(base_revision: row.version)).id
+      end
+      assert_raises(Service::Conflict) { resumed.save_adaptive_answer!(**save.merge(assessments: { "O-1" => "basic" })) }
+    end
+  end
+
   test "adaptive provider context is current owner scoped bounded and read only" do
     digest = @service.read.fetch("source_digest")
     @service.append_round!(source_digest: digest, base_revision: 0, locale: "en", proposal: proposal)

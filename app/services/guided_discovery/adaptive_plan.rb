@@ -81,14 +81,14 @@ module GuidedDiscovery
       raise Invalid, error.message
     end
 
-    def self.answer(plan, question_id:, selected:, note:)
+    def self.answer(plan, question_id:, selected:, note:, assessments: nil)
       require_plan!(plan)
       # Reuse the legacy answer validator and transitive card invalidation.
       # Its next_id bound is only a V1 envelope check; keep V2's actual
       # monotonic counter and do not use V1 completion/capacity fields.
       shim = plan.slice("locale", "questions", "answers").merge(
         "version" => Plan::VERSION, "next_id" => 1, "needs_followup" => false)
-      answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note)
+      answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note, assessments: assessments)
       return plan if answered == shim
       retained_ids = answered.fetch("questions").map { |card| card.fetch("id") }
       invalidated_attempts = plan.fetch("questions").filter_map do |card|

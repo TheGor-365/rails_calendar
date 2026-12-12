@@ -1,5 +1,6 @@
 require "digest"
 require "json"
+require_relative "choice_assessment"
 
 module GuidedDiscovery
   # Pure, domain-neutral validation and revision transformations. Provider
@@ -84,7 +85,7 @@ module GuidedDiscovery
     # Only an explicit saved answer counts as progress. A changed source
     # invalidates dependent cards transitively; unrelated answers survive.
     # The caller keeps the old immutable revision, including removed cards.
-    def self.answer(plan, question_id:, selected:, note:)
+    def self.answer(plan, question_id:, selected:, note:, assessments: nil)
       require_plan!(plan)
       card = plan.fetch("questions").find { |q| q.fetch("id") == question_id }
       raise Invalid, "Unknown question" unless card
@@ -99,7 +100,15 @@ module GuidedDiscovery
       end
       value = { "selected" => allowed & selected, "note" => note.strip }
       previous_answers = plan.fetch("answers")
-      return plan if previous_answers[question_id] == value
+      previous = previous_answers[question_id]
+      if previous&.key?("assessment")
+        ChoiceAssessment.validate_stored!(card: card, selected: previous.fetch("selected"),
+          assessment: previous.fetch("assessment"))
+      end
+      assessment = ChoiceAssessment.build(card: card, selected: value.fetch("selected"), values: assessments,
+        previous: previous && previous["assessment"])
+      value["assessment"] = assessment if assessment
+      return plan if previous == value
       answers = previous_answers.merge(question_id => value)
       retained = plan.fetch("questions").select do |q|
         valid = q.fetch("answer_sources").all? { |ref, hash| answers.key?(ref) && digest(answers.fetch(ref)) == hash }
@@ -108,6 +117,8 @@ module GuidedDiscovery
       end
       plan.merge("questions" => retained, "answers" => answers, "generation_complete" => false,
         "needs_followup" => plan.fetch("needs_followup") || retained.size < plan.fetch("questions").size)
+    rescue ChoiceAssessment::Invalid => error
+      raise Invalid, error.message
     end
 
     def self.remaining_capacity(plan)
