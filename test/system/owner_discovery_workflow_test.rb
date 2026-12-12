@@ -338,10 +338,17 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within "#contextual-decision-form" do
       find("label.wa-choice-toggle", text: "Photographer", exact_text: true).click
       find("label.wa-choice-toggle", text: "Retoucher", exact_text: true).click
-      assert_selector "select#discovery-assessment-O-1:not([disabled])"
-      assert_field "discovery-assessment-O-1", with: ""
-      select "Confident", from: "discovery-assessment-O-1"
-      assert_field "discovery-assessment-O-2", with: ""
+      assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
+      trigger = find("select#discovery-assessment-O-1 + button[role=combobox]:not([disabled])", text: "Not assessed")
+      assert_equal "", find("#discovery-assessment-O-1", visible: :all).value
+      trigger.click
+      assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=true]"
+      # The menu is portalled outside this form; operate the visible combobox.
+      trigger.send_keys(:end, :enter)
+      assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=false]", text: "Confident"
+      assert_equal "confident", find("#discovery-assessment-O-1", visible: :all).value
+      assert_selector "select#discovery-assessment-O-2 + button[role=combobox]", text: "Not assessed"
+      assert_equal "", find("#discovery-assessment-O-2", visible: :all).value
       assert_equal row.version, @service.read.fetch("revision")
       find("button[type=submit]").click
     end
@@ -349,13 +356,20 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal row.version + 1, @service.read.fetch("revision")
     assert_equal({ "O-1" => "confident", "O-2" => nil }, @service.read.dig("plan", "answers", id, "assessment", "values"))
     visit route
-    assert_field "discovery-assessment-O-1", with: "confident"
-    assert_field "discovery-assessment-O-2", with: ""
-    select "Uncertain", from: "discovery-assessment-O-1"
+    trigger = find("select#discovery-assessment-O-1 + button[role=combobox]", text: "Confident")
+    assert_equal "confident", find("#discovery-assessment-O-1", visible: :all).value
+    assert_selector "select#discovery-assessment-O-2 + button[role=combobox]", text: "Not assessed"
+    assert_equal "", find("#discovery-assessment-O-2", visible: :all).value
+    trigger.click
+    assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=true]"
+    trigger.send_keys(:home, :arrow_down, :enter)
+    assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=false]", text: "Uncertain"
+    assert_equal "uncertain", find("#discovery-assessment-O-1", visible: :all).value
     find("a[href*='question_id=Q-2']", match: :first).click
     assert_selector "dialog.wa-confirm-dialog[open]", count: 1
     find("dialog.wa-confirm-dialog[open] [data-wa-page-dialog-target='keepEditing']").click
-    assert_field "discovery-assessment-O-1", with: "uncertain"
+    assert_selector "select#discovery-assessment-O-1 + button[role=combobox]", text: "Uncertain"
+    assert_equal "uncertain", find("#discovery-assessment-O-1", visible: :all).value
     assert_equal row.version + 1, @service.read.fetch("revision")
     find("#contextual-decision-form button[type=submit]").click
     assert_current_path owner_practice_path(workflow: "profile_discovery")
