@@ -625,6 +625,74 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1440, 900)
   end
 
+  test "question refresh never rebases a conflicting unsaved answer or spends" do
+    draft = @workspace.invitation_draft_sessions.create!(
+      creation_key: SecureRandom.hex(16), title: "Synthetic concurrent answer",
+      goal: "Clarify a synthetic form symptom", locale: "en", state: "questions",
+      discovery_round: 1, questions: [{ "id" => "Q-1", "text" => "Which symptom?",
+        "options" => ["Save", "Validate"], "multiple" => false }])
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+
+    OwnerIntelligence::Grok.stub(:enabled?, false) do
+      visit owner_invitation_composer_path(draft_id: draft.id)
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      within(".wa-inv-workspace__question") do
+        find(".wa-choice-toggle", text: "Validate").click
+        assert_selector "input[value='Validate']:checked", visible: :all
+      end
+      assert_empty draft.reload.answers
+
+      # An independent committed answer changes the canonical revision.
+      draft.save_answer!(question_id: "Q-1", revision: draft.lock_version,
+        answer: { "selected" => ["Save"], "custom" => "", "unknown" => false })
+      revision = draft.reload.lock_version
+      click_button "Save answer"
+      assert_text "Saved state changed. Your edits are preserved."
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      assert_equal revision, draft.reload.lock_version
+      click_button "Refresh saved state"
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      within(".wa-inv-workspace__question") do
+        assert_selector "input[value='Validate']:checked", visible: :all
+        assert_text "Saved state changed. Your edits are preserved."
+      end
+      find("summary", text: "Review questions").click
+      assert_selector ".wa-record-row__title .wa-choice-saved-note", text: "Save", exact_text: true
+      click_button "Save answer"
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      assert_equal revision, draft.reload.lock_version
+      assert_equal ["Save"], draft.answers.fetch("Q-1").fetch("selected")
+
+      click_button "Discard answer changes"
+      within(".wa-inv-workspace__question") do
+        assert_selector "input[value='Save']:checked", visible: :all
+        find(".wa-choice-toggle", text: "Validate").click
+      end
+      click_button "Save answer"
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      assert_equal ["Validate"], draft.reload.answers.fetch("Q-1").fetch("selected")
+      assert_operator draft.lock_version, :>, revision
+      assert_equal 0, draft.ai_spend_entries.count
+
+      # Recover an exact committed answer after a lost response, without
+      # resubmitting it or keeping a false unsaved state.
+      within(".wa-inv-workspace__question") { find(".wa-choice-toggle", text: "Save", exact_text: true).click }
+      draft.save_answer!(question_id: "Q-1", revision: draft.lock_version,
+        answer: { "selected" => ["Save"], "custom" => "", "unknown" => false })
+      revision = draft.reload.lock_version
+      click_button "Refresh saved state"
+      assert_selector ".wa-inv-workspace[aria-busy='false']"
+      assert_selector ".wa-inv-workspace__question input[value='Save']:checked", visible: :all
+      assert_no_button "Discard answer changes"
+      assert_equal revision, draft.reload.lock_version
+      assert_equal 0, draft.ai_spend_entries.count
+    end
+  end
+
   test "duplicate draft titles use persistent IDs in list and selected task" do
     first = @workspace.invitation_draft_sessions.create!(creation_key: "a" * 32,
       title: "Repair form", goal: "Synthetic first task", locale: "en")

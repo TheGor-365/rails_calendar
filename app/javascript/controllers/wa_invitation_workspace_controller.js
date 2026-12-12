@@ -172,7 +172,7 @@ export default class extends Controller {
           if (this.selectionDirty) window.addEventListener("beforeunload", this.guardSelectionUnload)
           this.recoveryStatusTarget.textContent = this.t(error.message === "conflict" ? "recovery_conflict" : "recovery_write_error")
           this.statusTarget.textContent = this.t(error.message === "conflict" ? "selection_edit_conflict" : "selection_edit_error")
-        } else this.statusTarget.textContent = this.t(["conflict", "question_unsaved"].includes(error.message) ? error.message : "error")
+        } else this.statusTarget.textContent = this.t(["conflict", "question_unsaved", "question_conflict"].includes(error.message) ? error.message : "error")
       }
     } finally {
       disabled.forEach(node => { node.disabled = false })
@@ -988,7 +988,9 @@ export default class extends Controller {
   compose() { this.run(() => this.generateDocuments()) }
 
   async generateQuestions(action) {
-    this.setDraft(await this.post(action))
+    const updated = await this.post(action)
+    this.activeQuestionId = updated.questions.find(card => !Object.hasOwn(updated.answers, card.id))?.id || this.activeQuestionId
+    this.setDraft(updated)
   }
 
   async generateDocuments() {
@@ -1062,7 +1064,19 @@ export default class extends Controller {
     fieldset.append(legend)
     const key = this.draft.id + ":" + card.id
     const persisted = this.draft.answers[card.id] || { selected: [], custom: "", unknown: false }
-    const existing = this.unsavedAnswers.get(key) || persisted
+    const equal = (a, b) => a.unknown === b.unknown && a.custom === b.custom &&
+      a.selected.length === b.selected.length && a.selected.every(value => b.selected.includes(value))
+    const dirty = this.unsavedAnswers.get(key)
+    // A lost response may already have committed the exact answer. A free
+    // refresh can acknowledge that result, but must never rebase other edits.
+    if (dirty && equal(dirty.answer, persisted)) this.unsavedAnswers.delete(key)
+    const working = this.unsavedAnswers.get(key)
+    const existing = working?.answer || persisted
+    const baseRevision = working?.revision ?? this.draft.revision
+    const conflictNotice = this.node("p", this.t("question_conflict"), "rc-notice")
+    conflictNotice.setAttribute("role", "status")
+    conflictNotice.hidden = !working || baseRevision === this.draft.revision
+    fieldset.append(conflictNotice)
     const rows = this.node("div", "", "d-grid gap-2")
     const inputs = card.options.map((option, offset) => {
       const row = this.questionChoiceTemplateTarget.content.firstElementChild.cloneNode(true)
@@ -1132,8 +1146,6 @@ export default class extends Controller {
     special.append(customButton, unknown)
     fieldset.append(special, disclosure)
     const answer = () => ({ selected: inputs.filter(input => input.checked).map(input => input.value), custom: custom.value.trim(), unknown: unknownMode })
-    const equal = (a, b) => a.unknown === b.unknown && a.custom === b.custom &&
-      a.selected.length === b.selected.length && a.selected.every(value => b.selected.includes(value))
     const discard = this.questionAction(this.t("discard_answer"), "arrow-counterclockwise", () => {
       this.unsavedAnswers.delete(key)
       this.statusTarget.textContent = ""
@@ -1143,7 +1155,8 @@ export default class extends Controller {
     })
     const remember = () => {
       if (equal(answer(), persisted)) this.unsavedAnswers.delete(key)
-      else this.unsavedAnswers.set(key, answer())
+      else this.unsavedAnswers.set(key, { answer: answer(), revision: this.unsavedAnswers.get(key)?.revision ?? this.draft.revision })
+      conflictNotice.hidden = !this.unsavedAnswers.has(key) || this.unsavedAnswers.get(key).revision === this.draft.revision
       unknown.setAttribute("aria-pressed", String(unknownMode))
       discard.hidden = !this.unsavedAnswers.has(key)
       this.updateEditVisibility()
@@ -1161,7 +1174,7 @@ export default class extends Controller {
         this.statusTarget.textContent = this.t("answer_required")
         return
       }
-      if (!saved(card.id) || !equal(value, persisted)) this.saveAnswer(card.id, value)
+      if (!saved(card.id) || !equal(value, persisted)) this.saveAnswer(card.id, value, this.unsavedAnswers.get(key)?.revision ?? this.draft.revision)
     }, true)
     const actions = this.node("div", "", "wa-action-rail mt-3")
     actions.append(discard, save)
@@ -1176,8 +1189,19 @@ export default class extends Controller {
     const list = this.node("div", "", "d-grid gap-2 mt-2")
     list.dataset.waAccordionTarget = "content"
     cards.forEach(item => {
-      const row = this.questionAction(item.text, saved(item.id) ? "check2-circle" : "circle", () => this.openQuestion(item.id))
+      const row = this.button("", () => this.openQuestion(item.id))
       row.className = "wa-record-row"
+      const result = this.draft.answers[item.id]
+      const icon = this.node("span", "", "wa-record-row__icon")
+      icon.append(this.glyph(result ? (result.unknown ? "question-circle" : "check2") : "circle"))
+      const title = this.node("span", item.text, "wa-record-row__title")
+      if (result) {
+        const label = result.unknown ? this.t("unknown") : [...result.selected, result.custom].filter(Boolean).join(" · ")
+        title.append(this.node("small", label, "d-block text-break wa-choice-saved-note"))
+      }
+      const arrow = this.glyph("chevron-right")
+      arrow.classList.add("wa-record-row__arrow")
+      row.append(icon, title, arrow)
       row.dataset.questionNav = "enabled"
       if (item.id === card.id) row.setAttribute("aria-current", "step")
       list.append(row)
@@ -1200,9 +1224,16 @@ export default class extends Controller {
     return this.draft && this.draft.questions.some(card => this.unsavedAnswers.has(this.draft.id + ":" + card.id))
   }
 
-  saveAnswer(id, answer) {
+  saveAnswer(id, answer, revision) {
     this.run(async () => {
-      const updated = await this.request(this.path("/answer"), "PATCH", { revision: this.draft.revision, question_id: id, answer })
+      if (revision !== this.draft.revision) throw new Error("question_conflict")
+      let updated
+      try {
+        updated = await this.request(this.path("/answer"), "PATCH", { revision, question_id: id, answer })
+      } catch (error) {
+        if (error.message === "conflict") throw new Error("question_conflict")
+        throw error
+      }
       this.unsavedAnswers.delete(this.draft.id + ":" + id)
       const index = updated.questions.findIndex(card => card.id === id)
       const next = [...updated.questions.slice(index + 1), ...updated.questions.slice(0, index)]

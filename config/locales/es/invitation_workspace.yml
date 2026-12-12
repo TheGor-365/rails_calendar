@@ -69,6 +69,7 @@ es:
     next_question: "Pregunta siguiente"
     review_questions: "Revisar preguntas"
     question_unsaved: "Guarda o descarta primero los cambios de la respuesta actual."
+    question_conflict: "El estado guardado ha cambiado. Tus cambios se conservan en pantalla. Actualiza los datos, revisa la respuesta guardada y descarta los cambios en conflicto antes de volver a editar."
     discard_answer: "Descartar cambios de la respuesta"
     select_all: "Seleccionar todo"
     clear_all: "Quitar selección"

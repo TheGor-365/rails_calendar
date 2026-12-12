@@ -69,6 +69,7 @@ en:
     next_question: "Next question"
     review_questions: "Review questions"
     question_unsaved: "Save or discard the current answer first."
+    question_conflict: "Saved state changed. Your edits are preserved. Refresh to review the saved answer, then discard your conflicting edits before editing again."
     discard_answer: "Discard answer changes"
     select_all: "Select all"
     clear_all: "Clear all"
