@@ -27,7 +27,16 @@
           <article class="ws-owner-question-panel text-break">
             <h4 class="h6"><%= card.fetch("text") %></h4>
             <% if saved %>
-              <p class="mb-1"><%= saved.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") %></p>
+              <p class="mb-1"><%= saved.fetch("selected").map { |id|
+                label = labels[id] || t("wa_profile_discovery.choices.#{id}")
+                level = saved.dig("assessment", "values", id)
+                label = "#{label} · #{t("wa_profile_discovery.assessment.levels.#{level}")}" if level
+                label = "#{label} · #{t("wa_profile_discovery.assessment.conditional")}" if saved.dig("conditions", "values", id)
+                label
+              }.join(" · ") %></p>
+              <% (saved.dig("conditions", "values") || {}).each do |id, condition| %>
+                <p class="rc-hint mb-0 text-break"><%= labels.fetch(id) %> · <%= t("wa_profile_discovery.assessment.condition") %>: <%= condition %></p>
+              <% end %>
               <% if saved["note"].present? %><p class="rc-hint mb-0"><%= saved["note"] %></p><% end %>
             <% else %>
               <p class="rc-hint mb-0"><%= t("contextual_intake.unanswered") %></p>

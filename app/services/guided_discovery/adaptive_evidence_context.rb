@@ -52,7 +52,7 @@ module GuidedDiscovery
           raise Invalid, "Only current classified saved answers may be extracted"
         end
         row = { "criterion_id" => check.fetch("id"), "field" => check.fetch("field"),
-          "answer" => source.slice("id", "digest", "question", "selected_labels", "disposition", "note", "choice_assessments"),
+          "answer" => source.slice("id", "digest", "question", "selected_labels", "disposition", "note", "choice_assessments", "choice_conditions"),
           "inventory_kind" => Quality::INVENTORIES[check.fetch("field")] }
         parts = check.fetch("id").split(":")
         if parts.size == 4

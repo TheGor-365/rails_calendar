@@ -12,15 +12,31 @@
     <span class="wa-choice-toggle__label"><%= label %></span>
     <i class="bi bi-check2 wa-choice-toggle__check" aria-hidden="true"></i>
   </label>
-  <% if dimension %>
+  <% conditional = local_assigns.fetch(:conditional, false); condition_value = local_assigns[:condition_value] %>
+  <% if dimension || conditional %>
     <div class="wa-choice-toggle__assessment">
       <div class="wa-choice-toggle__assessment-inner">
+        <% if dimension %>
         <% field_id = "discovery-assessment-#{key}"; scale = GuidedDiscovery::ChoiceAssessment::SCALES.fetch(dimension) %>
         <%= label_tag field_id, t("wa_profile_discovery.assessment.#{dimension}"), class: "rc-field-label" %>
         <%= select_tag "assessments[#{key}]", options_for_select(
               [[t("wa_profile_discovery.assessment.unset"), ""]] + scale.map { |level| [t("wa_profile_discovery.assessment.levels.#{level}"), level] }, assessment_value.to_s),
               id: field_id, class: "rc-input", disabled: !checked, data: { wa_choice_assessment: true },
               aria: { label: "#{label}: #{t("wa_profile_discovery.assessment.#{dimension}")}" } %>
+        <% end %>
+        <% if conditional %>
+          <% condition_id = "discovery-condition-#{key}" %>
+          <details class="ws-owner-details mb-2" data-controller="wa-accordion" <%= "open" if condition_value.present? %>>
+            <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.assessment.condition") %></summary>
+            <div data-wa-accordion-target="content">
+              <%= label_tag condition_id, "#{label}: #{t("wa_profile_discovery.assessment.condition")}", class: "visually-hidden" %>
+              <%= text_area_tag "conditions[#{key}]", condition_value, id: condition_id, rows: 1,
+                    maxlength: GuidedDiscovery::ChoiceCondition::MAX_LENGTH, disabled: !checked,
+                    class: "rc-input wa-compact-input", data: { wa_choice_condition: true, controller: "wa-autogrow",
+                      wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+            </div>
+          </details>
+        <% end %>
       </div>
     </div>
   <% end %>

@@ -42,10 +42,16 @@ export default class extends Controller {
     this.choices("concrete").forEach(input => {
       const row = input.closest("[data-wa-choice-row]")
       const select = row?.querySelector("select[data-wa-choice-assessment]")
-      if (!select) return
-      if (clearDeselected && !input.checked) select.value = ""
-      select.disabled = !input.checked
-      select.dispatchEvent(new Event("rc-select:sync"))
+      if (select) {
+        if (clearDeselected && !input.checked) select.value = ""
+        select.disabled = !input.checked
+        select.dispatchEvent(new Event("rc-select:sync"))
+      }
+      const condition = row?.querySelector("textarea[data-wa-choice-condition]")
+      if (condition) {
+        if (clearDeselected && !input.checked) condition.value = ""
+        condition.disabled = !input.checked
+      }
     })
     if (!this.hasBulkTarget) return
     const inputs = this.choices("concrete").filter(input => input.type === "checkbox")

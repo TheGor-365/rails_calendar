@@ -129,7 +129,7 @@ module GuidedDiscovery
       dispositions = candidate.fetch("source_ids").map { |id| sources.fetch(id)["disposition"] }
       unresolved = (dispositions & Plan::UNRESOLVED).any?
       if (!%w[unknown delegated].include?(state) && unresolved) ||
-          (dispositions.include?("discuss") && state != "unknown")
+          ((dispositions & Plan::PENDING_AGREEMENT).any? && state != "unknown")
         raise Invalid, "Unresolved answer cannot support a declaration"
       end
     end

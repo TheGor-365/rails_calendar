@@ -96,6 +96,59 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     refute plan.fetch("answers").key?(id)
   end
 
+  def test_per_choice_conditions_preserve_selected_identity_and_block_affirmative_evidence
+    original = Plan.start(legacy: legacy, locale: "en")
+    batch = proposal(original)
+    batch.fetch("questions").first["multiple"] = true
+    plan = append(original, batch)
+    card = plan.fetch("questions").last
+    id = card.fetch("id")
+    conditional = Plan.answer(plan, question_id: id, selected: %w[O-1 O-2], note: "",
+      conditions: { "O-1" => "  If the client provides assets  " })
+    assert_equal %w[O-1 O-2], conditional.dig("answers", id, "selected")
+    assert_equal({ "O-1" => "If the client provides assets" }, conditional.dig("answers", id, "conditions", "values"))
+    assert_equal 1, Plan.progress(conditional).fetch("unresolved")
+    source = sources(conditional).fetch(id)
+    assert_equal "conditional", source.fetch("disposition")
+    assert_equal "choice_condition_pending", source.fetch("status")
+    assert_equal ["O-1"], source.fetch("choice_conditions").map { |row| row.fetch("option_id") }
+    assert_equal "owner_self_report", source.fetch("choice_conditions").first.fetch("provenance")
+    assert_equal 0.0, projection(conditional).dig("quality", "quality_percent")
+    assert_equal conditional, Plan.answer(conditional, question_id: id, selected: %w[O-1 O-2], note: "")
+    assert_equal conditional, Plan.answer(conditional, question_id: id, selected: %w[O-1 O-2], note: "",
+      conditions: { "O-1" => "If the client provides assets" })
+    error = assert_raises(GuidedDiscovery::EvidenceReview::Invalid) do
+      Plan.draft(conditional, candidates: [candidate(card.fetch("criterion_id"), ["Invented agreement"], [id])],
+        sources: sources(conditional), source_revision: 5, source_digest: DIGEST, revision_digest: "b" * 64)
+    end
+    assert_equal "Unresolved answer cannot support a declaration", error.message
+    assert_raises(Plan::Invalid) do
+      Plan.register(conditional, declarations: [{ "kind" => "skill", "label" => "Invented", "source_ids" => [id] }],
+        sources: sources(conditional))
+    end
+    [{ "O-3" => "unknown option" }, { "O-2" => "unselected" }, { "O-1" => ["nested"] },
+      { "O-1" => "x" * 201 }, { "O-1" => "bad\u0000text" }].each do |invalid|
+      assert_raises(Plan::Invalid) do
+        Plan.answer(plan, question_id: id, selected: ["O-1"], note: "", conditions: invalid)
+      end
+    end
+    assert_raises(Plan::Invalid) do
+      Plan.answer(plan, question_id: id, selected: ["discuss"], note: "", conditions: { "O-1" => "not selected" })
+    end
+    assert_raises(Plan::Invalid) do
+      Plan.answer(original, question_id: "Q-1", selected: ["O-1"], note: "", conditions: { "O-1" => "legacy" })
+    end
+    cleared = Plan.answer(conditional, question_id: id, selected: %w[O-1 O-2], note: "", conditions: { "O-1" => "" })
+    refute cleared.dig("answers", id).key?("conditions")
+    assert_equal "selected", sources(cleared).dig(id, "disposition")
+    refute_equal source.fetch("digest"), sources(cleared).dig(id, "digest")
+    removed = Plan.answer(conditional, question_id: id, selected: ["O-2"], note: "")
+    refute removed.dig("answers", id).key?("conditions")
+    assert_equal 0, Plan.progress(removed).fetch("unresolved")
+    assert_equal "If the client provides assets", conditional.dig("answers", id, "conditions", "values", "O-1")
+    refute plan.fetch("answers").key?(id)
+  end
+
   def test_explicit_review_and_revocation_preserve_other_facts
     plan = Plan.start(legacy: legacy, locale: "en")
     confirmed = accept(plan, [candidate("identity:activities", ["Portrait photography"], ["Q-1"]),

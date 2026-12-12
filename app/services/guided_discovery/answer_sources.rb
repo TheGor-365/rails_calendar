@@ -59,9 +59,15 @@ module GuidedDiscovery
           row["choice_assessments"] = ChoiceAssessment.project(card: card, selected: selected,
             assessment: answer.fetch("assessment"))
         end
+        if answer.key?("conditions")
+          row["choice_conditions"] = ChoiceCondition.project(card: card, selected: selected,
+            conditions: answer.fetch("conditions"), adaptive: adaptive)
+          row["disposition"] = "conditional"
+          row["status"] = "choice_condition_pending"
+        end
         row
       end
-    rescue ChoiceAssessment::Invalid => error
+    rescue ChoiceAssessment::Invalid, ChoiceCondition::Invalid => error
       raise Invalid, error.message
     end
 

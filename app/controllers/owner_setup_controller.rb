@@ -181,6 +181,22 @@ class OwnerSetupController < ApplicationController
       end
       arguments[:assessments] = assessments if previous || assessments.values.any? { |value| !value.nil? }
     end
+    if params.key?(:conditions)
+      raw = params[:conditions]
+      return head :unprocessable_entity unless command == :save_adaptive_answer! &&
+        raw.is_a?(ActionController::Parameters)
+      keys = raw.keys
+      return head :unprocessable_entity unless keys.size <= 5 &&
+        keys.all? { |key| /\AO-[1-5]\z/.match?(key) } &&
+        keys.all? { |key| raw[key].nil? || (raw[key].is_a?(String) &&
+          raw[key].length <= GuidedDiscovery::ChoiceCondition::MAX_LENGTH) }
+      conditions = keys.to_h { |key| [key, raw[key]] }
+      unless (conditions.keys - selected).empty?
+        raise OwnerIntelligence::ProfessionalDiscovery::Invalid, "Condition outside selected choices"
+      end
+      previous_conditions = current.dig("plan", "answers", permitted[:question_id], "conditions")
+      arguments[:conditions] = conditions if previous_conditions || conditions.values.any? { |value| value.present? }
+    end
     service.public_send(command, **arguments)
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       flash: { wa_dialog_outcome: "advance" }
@@ -195,6 +211,7 @@ class OwnerSetupController < ApplicationController
     load_discovery(question_id: permitted[:question_id])
     @discovery_attempt = { "selected" => selected || [], "note" => permitted[:note].to_s.first(GuidedDiscovery::Plan::MAX_NOTE) }
     @discovery_attempt["assessment"] = { "values" => assessments } if assessments
+    @discovery_attempt["conditions"] = { "values" => conditions } if conditions
     flash.now[:alert] = t("wa_profile_discovery.invalid_answer")
     render :practice, status: :unprocessable_entity
   end

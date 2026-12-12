@@ -53,6 +53,10 @@ export default class extends Controller {
       const id = control.name.match(/^assessments\[(O-[1-5])\]$/)?.[1]
       if (selected.has(id)) values.push([control.name, control.value])
     })
+    form.querySelectorAll("textarea[data-wa-choice-condition]").forEach(control => {
+      const id = control.name.match(/^conditions\[(O-[1-5])\]$/)?.[1]
+      if (selected.has(id)) values.push([control.name, control.value])
+    })
     return JSON.stringify(values)
   }
 

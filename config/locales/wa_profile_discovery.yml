@@ -3,6 +3,8 @@ ru:
     assessment:
       proficiency: "Уровень владения"
       applicability: "Применимость"
+      condition: "Условие"
+      conditional: "Условно"
       unset: "Не оценено"
       select_all: "Все"
       clear_all: "Снять все"
@@ -322,6 +324,8 @@ en:
     assessment:
       proficiency: "Proficiency"
       applicability: "Applicability"
+      condition: "Condition"
+      conditional: "Conditional"
       unset: "Not assessed"
       select_all: "Select all"
       clear_all: "Clear all"
@@ -641,6 +645,8 @@ hy:
     assessment:
       proficiency: "Տիրապետման մակարդակ"
       applicability: "Կիրառելիություն"
+      condition: "Պայման"
+      conditional: "Պայմանական"
       unset: "Չգնահատված"
       select_all: "Ընտրել բոլորը"
       clear_all: "Մաքրել բոլորը"
@@ -960,6 +966,8 @@ es:
     assessment:
       proficiency: "Dominio"
       applicability: "Aplicabilidad"
+      condition: "Condición"
+      conditional: "Condicional"
       unset: "Sin evaluar"
       select_all: "Seleccionar todo"
       clear_all: "Desmarcar todo"

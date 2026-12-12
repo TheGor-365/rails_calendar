@@ -145,6 +145,36 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       assert_select ".wa-record-row__title", text: /#{id} · Which skills do you use/
       assert_select ".wa-record-row__meta", text: /Photography · Advanced/
       current = @service.read.fetch("revision")
+      condition_args = args.merge(base_revision: current, conditions: { "O-1" => "If assets are supplied" })
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        [
+          "invalid",
+          { "O-1" => { "value" => "nested" } },
+          { "O-1" => ["nested"] },
+          { "O-3" => "not selected" },
+          { "O-1" => "x" * 201 }
+        ].each do |invalid|
+          patch owner_discovery_answer_path, params: condition_args.merge(conditions: invalid)
+          assert_response :unprocessable_entity
+        end
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        patch owner_discovery_answer_path, params: condition_args
+        assert_redirected_to workflow
+      end
+      assert_equal "If assets are supplied", @service.read.dig("plan", "answers", id, "conditions", "values", "O-1")
+      get workflow(question_id: id)
+      assert_select "textarea[name='conditions[O-1]']:not([disabled])", text: "If assets are supplied"
+      assert_select "select[name='assessments[O-1]'] option[value='advanced'][selected]"
+      get workflow(review: 1)
+      assert_select ".wa-record-row__meta", text: /Photography · Advanced · Conditional/
+      assert_select ".wa-choice-saved-note", text: /If assets are supplied/
+      historical = ProfessionalDiscoveryRevision.find_by!(professional_profile: @profile, version: current + 1)
+      get workflow(revision_id: historical.id)
+      assert_response :success
+      assert_select "#wa-discovery-historical-revision", text: /If assets are supplied/
+      assert_select "#wa-discovery-historical-revision", text: /Photography · Advanced · Conditional/
+      current = @service.read.fetch("revision")
       discussion = args.except(:assessments).merge(base_revision: current, option_ids: ["discuss"], note: "Agree scope first")
       assert_no_difference "ProfessionalDiscoveryRevision.count" do
         patch owner_discovery_answer_path, params: discussion.merge(option_ids: %w[O-1 discuss])
@@ -156,6 +186,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       end
       assert_equal ["discuss"], @service.read.dig("plan", "answers", id, "selected")
       refute @service.read.dig("plan", "answers", id).key?("assessment")
+      refute @service.read.dig("plan", "answers", id).key?("conditions")
       get workflow(question_id: id)
       assert_select "input[value=discuss][checked]"
       assert_select "select[name='assessments[O-1]'][disabled]"

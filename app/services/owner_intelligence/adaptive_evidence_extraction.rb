@@ -221,6 +221,9 @@ module OwnerIntelligence
       if rows.any? { |row| row.dig("answer", "disposition") == "discuss" }
         system += "\nA discuss disposition is pending client agreement, not a fact, delegation, contact authorization or confirmed term. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
       end
+      if rows.any? { |row| row.dig("answer", "disposition") == "conditional" }
+        system += "\nA conditional disposition contains owner-stated conditions on selected options, not agreed facts or terms. The whole source is unresolved. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
+      end
       binding = { "version" => VERSION, "packet_digest" => packet.fetch("digest"),
         "source_digest" => basis.fetch(:source_digest), "base_revision" => basis.fetch(:source_revision),
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
@@ -370,10 +373,10 @@ module OwnerIntelligence
               proposed_state: { type: "string", enum: states }, value: value,
               reason: why, source_ids: source_schema(sources) } }
         end
-        if group.any? { |row| row.dig("answer", "disposition") == "discuss" }
+        if group.any? { |row| GuidedDiscovery::Plan::PENDING_AGREEMENT.include?(row.dig("answer", "disposition")) }
           add.call(["unknown"], { type: "null" }, nullable_reason, group)
           add.call(["delegated"], { type: "null" }, nullable_reason,
-            group.reject { |row| row.dig("answer", "disposition") == "discuss" })
+            group.reject { |row| GuidedDiscovery::Plan::PENDING_AGREEMENT.include?(row.dig("answer", "disposition")) })
         else
           add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
         end

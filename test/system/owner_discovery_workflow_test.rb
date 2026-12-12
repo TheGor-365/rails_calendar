@@ -269,6 +269,56 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
   end
 
+  test "adaptive per-choice condition is saved explicitly and guarded on edit" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Photography", "Retouching"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+    page.current_window.resize_to(390, 844)
+    visit route
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Photography", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Retouching", exact_text: true).click
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary", text: "Condition", exact_text: true).click
+        assert_selector "details[open]"
+        fill_in "discovery-condition-O-1", with: "If the client provides assets"
+      end
+      assert_equal row.version, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal({ "O-1" => "If the client provides assets" }, @service.read.dig("plan", "answers", id, "conditions", "values"))
+    visit route
+    assert_checked_field "Photography", visible: :all
+    assert_checked_field "Retouching", visible: :all
+    assert_field "discovery-condition-O-1", with: "If the client provides assets"
+    fill_in "discovery-condition-O-1", with: ""
+    find("a[href*='question_id=Q-2']", match: :first).click
+    assert_selector "dialog.wa-confirm-dialog[open]", count: 1
+    find("dialog.wa-confirm-dialog[open] [data-wa-page-dialog-target='keepEditing']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_field "discovery-condition-O-1", with: ""
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    find("#contextual-decision-form button[type=submit]").click
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    refute @service.read.dig("plan", "answers", id).key?("conditions")
+    assert_equal row.version + 2, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
   test "direct mobile workflow retains one card and fits narrow width" do
     page.current_window.resize_to(390, 844)
     visit owner_practice_path(workflow: "profile_discovery")

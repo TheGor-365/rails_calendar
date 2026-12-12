@@ -1,6 +1,7 @@
 require "digest"
 require "json"
 require_relative "choice_assessment"
+require_relative "choice_condition"
 
 module GuidedDiscovery
   # Pure, domain-neutral validation and revision transformations. Provider
@@ -14,7 +15,8 @@ module GuidedDiscovery
     MAX_NOTE = 200
     SPECIAL = %w[unknown delegate custom].freeze
     ADAPTIVE_SPECIAL = (SPECIAL + ["discuss"]).freeze
-    UNRESOLVED = %w[unknown delegate discuss].freeze
+    PENDING_AGREEMENT = %w[discuss conditional].freeze
+    UNRESOLVED = (%w[unknown delegate] + PENDING_AGREEMENT).freeze
     LOCALES = %w[en ru hy es].freeze
 
     def self.digest(value)
@@ -91,7 +93,7 @@ module GuidedDiscovery
       adaptive && card["criterion_id"].is_a?(String) && !card["criterion_id"].empty? ? ADAPTIVE_SPECIAL : SPECIAL
     end
 
-    def self.answer(plan, question_id:, selected:, note:, assessments: nil, adaptive: false)
+    def self.answer(plan, question_id:, selected:, note:, assessments: nil, conditions: nil, adaptive: false)
       require_plan!(plan)
       card = plan.fetch("questions").find { |q| q.fetch("id") == question_id }
       raise Invalid, "Unknown question" unless card
@@ -115,6 +117,13 @@ module GuidedDiscovery
       assessment = ChoiceAssessment.build(card: card, selected: value.fetch("selected"), values: assessments,
         previous: previous && previous["assessment"])
       value["assessment"] = assessment if assessment
+      if previous&.key?("conditions")
+        ChoiceCondition.validate_stored!(card: card, selected: previous.fetch("selected"),
+          conditions: previous.fetch("conditions"), adaptive: adaptive)
+      end
+      conditional = ChoiceCondition.build(card: card, selected: value.fetch("selected"), values: conditions,
+        previous: previous && previous["conditions"], adaptive: adaptive)
+      value["conditions"] = conditional if conditional
       return plan if previous == value
       answers = previous_answers.merge(question_id => value)
       retained = plan.fetch("questions").select do |q|
@@ -124,7 +133,7 @@ module GuidedDiscovery
       end
       plan.merge("questions" => retained, "answers" => answers, "generation_complete" => false,
         "needs_followup" => plan.fetch("needs_followup") || retained.size < plan.fetch("questions").size)
-    rescue ChoiceAssessment::Invalid => error
+    rescue ChoiceAssessment::Invalid, ChoiceCondition::Invalid => error
       raise Invalid, error.message
     end
 

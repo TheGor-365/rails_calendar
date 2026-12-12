@@ -512,13 +512,15 @@ module OwnerIntelligence
       end
     end
 
-    def save_adaptive_answer!(source_digest:, base_revision:, question_id:, selected:, note:, assessments: nil)
+    def save_adaptive_answer!(source_digest:, base_revision:, question_id:, selected:, note:, assessments: nil, conditions: nil)
       arguments = [question_id, selected, note]
       # Preserve exact replay digests of legacy saves without assessments.
       arguments << assessments unless assessments.nil?
+      # A named extension cannot collide with historical assessment-only requests.
+      arguments << { "choice_conditions" => conditions } unless conditions.nil?
       adaptive_change!(source_digest, base_revision, "answer", arguments) do |row, _sources|
         GuidedDiscovery::AdaptivePlan.answer(row.payload, question_id: question_id, selected: selected,
-          note: note, assessments: assessments)
+          note: note, assessments: assessments, conditions: conditions)
       end
     end
 

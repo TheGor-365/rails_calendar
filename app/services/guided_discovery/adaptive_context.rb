@@ -165,7 +165,7 @@ module GuidedDiscovery
       base = { "id" => id, "kind" => source.fetch("kind"), "digest" => source.fetch("digest") }
       case source.fetch("kind")
       when "legacy_owner_answer"
-        base.merge(source.slice("question", "selected_labels", "disposition", "note", "status", "choice_assessments"))
+        base.merge(source.slice("question", "selected_labels", "disposition", "note", "status", "choice_assessments", "choice_conditions"))
       when "professional_context_snapshot"
         fields = source["facts"]
         return nil unless fields.is_a?(Hash)
