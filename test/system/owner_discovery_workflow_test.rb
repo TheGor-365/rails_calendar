@@ -5,6 +5,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
   include OwnerServiceCatalogueTestData
 
   setup do
+    use_desktop_viewport!
     @owner = make_test_owner("guided-profile-browser@example.test")
     @profile = @owner.create_owner_workspace!.create_professional_profile!
     @service = OwnerIntelligence::ProfessionalDiscovery.new(owner: @owner, profile: @profile)
@@ -28,7 +29,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_selector "#owner-practice"
       find("a[data-wa-navigation-action='profile_fill']").click
       assert_selector "#wa-profile-discovery #contextual-decision-form"
-      check "Product catalog photos"
+      find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+      assert_checked_field "Product catalog photos", visible: :all
       find("#contextual-decision-form button[type=submit]").click
       assert_selector "input[name=question_id][value='Q-2']", visible: :all
       assert_selector "[role=progressbar][aria-valuenow='1']"
@@ -37,7 +39,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector ".wa-page-dialog__trail button", count: 1
     within_frame(find("iframe[data-wa-embedded-page]")) do
       find("a[href*='question_id=Q-1']", match: :first).click
-      assert_checked_field "Product catalog photos"
+      assert_checked_field "Product catalog photos", visible: :all
       assert_selector "input[name=question_id][value='Q-1']", visible: :all
     end
     assert_selector ".wa-page-dialog__trail button", count: 1
@@ -194,23 +196,24 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     visit owner_practice_path(workflow: "profile_discovery")
     assert_selector ".wa-choice-toggle", count: 2
     within "#contextual-decision-form" do
-      check "Product catalog photos"
+      find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+      assert_checked_field "Product catalog photos", visible: :all
       assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='mixed']"
       find("button[data-wa-choice-group-target='bulk']").click
-      assert_checked_field "Product catalog photos"
-      assert_checked_field "Portrait sessions"
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_checked_field "Portrait sessions", visible: :all
       assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='true']"
       find("label.wa-choice-special", text: "Not sure").click
-      assert_no_checked_field "Product catalog photos"
-      assert_no_checked_field "Portrait sessions"
+      assert_no_checked_field "Product catalog photos", visible: :all
+      assert_no_checked_field "Portrait sessions", visible: :all
       assert_checked_field "Not sure", visible: :all
       find("button[data-wa-choice-group-target='bulk']").click
-      assert_checked_field "Product catalog photos"
-      assert_checked_field "Portrait sessions"
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_checked_field "Portrait sessions", visible: :all
       assert_no_checked_field "Not sure", visible: :all
       find("button[data-wa-choice-group-target='bulk']").click
-      assert_no_checked_field "Product catalog photos"
-      assert_no_checked_field "Portrait sessions"
+      assert_no_checked_field "Product catalog photos", visible: :all
+      assert_no_checked_field "Portrait sessions", visible: :all
       assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='false']"
     end
     assert_equal 1, @service.read.fetch("revision")
@@ -226,7 +229,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector "#wa-profile-discovery textarea[rows='1']"
     assert_selector ".rc-mobile-dock--owner", count: 1
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
-    check "Product catalog photos"
+    find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+    assert_checked_field "Product catalog photos", visible: :all
     find("#contextual-decision-form button[type=submit]").click
     assert_selector "input[name=question_id][value='Q-2']", visible: :all
     assert_selector "[role=progressbar][aria-valuenow='1']"
