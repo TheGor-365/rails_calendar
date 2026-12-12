@@ -908,6 +908,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
   end
 
   test "compact composer sends selected contact a reviewed public proposal" do
+    use_desktop_viewport!
     owner = make_test_owner("e2-compact-owner-#{SecureRandom.hex(4)}@example.test")
     workspace, _, _, capabilities = approved_profile_for(owner)
     client = make_test_client("e2-compact-client-#{SecureRandom.hex(4)}@example.test")
@@ -956,7 +957,25 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_equal "Reviewed synthetic public proposal", invite.approved_client_preview
     assert_equal 1, workspace.workspace_contacts.where(client_user_id: client.id).count
 
-    click_button "Sign out"
+    assert_operator page.evaluate_script("window.innerWidth"), :>=, 768
+    begin
+      click_button "Sign out"
+    rescue Capybara::ElementNotFound
+      # Report responsive geometry only, never the account or invitation data.
+      state = page.evaluate_script(<<~JS)
+        (() => {
+          const tools = document.querySelector("header .wa-authenticated-tools");
+          const form = tools?.querySelector("form.button_to");
+          const button = form?.querySelector("button");
+          const inspect = el => el ? {display: getComputedStyle(el).display,
+            visibility: getComputedStyle(el).visibility, width: Math.round(el.getBoundingClientRect().width)} : null;
+          return {innerWidth, innerHeight, mobile: matchMedia("(max-width: 767.98px)").matches,
+            tools: inspect(tools), form: inspect(form), button: inspect(button)};
+        })()
+      JS
+      warn "RC_SIGN_OUT_VISIBILITY_DIAGNOSTIC=#{JSON.generate(state)}"
+      raise
+    end
     visit sign_in_path
     fill_in "Email address", with: client.email
     fill_in "Password", with: PASSWORD

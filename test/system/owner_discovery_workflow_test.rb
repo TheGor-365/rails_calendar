@@ -222,6 +222,53 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector ".rc-mobile-dock--owner", count: 1
   end
 
+  test "adaptive discussion stays unresolved and survives explicit save and reopen" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Photography", "Retouching"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+    page.current_window.resize_to(390, 844)
+    visit route
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Photography", exact_text: true).click
+      assert_checked_field "Photography", visible: :all
+      assert_selector "select[name='assessments[O-1]']:not([disabled])", visible: :all
+      find("label.wa-choice-special", text: "Discuss with client", exact_text: true).click
+      assert_checked_field "Discuss with client", visible: :all
+      assert_no_checked_field "Photography", visible: :all
+      assert_selector "select[name='assessments[O-1]'][disabled]", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Photography", visible: :all
+      assert_checked_field "Retouching", visible: :all
+      assert_no_checked_field "Discuss with client", visible: :all
+      find("label.wa-choice-special", text: "Discuss with client", exact_text: true).click
+      assert_checked_field "Discuss with client", visible: :all
+      assert_no_checked_field "Retouching", visible: :all
+      fill_in "note", with: "Agree scope first"
+      assert_equal row.version, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal ["discuss"], @service.read.dig("plan", "answers", id, "selected")
+    refute @service.read.dig("plan", "answers", id).key?("assessment")
+    assert_equal 0, @profile.ai_spend_entries.count
+    visit route
+    assert_checked_field "Discuss with client", visible: :all
+    assert_field "note", with: "Agree scope first"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
   test "direct mobile workflow retains one card and fits narrow width" do
     page.current_window.resize_to(390, 844)
     visit owner_practice_path(workflow: "profile_discovery")
