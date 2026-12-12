@@ -534,16 +534,16 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 @media (max-width: 620px) { .wa-client-form__service-choices { grid-template-columns: 1fr; } }
 
 // Contextual discovery: native radio choices using existing White Atlas tokens.
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice {
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice {
   display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px;
   padding: 10px 12px; border: 1px solid var(--ws-border); border-radius: 12px;
   background: var(--ws-paper); color: var(--ws-ink); cursor: pointer;
   transition: border-color .18s var(--ws-easing), background .18s var(--ws-easing);
 }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice input { flex: 0 0 auto; accent-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice span { min-width: 0; overflow-wrap: anywhere; }
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); border-color: var(--ws-teal); }
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice:focus-within { outline: 2px solid var(--ws-teal); outline-offset: 2px; }
 .wa-client-form #contextual-decisions .rc-action { white-space: normal; max-width: 100%; }
 .wa-client-form #contextual-decisions .wa-contextual-choice { background: var(--ws-soft); }
 .wa-client-form #contextual-decisions .wa-contextual-choice:has(input:checked) { background: var(--ws-teal-wash); }
@@ -601,7 +601,7 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 }
 :is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) textarea.wa-compact-input[data-controller~="wa-autogrow"][style*="height:"] { resize: none; }
 @media (prefers-reduced-motion: reduce) {
-  :is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice,
+  :is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice,
   :is(.wa-client-form #contextual-decisions, .wa-owner-contextual-review) textarea.wa-compact-input[data-controller~="wa-autogrow"] { transition: none; }
 }
 
@@ -666,10 +666,10 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 
 // V2.17 shared guided-choice anatomy. Native inputs retain focus and checked semantics.
 .wa-choice-toggle-group { min-width: 0; }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice.wa-choice-toggle {
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice.wa-choice-toggle {
   position: relative; min-height: 48px; cursor: pointer;
 }
-:is(.wa-client-form, .wa-owner-contextual-review) .wa-contextual-choice.wa-choice-toggle:has(input:checked) {
+:is(.wa-client-form, .wa-owner-contextual-review, .wa-inv-workspace) .wa-contextual-choice.wa-choice-toggle:has(input:checked) {
   background: var(--ws-teal-wash); border-color: var(--ws-border);
 }
 .wa-choice-toggle__input {
@@ -692,6 +692,9 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-choice-toggle:has(input:checked) .wa-choice-toggle__check { opacity: 1; }
 .wa-choice-toggle__assessment { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .2s var(--ws-easing), visibility 0s linear .2s; }
 .wa-choice-toggle-group:has(.wa-choice-toggle__input:checked) .wa-choice-toggle__assessment {
+  grid-template-rows: 1fr; visibility: visible; transition-delay: 0s;
+}
+.wa-inv-workspace__question:has([data-inv-question-custom][aria-expanded="true"]) .wa-inv-workspace__custom-disclosure {
   grid-template-rows: 1fr; visibility: visible; transition-delay: 0s;
 }
 .wa-choice-toggle__assessment-inner { min-height: 0; min-width: 0; overflow: hidden; padding-inline: .4rem; }

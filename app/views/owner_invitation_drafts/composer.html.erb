@@ -176,8 +176,9 @@
   </section>
   <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="workPanel" hidden>
     <div class="wa-inv-workspace__head"><h2 class="h6 mb-0 wa-inv-workspace__section-title"><%= rc_icon_label("chat-dots", t("invitation_workspace.questions")) %></h2><span class="rc-hint" data-wa-invitation-workspace-target="progress"></span></div>
+    <template data-wa-invitation-workspace-target="questionChoiceTemplate"><%= render "shared/wa_choice_toggle", key: "inv-template", label: "", checked: false, multiple: true, dimension: nil, assessment_value: nil %></template>
     <div data-wa-invitation-workspace-target="questions"></div>
-    <div class="wa-inv-workspace__actions mt-3">
+    <div class="wa-action-rail mt-3">
       <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="discover" data-action="wa-invitation-workspace#discover" hidden><%= rc_icon_label("stars", t("invitation_workspace.discover")) %></button>
       <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="followup" data-action="wa-invitation-workspace#followup" hidden><%= rc_icon_label("chat-dots", t("invitation_workspace.followup")) %></button>
       <button type="button" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="compose" data-action="wa-invitation-workspace#compose" hidden><%= rc_icon_label("file-earmark-text", t("invitation_workspace.compose")) %></button>

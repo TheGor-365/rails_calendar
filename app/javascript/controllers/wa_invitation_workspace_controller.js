@@ -10,7 +10,7 @@ export default class extends Controller {
   static targets = ["status", "resume", "draftHistory", "newDraft", "createForm", "goal", "language",
     "categories", "selectionCount", "selectionDetails", "operations", "scopes", "situations", "actionDetailsPanel", "actionDetails", "createButton", "saveSelection", "cancelSelection", "selectionEditNotice", "selectionEditTitle", "selectionEditActions", "selectionCatalogNotice", "recoveryPanel", "recoveryMessage", "restoreRecovery", "discardRecovery", "retryRecovery", "recoveryStatus",
     "savedTask", "savedTitle", "savedGoal", "budgetPanel", "budgetStatus", "budgetForm",
-    "budget", "revoke", "workPanel", "progress", "questions", "discover", "followup",
+    "budget", "revoke", "workPanel", "progress", "questions", "questionChoiceTemplate", "discover", "followup",
     "compose", "documents", "versions", "documentNotice", "clientDoc", "ownerDoc",
     "clientDownload", "ownerDownload", "editForm", "blocks", "instruction", "candidatePanel",
     "diff", "candidateClient", "candidateOwner", "discardPending", "deliveryPanel", "deliveryForm", "deliveryEmail", "deliveryCategory", "deliveryReview", "deliveryIdentity", "deliveryDocument", "deliverySend", "deliveryStatus", "deliveryReceipt"]
@@ -20,14 +20,14 @@ export default class extends Controller {
     this.unsavedAnswers = new Map()
     this.noteEditors = []
     this.guardNoteUnload = event => {
-      if (!this.hasDirtyNotes()) return
+      if (!this.hasDirtyNotes() && !this.hasUnsavedAnswers()) return
       event.preventDefault()
       event.returnValue = ""
     }
     this.guardNoteVisit = event => {
-      if (!this.hasDirtyNotes()) return
+      if (!this.hasDirtyNotes() && !this.hasUnsavedAnswers()) return
       event.preventDefault()
-      this.statusTarget.textContent = this.t("private_note_leave")
+      this.statusTarget.textContent = this.t(this.hasUnsavedAnswers() ? "question_unsaved" : "private_note_leave")
     }
     window.addEventListener("beforeunload", this.guardNoteUnload)
     document.addEventListener("turbo:before-visit", this.guardNoteVisit)
@@ -172,7 +172,7 @@ export default class extends Controller {
           if (this.selectionDirty) window.addEventListener("beforeunload", this.guardSelectionUnload)
           this.recoveryStatusTarget.textContent = this.t(error.message === "conflict" ? "recovery_conflict" : "recovery_write_error")
           this.statusTarget.textContent = this.t(error.message === "conflict" ? "selection_edit_conflict" : "selection_edit_error")
-        } else this.statusTarget.textContent = this.t(error.message === "conflict" ? "conflict" : "error")
+        } else this.statusTarget.textContent = this.t(["conflict", "question_unsaved"].includes(error.message) ? error.message : "error")
       }
     } finally {
       disabled.forEach(node => { node.disabled = false })
@@ -244,6 +244,7 @@ export default class extends Controller {
   }
 
   async loadDraft(id) {
+    if (this.hasUnsavedAnswers() && String(this.draft.id) !== String(id)) throw new Error("question_unsaved")
     const draft = await this.request("/" + id)
     this.resetDocuments()
     this.setDraft(draft)
@@ -256,6 +257,7 @@ export default class extends Controller {
 
   startNew() {
     if (this.selectionEditing) return
+    if (this.hasUnsavedAnswers()) { this.statusTarget.textContent = this.t("question_unsaved"); return }
     this.run(async () => {
       this.draft = null
       this.creationKey = null
@@ -753,7 +755,7 @@ export default class extends Controller {
     if (budget.limit_ticks) this.budgetTarget.value = String(Math.round(budget.limit_ticks / 100000000))
     this.syncSelects()
     this.revokeTarget.hidden = !budget.authorized || this.pending()
-    let progress = this.t("state_" + draft.state) + " · " + Object.keys(draft.answers).length + "/" + draft.questions.length
+    let progress = this.t("state_" + draft.state) + " · " + draft.questions.filter(card => Object.hasOwn(draft.answers, card.id)).length + "/" + draft.questions.length
     if (this.pending()) progress += " · " + this.t("pending")
     if ([draft.composition_status, draft.refinement_status].includes("budget_blocked")) progress += " · " + this.t("budget_blocked")
     this.progressTarget.textContent = progress
@@ -974,7 +976,6 @@ export default class extends Controller {
     this.run(async () => {
       this.setDraft(await this.post("authorize_ai", { limit_cents: limit, paid_consent: true }))
       if (this.draft.state === "draft") await this.generateQuestions("discover")
-      else if (this.draft.state === "ready" && !this.currentDocument) await this.generateDocuments()
     })
   }
 
@@ -983,16 +984,15 @@ export default class extends Controller {
   }
 
   discover() { this.run(() => this.generateQuestions("discover")) }
-  followup() { this.run(() => { if (this.hasUnsavedAnswers()) throw new Error("conflict"); return this.generateQuestions("followup") }) }
+  followup() { this.run(() => { if (this.hasUnsavedAnswers()) throw new Error("question_unsaved"); return this.generateQuestions("followup") }) }
   compose() { this.run(() => this.generateDocuments()) }
 
   async generateQuestions(action) {
     this.setDraft(await this.post(action))
-    if (this.draft.state === "ready" && this.draft.ai_budget.authorized) await this.generateDocuments()
   }
 
   async generateDocuments() {
-    if (this.hasUnsavedAnswers()) throw new Error("conflict")
+    if (this.hasUnsavedAnswers()) throw new Error("question_unsaved")
     const result = await this.post("compose")
     this.setDraft(result.draft)
     await this.loadDocuments()
@@ -1012,66 +1012,187 @@ export default class extends Controller {
     return button
   }
 
+  questionAction(label, icon, action, primary = false) {
+    const button = this.button("", action, primary)
+    button.append(this.glyph(icon), this.node("span", label, "rc-action-label"))
+    return button
+  }
+
+  openQuestion(id) {
+    if (this.busy || this.pending() || !this.draft.questions.some(card => card.id === id)) return
+    if (this.hasUnsavedAnswers()) { this.statusTarget.textContent = this.t("question_unsaved"); return }
+    this.activeQuestionId = id
+    this.renderQuestions()
+    this.questionsTarget.querySelector("legend")?.focus()
+  }
+
   renderQuestions() {
     this.questionsTarget.replaceChildren()
-    this.draft.questions.forEach(card => {
-      const fieldset = this.node("fieldset", "", "wa-inv-workspace__question")
-      fieldset.append(this.node("legend", card.text))
-      const key = this.draft.id + ":" + card.id
-      const existing = this.unsavedAnswers.get(key) || this.draft.answers[card.id] || { selected: [], custom: "", unknown: false }
-      const inputs = card.options.map(option => {
-        const label = this.node("label", "", "wa-inv-workspace__option")
-        const input = document.createElement("input")
-        input.type = card.multiple ? "checkbox" : "radio"
-        input.name = "inv-answer-" + card.id
-        input.value = option
-        input.checked = existing.selected.includes(option)
-        label.append(input, this.node("span", option))
-        fieldset.append(label)
-        return input
-      })
-      const customLabel = this.node("label", this.t("custom"), "rc-field-label")
-      const custom = document.createElement("textarea")
-      custom.className = "rc-input wa-inv-workspace__compact-input"
-      custom.rows = 1
-      custom.maxLength = 600
-      custom.value = existing.custom
-      custom.dataset.controller = "wa-autogrow"
-      custom.dataset.waAutogrowSmoothValue = "true"
-      custom.dataset.action = "input->wa-autogrow#resize"
-      const noteRow = this.node("span", "", "wa-inv-workspace__note-row")
-      noteRow.append(this.glyph("chat-left-text"), custom)
-      customLabel.append(noteRow)
-      fieldset.append(customLabel)
-      const actions = this.node("div", "", "wa-inv-workspace__actions mt-2")
-      const answer = () => ({ selected: inputs.filter(input => input.checked).map(input => input.value), custom: custom.value.trim(), unknown: false })
-      const remember = () => this.unsavedAnswers.set(key, answer())
-      custom.addEventListener("input", remember)
-      inputs.forEach(input => input.addEventListener("change", remember))
-      const save = () => {
-        const value = answer()
-        if (!value.selected.length && !value.custom) {
-          this.statusTarget.textContent = this.t("answer_required")
-          return
-        }
-        this.saveAnswer(card.id, value)
-      }
-      // Single-choice answers save immediately; multi-select/free text need
-      // an explicit completion to avoid generating from a partial answer.
-      if (!card.multiple) inputs.forEach(input => input.addEventListener("change", save))
-      const unknown = this.button(this.t("unknown"), () => this.saveAnswer(card.id, { selected: [], custom: "", unknown: true }))
-      unknown.setAttribute("aria-pressed", String(existing.unknown))
-      actions.append(unknown, this.button(this.t("save_answer"), save, true))
-      fieldset.append(actions)
-      fieldset.disabled = this.busy || !["questions", "ready"].includes(this.draft.state) || this.pending()
-      this.questionsTarget.append(fieldset)
+    const cards = this.draft.questions
+    if (!cards.length) return
+    const saved = id => Object.hasOwn(this.draft.answers, id)
+    if (this.questionDraftId !== this.draft.id || !cards.some(card => card.id === this.activeQuestionId)) {
+      this.questionDraftId = this.draft.id
+      this.activeQuestionId = (cards.find(card => !saved(card.id)) || cards[0]).id
+    }
+    const index = cards.findIndex(card => card.id === this.activeQuestionId)
+    const card = cards[index]
+    const count = cards.filter(item => saved(item.id)).length
+    const track = this.node("div", "", "ws-owner-progress-track d-flex")
+    track.setAttribute("role", "progressbar")
+    track.setAttribute("aria-label", this.t("questions"))
+    track.setAttribute("aria-valuemin", "0")
+    track.setAttribute("aria-valuemax", String(cards.length))
+    track.setAttribute("aria-valuenow", String(count))
+    cards.forEach(item => track.append(this.node("span", "", "ws-owner-progress-segment flex-fill" + (saved(item.id) ? " is-complete" : ""))))
+    const nav = this.node("nav", "", "wa-action-rail mt-3")
+    nav.setAttribute("aria-label", this.t("review_questions"))
+    const previous = this.questionAction(this.t("previous_question"), "chevron-left", () => this.openQuestion(cards[index - 1]?.id))
+    const next = this.questionAction(this.t("next_question"), "chevron-right", () => this.openQuestion(cards[index + 1]?.id))
+    previous.dataset.questionNav = index === 0 ? "boundary" : "enabled"
+    next.dataset.questionNav = index === cards.length - 1 ? "boundary" : "enabled"
+    nav.append(previous, this.node("span", String(index + 1) + "/" + cards.length, "ws-owner-tag"), next)
+    this.questionsTarget.append(track, nav)
+
+    const fieldset = this.node("fieldset", "", "wa-inv-workspace__question")
+    fieldset.dataset.controller = "wa-choice-group"
+    fieldset.dataset.action = "change->wa-choice-group#changed"
+    const legend = this.node("legend", card.text)
+    legend.tabIndex = -1
+    fieldset.append(legend)
+    const key = this.draft.id + ":" + card.id
+    const persisted = this.draft.answers[card.id] || { selected: [], custom: "", unknown: false }
+    const existing = this.unsavedAnswers.get(key) || persisted
+    const rows = this.node("div", "", "d-grid gap-2")
+    const inputs = card.options.map((option, offset) => {
+      const row = this.questionChoiceTemplateTarget.content.firstElementChild.cloneNode(true)
+      const input = row.querySelector("input")
+      input.type = card.multiple ? "checkbox" : "radio"
+      input.name = "inv-answer-" + card.id
+      input.id = "inv-answer-" + index + "-" + offset
+      input.value = option
+      input.checked = existing.selected.includes(option)
+      row.querySelector(".wa-choice-toggle__label").textContent = option
+      rows.append(row)
+      return input
     })
+    fieldset.append(rows)
+    let unknownMode = existing.unknown
+    const custom = document.createElement("textarea")
+    custom.className = "rc-input wa-inv-workspace__compact-input"
+    custom.rows = 1
+    custom.maxLength = 600
+    custom.value = existing.custom
+    custom.dataset.controller = "wa-autogrow"
+    custom.dataset.waAutogrowSmoothValue = "true"
+    custom.dataset.action = "input->wa-autogrow#resize"
+    const customLabel = this.node("label", this.t("custom"), "rc-field-label")
+    const noteRow = this.node("span", "", "wa-inv-workspace__note-row")
+    noteRow.append(this.glyph("chat-left-text"), custom)
+    customLabel.append(noteRow)
+    const disclosure = this.node("div", "", "wa-choice-toggle__assessment wa-inv-workspace__custom-disclosure")
+    disclosure.id = "inv-question-custom"
+    const inner = this.node("div", "", "wa-choice-toggle__assessment-inner")
+    inner.append(customLabel)
+    disclosure.append(inner)
+    const customButton = this.questionAction(this.t("custom"), "pencil-square", () => {
+      showCustom(disclosure.inert)
+      if (!disclosure.inert) custom.focus()
+    })
+    customButton.dataset.invQuestionCustom = "true"
+    customButton.setAttribute("aria-controls", disclosure.id)
+    const showCustom = open => {
+      customButton.setAttribute("aria-expanded", String(open))
+      disclosure.inert = !open
+    }
+    showCustom(Boolean(existing.custom))
+    const unknown = this.questionAction(this.t("unknown"), "question-circle", () => {
+      unknownMode = !unknownMode
+      if (unknownMode) {
+        inputs.forEach(input => { input.checked = false })
+        custom.value = ""
+        custom.dispatchEvent(new Event("input", { bubbles: true }))
+        showCustom(false)
+        inputs[0]?.dispatchEvent(new Event("change", { bubbles: true }))
+      }
+      remember()
+    })
+    unknown.classList.add("wa-choice-special")
+    customButton.classList.add("wa-choice-special")
+    const special = this.node("div", "", "wa-action-rail wa-choice-special-rail mt-3")
+    if (card.multiple) {
+      const bulk = this.questionAction(this.t("select_all"), "check2-square", () => {})
+      bulk.classList.add("wa-choice-special")
+      bulk.dataset.waChoiceGroupTarget = "bulk"
+      bulk.dataset.action = "wa-choice-group#bulk"
+      bulk.dataset.selectLabel = this.t("select_all")
+      bulk.dataset.clearLabel = this.t("clear_all")
+      special.append(bulk)
+    }
+    special.append(customButton, unknown)
+    fieldset.append(special, disclosure)
+    const answer = () => ({ selected: inputs.filter(input => input.checked).map(input => input.value), custom: custom.value.trim(), unknown: unknownMode })
+    const equal = (a, b) => a.unknown === b.unknown && a.custom === b.custom &&
+      a.selected.length === b.selected.length && a.selected.every(value => b.selected.includes(value))
+    const discard = this.questionAction(this.t("discard_answer"), "arrow-counterclockwise", () => {
+      this.unsavedAnswers.delete(key)
+      this.statusTarget.textContent = ""
+      this.renderQuestions()
+      this.updateEditVisibility()
+      this.questionsTarget.querySelector("legend")?.focus()
+    })
+    const remember = () => {
+      if (equal(answer(), persisted)) this.unsavedAnswers.delete(key)
+      else this.unsavedAnswers.set(key, answer())
+      unknown.setAttribute("aria-pressed", String(unknownMode))
+      discard.hidden = !this.unsavedAnswers.has(key)
+      this.updateEditVisibility()
+    }
+    custom.addEventListener("input", () => { if (custom.value.trim()) unknownMode = false; remember() })
+    inputs.forEach(input => input.addEventListener("change", () => {
+      if (inputs.some(item => item.checked)) unknownMode = false
+      remember()
+    }))
+    unknown.setAttribute("aria-pressed", String(unknownMode))
+    discard.hidden = !this.unsavedAnswers.has(key)
+    const save = this.questionAction(this.t("save_answer"), "check2", () => {
+      const value = answer()
+      if (!value.unknown && !value.selected.length && !value.custom) {
+        this.statusTarget.textContent = this.t("answer_required")
+        return
+      }
+      if (!saved(card.id) || !equal(value, persisted)) this.saveAnswer(card.id, value)
+    }, true)
+    const actions = this.node("div", "", "wa-action-rail mt-3")
+    actions.append(discard, save)
+    fieldset.append(actions)
+    this.questionsTarget.append(fieldset)
+
+    const review = this.node("details", "", "ws-owner-details mt-3")
+    review.dataset.controller = "wa-accordion"
+    const summary = this.node("summary")
+    summary.dataset.action = "click->wa-accordion#toggle"
+    summary.append(this.glyph("clipboard-check"), this.node("span", this.t("review_questions")))
+    const list = this.node("div", "", "d-grid gap-2 mt-2")
+    list.dataset.waAccordionTarget = "content"
+    cards.forEach(item => {
+      const row = this.questionAction(item.text, saved(item.id) ? "check2-circle" : "circle", () => this.openQuestion(item.id))
+      row.className = "wa-record-row"
+      row.dataset.questionNav = "enabled"
+      if (item.id === card.id) row.setAttribute("aria-current", "step")
+      list.append(row)
+    })
+    review.append(summary, list)
+    this.questionsTarget.append(review)
+    this.syncQuestionControls()
   }
 
   syncQuestionControls() {
     if (!this.draft) return
-    this.questionsTarget.querySelectorAll("fieldset").forEach(fieldset => {
-      fieldset.disabled = this.busy || !["questions", "ready"].includes(this.draft.state) || this.pending()
+    const disabled = this.busy || !["questions", "ready"].includes(this.draft.state) || this.pending()
+    this.questionsTarget.querySelectorAll("fieldset").forEach(fieldset => { fieldset.disabled = disabled })
+    this.questionsTarget.querySelectorAll("[data-question-nav]").forEach(button => {
+      button.disabled = disabled || button.dataset.questionNav === "boundary"
     })
   }
 
@@ -1081,12 +1202,15 @@ export default class extends Controller {
 
   saveAnswer(id, answer) {
     this.run(async () => {
-      const previouslyReady = this.draft.state === "ready"
       const updated = await this.request(this.path("/answer"), "PATCH", { revision: this.draft.revision, question_id: id, answer })
       this.unsavedAnswers.delete(this.draft.id + ":" + id)
+      const index = updated.questions.findIndex(card => card.id === id)
+      const next = [...updated.questions.slice(index + 1), ...updated.questions.slice(0, index)]
+        .find(card => !Object.hasOwn(updated.answers, card.id))
+      this.activeQuestionId = next?.id || id
       this.setDraft(updated)
       await this.loadDocuments()
-      if (!previouslyReady && this.draft.state === "ready" && this.draft.ai_budget.authorized && !this.hasUnsavedAnswers()) await this.generateDocuments()
+      this.questionsTarget.querySelector("legend")?.focus()
     })
   }
 
@@ -1426,7 +1550,7 @@ export default class extends Controller {
   updateEditVisibility() {
     const current = this.currentDocument?.revision
     this.editFormTarget.hidden = !(this.providerEnabledValue && current && this.latest && current.number === this.latest.number &&
-      current.source_digest === this.sourceDigest && this.draft.ai_budget.authorized && !this.pending())
+      current.source_digest === this.sourceDigest && this.draft.ai_budget.authorized && !this.pending() && !this.hasUnsavedAnswers())
     this.discardPendingTarget.hidden = !["pending", "candidate"].includes(this.draft.refinement_status) || Boolean(this.candidate)
     this.syncDeliveryControls()
   }

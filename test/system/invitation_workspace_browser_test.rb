@@ -217,7 +217,8 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
       inputs << JSON.parse(body.fetch("input").last.fetch("content"))
       result = case purpose
       when InvitationDraft::Discovery::VERSION
-        { "questions" => [{ "id" => "Q-1", "text" => "Which symptom?", "options" => ["Save", "Validate"], "multiple" => false }] }
+        { "questions" => [{ "id" => "Q-1", "text" => "Which symptom?", "options" => ["Save", "Validate"], "multiple" => false },
+          { "id" => "Q-2", "text" => "Which checks?", "options" => ["Unit tests", "System tests"], "multiple" => true }] }
       when InvitationDraft::Composition::VERSION then package
       when InvitationDraft::Refinement::VERSION then edited
       else raise "Unexpected AI operation"
@@ -509,7 +510,38 @@ class InvitationWorkspaceBrowserTest < ApplicationSystemTestCase
         assert_text "Which symptom?"
         assert_selector ".wa-inv-workspace[aria-busy='false']"
         assert_equal [InvitationDraft::Discovery::VERSION], calls
+        assert_selector ".wa-inv-workspace__question", count: 1
+        assert_selector "[role='progressbar'][aria-valuenow='0'][aria-valuemax='2']"
         click_button "I don't know — ask the client"
+        assert_empty saved.reload.answers
+        assert_equal [InvitationDraft::Discovery::VERSION], calls
+        click_button "Next question"
+        assert_text "Save or discard the current answer first."
+        assert_selector ".wa-inv-workspace__question legend", text: "Which symptom?"
+        click_button "Save answer"
+        assert_selector ".wa-inv-workspace__question legend", text: "Which checks?"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert saved.reload.answers.fetch("Q-1").fetch("unknown")
+        assert_selector "[role='progressbar'][aria-valuenow='1'][aria-valuemax='2']"
+        assert_equal [InvitationDraft::Discovery::VERSION], calls
+        click_button "Select all"
+        assert_selector ".wa-inv-workspace__question input:checked", count: 2, visible: :all
+        assert_not saved.reload.answers.key?("Q-2")
+        click_button "Clear all"
+        assert_no_selector ".wa-inv-workspace__question input:checked", visible: :all
+        click_button "Select all"
+        click_button "Save answer"
+        assert_selector "[role='progressbar'][aria-valuenow='2'][aria-valuemax='2']"
+        assert_selector ".wa-inv-workspace[aria-busy='false']"
+        assert_equal ["Unit tests", "System tests"], saved.reload.answers.fetch("Q-2").fetch("selected")
+        assert_equal [InvitationDraft::Discovery::VERSION], calls
+        click_button "Previous question"
+        assert_selector "button[aria-pressed='true']", text: "I don't know — ask the client"
+        find(".wa-inv-workspace__question .wa-choice-toggle", text: "Validate").click
+        assert saved.reload.answers.fetch("Q-1").fetch("unknown")
+        click_button "Discard answer changes"
+        assert_selector "button[aria-pressed='true']", text: "I don't know — ask the client"
+        click_button "Generate documents"
         assert_selector "[data-wa-invitation-workspace-target='ownerDoc']", text: "Check Rails controller"
         find("label[for='inv-preview-client']").click
         assert_selector "[data-wa-invitation-workspace-target='clientDoc']", text: "Restore form"
