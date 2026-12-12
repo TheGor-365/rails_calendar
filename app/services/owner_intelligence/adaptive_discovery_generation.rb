@@ -42,6 +42,20 @@ module OwnerIntelligence
       that target. Omitted history is not evidence that a topic is new.
     PROMPT
     NOVELTY_SYSTEM = (SYSTEM + NOVELTY_INSTRUCTIONS).freeze
+    PROBE_INSTRUCTIONS = <<~PROMPT.freeze
+      Use each target's field and action to ask for a missing decision, not
+      merely agreement that a topic matters. For inventories, offer concrete
+      possible entries, not yes/no; a concrete absence may be an option.
+      For a skill, distinguish level, autonomy, complexity, recency, methods,
+      evidence, limits and willingness. Anchor each to the actual target entity.
+      Separate pricing structure from payment timing and terms, client preferences
+      from verified client history, and intended work from completed work.
+      Use the same profession-neutral logic outside software. Do not fill an
+      evidence gap with a claim of verification. Where context cannot support
+      distinct useful choices, omit the target rather than invent specifics.
+      Do not repeat a prior question by changing its interrogative or option order.
+    PROMPT
+    PROBE_SYSTEM = (NOVELTY_SYSTEM + PROBE_INSTRUCTIONS).freeze
 
     def self.enabled?
       DiscoveryGeneration.enabled?
@@ -74,11 +88,15 @@ module OwnerIntelligence
         raw, proposal = request(prepared)
         begin
           validate!(prepared, proposal)
-        rescue GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid => error
+        rescue GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
+            GuidedDiscovery::QuestionProbePolicy::Invalid => error
           # A completed provider response may be billed even when unusable.
           # Retain only the bound outcome, never an invalid proposal.
-          reason = error.is_a?(GuidedDiscovery::ChoiceCardinality::Invalid) ?
-            "choice_cardinality_mismatch" : "normalized_question_or_choice_duplicate"
+          reason = case error
+          when GuidedDiscovery::ChoiceCardinality::Invalid then "choice_cardinality_mismatch"
+          when GuidedDiscovery::QuestionNovelty::Invalid then "normalized_question_or_choice_duplicate"
+          else "semantic_probe_rejected"
+          end
           AiSpendLedger.settle!(entry: entry, response: raw,
             result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result",
               "reason_code" => reason })
@@ -97,6 +115,7 @@ module OwnerIntelligence
       raise
     rescue GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
         GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
+        GuidedDiscovery::QuestionProbePolicy::Invalid,
         AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked, AiSpendLedger::Unavailable,
         Net::HTTPError, Timeout::Error, IOError, SystemCallError, OpenSSL::SSL::SSLError,
         SocketError, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError, Unavailable => error
@@ -123,7 +142,8 @@ module OwnerIntelligence
       end
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable,
         GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
-        GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid
+        GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
+        GuidedDiscovery::QuestionProbePolicy::Invalid
       false
     end
 
@@ -140,7 +160,7 @@ module OwnerIntelligence
 
     private
 
-    def prepare(source_digest:, base_revision:, locale:, legacy: false, novelty: true)
+    def prepare(source_digest:, base_revision:, locale:, legacy: false, novelty: true, semantic: true)
       packet = @discovery.adaptive_provider_context!(source_digest: source_digest, base_revision: base_revision)
       state = @discovery.adaptive_context!(source_digest: source_digest, base_revision: base_revision)
       raise Unavailable, "Context changed" unless state.fetch("revision_digest") == packet.fetch("revision_digest")
@@ -188,11 +208,18 @@ module OwnerIntelligence
           "provider_input_digest" => GuidedDiscovery::Plan.digest(input))
         system = NOVELTY_SYSTEM
       end
+      use_semantic = use_novelty && semantic
+      if use_semantic
+        previous_fingerprints << GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
+          system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
+        binding = binding.merge("semantic_probe_policy_version" => GuidedDiscovery::QuestionProbePolicy::VERSION)
+        system = PROBE_SYSTEM
+      end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { packet: packet, state: state, schema: schema, binding: binding, fingerprint: fingerprint,
         legacy_fingerprint: legacy_fingerprint, previous_fingerprints: previous_fingerprints,
-        legacy: legacy, novelty: use_novelty, input: input, system: system }
+        legacy: legacy, novelty: use_novelty, semantic: use_semantic, input: input, system: system }
     rescue GuidedDiscovery::QuestionNovelty::Invalid
       # A context-envelope budget failure is preflight, not a provider result.
       # Read-only availability and recovery probes must fail closed.
@@ -206,6 +233,10 @@ module OwnerIntelligence
       end
       state = prepared.fetch(:state)
       GuidedDiscovery::QuestionNovelty.validate!(state.fetch("plan"), proposal) if prepared.fetch(:novelty)
+      if prepared.fetch(:semantic)
+        GuidedDiscovery::QuestionProbePolicy.validate!(context: JSON.parse(prepared.fetch(:packet).fetch("input")),
+          plan: state.fetch("plan"), proposal: proposal)
+      end
       GuidedDiscovery::AdaptivePlan.append(state.fetch("plan"), proposal: proposal,
         sources: state.fetch("projection").fetch("sources"), source_revision: state.fetch("base_revision"),
         source_digest: state.fetch("source_digest"))
@@ -226,7 +257,7 @@ module OwnerIntelligence
     end
 
     def recovery_pair(**args)
-      # Preserve both exact historical contracts for free recovery. Do not
+      # Preserve exact historical contracts for free recovery. Do not
       # reinterpret a settled proposal with a validator introduced later.
       legacy = prepare(**args, legacy: true)
       entry = settled_entry(legacy)
@@ -234,6 +265,9 @@ module OwnerIntelligence
       cardinality = prepare(**args, novelty: false)
       entry = settled_entry(cardinality)
       return [entry, cardinality] if entry
+      novelty = prepare(**args, semantic: false)
+      entry = settled_entry(novelty)
+      return [entry, novelty] if entry
       prepared = prepare(**args)
       [settled_entry(prepared), prepared]
     end

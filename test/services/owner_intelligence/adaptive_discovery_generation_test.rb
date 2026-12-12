@@ -87,6 +87,7 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
     entry = @profile.ai_spend_entries.sole
     assert_equal "settled", entry.status
     assert_equal 100_000, entry.charged_ticks
+    assert_equal GuidedDiscovery::QuestionProbePolicy::VERSION, entry.result.dig("binding", "semantic_probe_policy_version")
     refute entry.result.key?("input")
     assert_equal "draft", @profile.reload.onboarding_state
   end
@@ -229,6 +230,61 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
             row = @service.recover!(**recovery)
             assert_equal old_proposal.fetch("questions").first.fetch("options"),
               row.payload.fetch("questions").first.fetch("options").map { |option| option.fetch("label") }
+          end
+        end
+      end
+    end
+  end
+
+  test "binary inventory proposal settles once without attachment or recovery" do
+    args = arguments
+    bad = proposal
+    bad.fetch("questions").first["options"] = ["Yes", "No"]
+    requests = []
+    mock_provider(bad, requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_difference "AiSpendEntry.count", 1 do
+          2.times { assert_raises(Generation::Unavailable) { @service.generate!(**args) } }
+        end
+      end
+      refute @service.available?(**args.except(:paid_consent))
+      refute @service.recoverable?(**args.except(:paid_consent))
+    end
+    assert_equal 1, requests.size
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    assert_equal "semantic_probe_rejected", entry.result.fetch("reason_code")
+    refute entry.result.key?("proposal")
+  end
+
+  test "novelty predecessor is recovered under its original contract without rebilling" do
+    args = arguments
+    recovery = args.except(:paid_consent)
+    prior = @service.send(:prepare, **recovery, semantic: false)
+    current = @service.send(:prepare, **recovery)
+    assert_includes current.fetch(:previous_fingerprints), prior.fetch(:fingerprint)
+    refute_equal current.fetch(:fingerprint), prior.fetch(:fingerprint)
+    refute prior.fetch(:binding).key?("semantic_probe_policy_version")
+    old_proposal = proposal
+    old_proposal.fetch("questions").first["options"] = ["Yes", "No"]
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Generation::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "novelty-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "proposal" => old_proposal })
+    Net::HTTP.stub(:start, ->(*) { flunk "Historical recovery must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        Generation.stub(:enabled?, true) do
+          refute @service.available?(**recovery)
+          assert_raises(Generation::Unavailable) { @service.generate!(**args) }
+        end
+        Generation.stub(:enabled?, false) do
+          assert @service.recoverable?(**recovery)
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            row = @service.recover!(**recovery)
+            assert_equal ["Yes", "No"], row.payload.fetch("questions").first.fetch("options").map { |option| option.fetch("label") }
           end
         end
       end
