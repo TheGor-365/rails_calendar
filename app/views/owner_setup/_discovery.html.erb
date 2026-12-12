@@ -1,0 +1,236 @@
+<section class="ws-owner-data-panel wa-owner-contextual-review mb-3" id="wa-profile-discovery"
+         aria-labelledby="wa-profile-discovery-title" data-controller="wa-contextual-navigation">
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-stars" aria-hidden="true"></i></span>
+    <h2 id="wa-profile-discovery-title"><%= t("wa_profile_discovery.title") %></h2>
+  </div>
+  <% if @discovery_quality %>
+    <div class="ws-owner-progress" id="wa-discovery-quality">
+      <div class="ws-owner-progress-top">
+        <span><%= t("wa_profile_discovery.adaptive.quality") %></span>
+        <strong class="ws-owner-progress-value"><%= number_to_percentage(@discovery_quality.fetch("quality_percent"), precision: 1, strip_insignificant_zeros: true) %></strong>
+      </div>
+      <progress class="w-100 mt-2" max="100" value="<%= @discovery_quality.fetch("quality_percent") %>" aria-label="<%= t("wa_profile_discovery.adaptive.quality") %>"></progress>
+      <div class="ws-owner-progress-top">
+        <span><%= t("wa_profile_discovery.adaptive.critical_gaps", count: @discovery_quality.fetch("critical_gaps").size) %></span>
+        <span><%= t("wa_profile_discovery.adaptive.#{@discovery_quality.fetch("data_complete") ? "review_required" : "incomplete"}") %></span>
+      </div>
+      <details class="ws-owner-details mb-0" data-controller="wa-accordion">
+        <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.adaptive.rubrics_title") %></summary>
+        <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
+          <% @discovery_quality.fetch("rubrics").each do |key, rubric| %>
+            <%= link_to owner_practice_path(workflow: "profile_discovery", quality_rubric: key), class: "wa-record-row", data: { quality_rubric: key }, aria: { current: ("page" if @discovery_quality_rubric == key) } do %>
+              <span class="wa-record-row__icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+              <span class="wa-record-row__title"><%= t("wa_profile_discovery.adaptive.rubrics.#{key}") %></span>
+              <span class="wa-record-row__meta"><%= rubric.fetch("percent").nil? ? "—" : number_to_percentage(rubric.fetch("percent"), precision: 1, strip_insignificant_zeros: true) %></span>
+              <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+            <% end %>
+          <% end %>
+        </div>
+      </details>
+    </div>
+  <% end %>
+  <% if @discovery_commercial == "candidates" %>
+    <%= render "owner_setup/adaptive_commercial_candidates" %>
+  <% elsif @discovery_commercial == "portfolio_faq" %>
+    <%= render "owner_setup/adaptive_portfolio_faq" %>
+  <% elsif @discovery_commercial == "services" %>
+    <%= render "owner_setup/adaptive_opportunities" %>
+  <% elsif @discovery_quality_rubric %>
+    <%= render "owner_setup/adaptive_quality" %>
+  <% else %>
+  <% if @discovery["state"] == "stale" %>
+    <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.changed") %></p>
+    <% if @discovery_revalidation %>
+      <%= form_with url: refresh_owner_discovery_path, method: :post, id: "adaptive-revalidation-form" do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+        <%= hidden_field_tag :expected_digest, @discovery_revalidation.fetch("digest") %>
+        <fieldset class="border-0 p-0 m-0">
+          <legend class="h6"><%= t("wa_profile_discovery.adaptive.retain") %></legend>
+          <p class="rc-hint"><%= t("wa_profile_discovery.adaptive.invalidated", count: @discovery_revalidation.fetch("invalidated_answer_ids").size) %></p>
+          <div class="d-grid gap-2 mb-3">
+            <% @discovery_questions.select { |card| @discovery_revalidation.fetch("eligible_answer_ids").include?(card.fetch("id")) }.each do |card| %>
+              <% answer = @discovery_answers.fetch(card.fetch("id")); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+              <label class="wa-contextual-choice">
+                <%= check_box_tag "retain_answer_ids[]", card.fetch("id"), false, id: "retain-#{card.fetch("id")}" %>
+                <span class="text-break"><%= card.fetch("text") %><small class="d-block"><%= answer.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") %><% if answer["note"].present? %> · <%= answer["note"] %><% end %></small></span>
+              </label>
+            <% end %>
+          </div>
+          <%= button_tag rc_icon_label("arrow-clockwise", t("wa_profile_discovery.refresh")), name: "confirmation", value: "1", type: "submit",
+                class: "rc-action rc-action--primary", data: { wa_confirm_kind: "overwrite", turbo_confirm: t("wa_profile_discovery.adaptive.revalidate_confirm") } %>
+        </fieldset>
+      <% end %>
+    <% else %>
+      <p class="rc-hint"><%= t("wa_profile_discovery.refresh_hint") %></p>
+      <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.refresh")), refresh_owner_discovery_path,
+            method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), confirmation: "1" },
+            class: "rc-action rc-action--quiet" %>
+    <% end %>
+  <% elsif @discovery_questions.empty? %>
+    <% if !@discovery_generate_available && !@discovery_recoverable && @discovery.dig("progress", "capacity_exhausted") %>
+      <p role="status" class="rc-hint mb-0"><%= t("wa_profile_discovery.capacity_exhausted") %></p>
+    <% end %>
+  <% else %>
+    <% total = @discovery_questions.size; done = @discovery_answers.size; progress = @discovery.fetch("progress") %>
+    <% if @discovery_adaptive %>
+      <div class="ws-owner-progress-top mb-3">
+        <span><%= t("contextual_intake.remaining", count: total - done) %></span>
+        <span><%= t("wa_profile_discovery.history_answered", answered: done, total: total) %></span>
+      </div>
+    <% else %>
+    <div class="ws-owner-progress" aria-label="<%= t("owner_setup.progress_label") %>">
+      <div class="ws-owner-progress-top">
+        <span><%= t("contextual_intake.remaining", count: total - done) %></span>
+        <strong class="ws-owner-progress-value"><%= done %> / <%= total %></strong>
+      </div>
+      <div class="ws-owner-progress-track d-flex" role="progressbar" aria-label="<%= t("owner_setup.progress_label") %>"
+           aria-valuemin="0" aria-valuemax="<%= total %>" aria-valuenow="<%= done %>">
+        <% @discovery_questions.each do |card| %>
+          <span class="ws-owner-progress-segment flex-fill <%= "is-complete" if @discovery_answers.key?(card.fetch("id")) %>"></span>
+        <% end %>
+      </div>
+    </div>
+    <% end %>
+    <% if @discovery_question %>
+      <% card = @discovery_question; index = @discovery_questions.index(card); answer = @discovery_attempt || @discovery_answers.fetch(card.fetch("id"), {}) %>
+      <nav class="wa-action-rail mb-3" aria-label="<%= t("owner_setup.step_navigation") %>">
+        <% [[-1, "chevron-left", "previous_question"], [1, "chevron-right", "next_question"]].each do |offset, icon, key| %>
+          <% target = index + offset %>
+          <% if target.between?(0, total - 1) %>
+            <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: @discovery_questions.fetch(target).fetch("id")),
+                  class: "rc-action rc-action--quiet", aria: { label: t("contextual_intake.#{key}") } do %>
+              <%= rc_icon_label(icon, t("contextual_intake.#{key}")) %>
+            <% end %>
+          <% else %>
+            <button type="button" disabled class="rc-action rc-action--quiet" aria-label="<%= t("contextual_intake.#{key}") %>"><%= rc_icon_label(icon, t("contextual_intake.#{key}")) %></button>
+          <% end %>
+          <% if offset == -1 %><span class="ws-owner-tag"><%= t("contextual_intake.step_of", step: index + 1, total: total) %></span><% end %>
+        <% end %>
+        <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+      </nav>
+      <div class="ws-owner-question-panel">
+        <%= form_with url: owner_discovery_answer_path, method: :patch, id: "contextual-decision-form",
+              class: "rc-form", data: { wa_redirect_path: owner_practice_path, wa_invalid_draft: (@discovery_attempt ? "true" : nil) } do %>
+          <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
+          <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+          <%= hidden_field_tag :question_id, card.fetch("id") %>
+          <fieldset class="border-0 p-0 m-0">
+            <legend class="h6 text-break"><%= card.fetch("text") %></legend>
+            <% if card.fetch("multiple") %><p class="rc-hint"><%= t("contextual_intake.multiple_hint") %></p><% end %>
+            <div class="d-grid gap-2">
+              <% choices = card.fetch("options") + GuidedDiscovery::Plan::SPECIAL.map { |key| { "id" => key, "label" => t("wa_profile_discovery.choices.#{key}") } } %>
+              <% choices.each do |choice| %>
+                <% key = choice.fetch("id"); checked = Array(answer["selected"]).include?(key) %>
+                <label class="wa-contextual-choice">
+                  <% if card.fetch("multiple") %>
+                    <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}" %>
+                  <% else %>
+                    <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true %>
+                  <% end %>
+                  <% if key == "custom" %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
+                  <span><%= choice.fetch("label") %></span>
+                </label>
+              <% end %>
+            </div>
+            <div class="rc-field mt-3">
+              <%= label_tag :note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
+              <div class="wa-contextual-note">
+                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                <%= text_area_tag :note, answer["note"], rows: 1, maxlength: GuidedDiscovery::Plan::MAX_NOTE,
+                      class: "rc-input wa-compact-input", data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+              </div>
+            </div>
+            <%= button_tag rc_icon_label("floppy", t("owner_setup.save_continue")), type: "submit", class: "rc-action rc-action--primary" %>
+          </fieldset>
+        <% end %>
+      </div>
+    <% else %>
+      <% unless @discovery_adaptive || progress["next_question_id"] %>
+        <% status_key = if progress.fetch("generation_complete")
+             "review_ready"
+           elsif progress.fetch("capacity_exhausted") && !@discovery_recoverable
+             "capacity_exhausted"
+           else
+             "followup_pending"
+           end %>
+        <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.#{status_key}") %></p>
+      <% end %>
+      <% if progress["next_question_id"] %>
+        <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--primary" %>
+      <% end %>
+    <% end %>
+    <details class="ws-owner-details mt-3" data-controller="wa-accordion" <%= "open" unless @discovery_question || @discovery_inventory_group || @discovery_evidence_selected.present? %>>
+      <summary data-action="click->wa-accordion#toggle"><i class="bi bi-clipboard-check" aria-hidden="true"></i><%= t("contextual_intake.all_decisions") %></summary>
+      <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
+        <% @discovery_questions.each do |card| %>
+          <% saved = @discovery_answers[card.fetch("id")]; labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+          <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: card.fetch("id")), class: "wa-record-row",
+                aria: { current: ("step" if card == @discovery_question) } do %>
+            <span class="wa-record-row__icon"><i class="bi bi-<%= saved ? ((saved.fetch("selected") & GuidedDiscovery::Plan::SPECIAL).any? ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= card.fetch("text") %><% if saved && saved["note"].present? %><small class="d-block text-break"><%= saved["note"] %></small><% end %></span>
+            <span class="wa-record-row__meta"><%= saved ? saved.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") : t("contextual_intake.unanswered") %></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </div>
+    </details>
+  <% end %>
+  <% if @discovery_adaptive && @discovery_quality && @discovery["state"] == "draft" && !@discovery_question && !@discovery_inventory_group && !@discovery_evidence_selected.present? %>
+    <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "services"), class: "wa-record-row mt-3" do %>
+      <span class="wa-record-row__icon"><i class="bi bi-boxes" aria-hidden="true"></i></span>
+      <span class="wa-record-row__title"><%= t("wa_profile_discovery.commercial.title") %></span>
+      <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+    <% end %>
+    <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"), class: "wa-record-row mt-2" do %>
+      <span class="wa-record-row__icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
+      <span class="wa-record-row__title"><%= t("wa_profile_discovery.portfolio_faq.title") %></span>
+      <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+    <% end %>
+    <%= link_to owner_practice_path(workflow: "profile_discovery", commercial: "candidates"), class: "wa-record-row mt-2" do %>
+      <span class="wa-record-row__icon"><i class="bi bi-collection" aria-hidden="true"></i></span>
+      <span class="wa-record-row__title"><%= t("wa_profile_discovery.candidates.title") %></span>
+      <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+    <% end %>
+  <% end %>
+  <% if @discovery_evidence_cards.present? && !@discovery_inventory_group %>
+    <%= render "owner_setup/adaptive_evidence" %>
+  <% end %>
+  <% if @discovery_inventory_groups.present? && !@discovery_evidence_selected.present? %>
+    <%= render "owner_setup/adaptive_inventory" %>
+  <% end %>
+  <% if @discovery_generate_available && !@discovery_question && !@discovery_evidence_selected.present? && !@discovery_inventory_group %>
+    <div class="mt-3">
+      <p class="rc-hint"><%= t("wa_profile_discovery.generation_consent") %></p>
+      <%= form_with url: generate_owner_discovery_path, method: :post, id: "profile-discovery-generate-form" do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "generation_source_digest" %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "generation_base_revision" %>
+        <%= hidden_field_tag :discovery_locale, @discovery_locale %>
+        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.generate")), type: "submit", name: "paid_consent", value: "1",
+              class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data("wa_profile_discovery.generation_consent") %>
+      <% end %>
+    </div>
+  <% elsif @discovery_recoverable && !@discovery_question && !@discovery_evidence_selected.present? && !@discovery_inventory_group %>
+    <div class="mt-3">
+      <p class="rc-hint"><%= t("wa_profile_discovery.recover_hint") %></p>
+      <%= button_to rc_icon_label("arrow-clockwise", t("wa_profile_discovery.recover")), recover_owner_discovery_path,
+            method: :post, params: { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"), discovery_locale: @discovery_locale },
+            class: "rc-action rc-action--primary" %>
+    </div>
+  <% end %>
+  <% if !@discovery_adaptive && @discovery["state"] != "stale" && !@discovery_question && !@discovery_recoverable && (Rails.env.development? || Rails.env.test?) %>
+    <%= form_with url: start_adaptive_owner_discovery_path, method: :post, id: "adaptive-discovery-start-form", class: "mt-3" do %>
+      <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
+      <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+      <%= hidden_field_tag :discovery_locale, @discovery_locale %>
+      <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.adaptive.start")), type: "submit", name: "confirmation", value: "1",
+            class: "rc-action rc-action--primary", data: { wa_confirm_kind: "overwrite", turbo_confirm: t("wa_profile_discovery.adaptive.start_confirm") } %>
+    <% end %>
+  <% end %>
+  <div class="mt-3 wa-action-rail">
+    <%= link_to rc_icon_label("clock-history", t("wa_profile_discovery.history")), owner_practice_path(workflow: "profile_discovery", history: 1), class: "rc-action rc-action--quiet" %>
+    <%= link_to rc_icon_label("person-badge", t("owner_setup.my_practice")), owner_practice_path, class: "rc-action rc-action--quiet" %>
+  </div>
+  <% end %>
+</section>

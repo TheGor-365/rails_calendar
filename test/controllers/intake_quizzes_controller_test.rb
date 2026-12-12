@@ -143,7 +143,8 @@ class IntakeQuizzesControllerTest < ActionDispatch::IntegrationTest
     get project_intake_path(@intake)
     assert_response :success
     assert_select "a", text: /Continue saved Quiz/
-    assert_select ".rc-quiz-intake-entry", text: /1 \/ 2 quiz answers saved locally/
+    assert_select "header[data-wa-banner] .wa-banner__actions .rc-quiz-intake-entry", count: 1
+    assert_select "header[data-wa-banner] .rc-quiz-intake-entry .rc-hint", count: 0
   end
 
   test "invalid choices do not save and preserve submitted input" do
@@ -162,6 +163,44 @@ class IntakeQuizzesControllerTest < ActionDispatch::IntegrationTest
           params: { quiz: { selected_options: ["contact_form"], navigation: "intake" } }
     assert_redirected_to project_intake_path(@intake)
     assert_equal ["contact_form"], @intake.intake_answers.find_by!(question_key: "features").selected_options
+  end
+
+  test "owner quiz rejects foreign workspaces and unsubmitted invitation drafts" do
+    sign_in_as_owner
+    owner = User.find_by!(email: "quiz-owner@example.test")
+    foreign = User.create!(email: "foreign-quiz-owner@example.test", role: "owner", password: "long-foreign-quiz-test-password")
+    workspace = Workspace.create!(owner_user: foreign, name: "Other workspace")
+    @intake.update!(workspace: workspace)
+    get project_intake_quiz_path(@intake)
+    assert_response :not_found
+    get review_project_intake_quiz_path(@intake)
+    assert_response :not_found
+    assert_no_difference "IntakeAnswer.count" do
+      patch project_intake_quiz_answer_path(@intake, question_key: "outcome"),
+            params: { quiz: { selected_options: ["leads"] } }
+    end
+    assert_response :not_found
+
+    own_workspace = owner.owner_workspace || Workspace.create!(owner_user: owner, name: "Own workspace")
+    client = User.create!(email: "private-quiz-client@example.test", role: "client",
+      password: "long-private-quiz-test-password", email_verified_at: Time.current,
+      signup_consent_at: Time.current, signup_policy_version: "test-v1")
+    @intake.update!(workspace: own_workspace, client_user: client)
+    own_workspace.client_request_invitations.create!(
+      project_intake: @intake, claimed_by_user: client, claimed_at: Time.current,
+      seed_title: "Private invitation", seed_project_type: "website",
+      seed_goal: "Private proposal awaiting submission", expires_at: 1.hour.from_now,
+      token_digest: ClientRequestInvitation.digest_for(SecureRandom.hex(32))
+    )
+    get project_intake_quiz_path(@intake)
+    assert_response :not_found
+    get review_project_intake_quiz_path(@intake)
+    assert_response :not_found
+    assert_no_difference "IntakeAnswer.count" do
+      patch project_intake_quiz_answer_path(@intake, question_key: "outcome"),
+            params: { quiz: { selected_options: ["leads"] } }
+    end
+    assert_response :not_found
   end
 
   private

@@ -1,0 +1,8 @@
+en:
+  invitation_compose:
+    template: "Request template #%{id}"
+    contacts: "Known contacts"
+    choose: "Choose a contact"
+    account: "Account delivery · enter or select a verified email"
+    link: "Shareable link · leave the recipient empty"
+    edit: "Edit proposal"

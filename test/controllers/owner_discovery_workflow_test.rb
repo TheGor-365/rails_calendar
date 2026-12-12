@@ -1,0 +1,1036 @@
+require "test_helper"
+require_relative "../support/owner_service_catalogue_test_data"
+
+class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    @owner = make_test_owner("guided-owner@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @service = OwnerIntelligence::ProfessionalDiscovery.new(owner: @owner, profile: @profile)
+    @source = @service.read.fetch("source_digest")
+    @service.append_round!(source_digest: @source, base_revision: 0, locale: "en", proposal: {
+      "questions" => [
+        { "text" => "Which work do you perform?", "options" => ["Portrait photography", "Product photography"], "multiple" => true, "source_ids" => [] },
+        { "text" => "Where do you deliver?", "options" => ["Studio", "On location"], "multiple" => false, "source_ids" => [] }
+      ]
+    })
+  end
+
+  def login(user)
+    post account_session_path, params: { email: user.email, password: OwnerServiceCatalogueTestData::PASSWORD }
+    assert_response :redirect
+  end
+
+  def workflow(**args)
+    owner_practice_path(workflow: "profile_discovery", **args)
+  end
+
+  def answer(**args)
+    { source_digest: @source, base_revision: 1, question_id: "Q-1", option_ids: ["O-1"], note: "" }.merge(args)
+  end
+
+  test "discovery rail and semantic history heading are localized and read only" do
+    login(@owner)
+    %w[ru en hy es].each do |lang|
+      post language_path, params: { locale: lang, return_to: workflow }
+      assert_response :see_other
+      assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+        get workflow
+        assert_response :success
+        assert_select "header .wa-action-rail", count: 1
+        assert_select "header .wa-action-rail a[href='#{owner_capabilities_path}']", text: I18n.t("wa_profile_discovery.capabilities_action", locale: lang)
+        assert_select "header h1", text: I18n.t("wa_profile_discovery.title", locale: lang)
+        assert_select "#wa-profile-discovery .wa-action-rail", count: 2
+        get workflow(history: 1)
+        assert_response :success
+        assert_select "header h1", text: I18n.t("wa_profile_discovery.history", locale: lang)
+        assert_select "#wa-discovery-history .wa-action-rail"
+      end
+    end
+  end
+
+  test "empty discovery distinguishes provider off from paid gate off without a request" do
+    empty_owner = make_test_owner("guided-empty-owner@example.test")
+    empty_owner.create_owner_workspace!.create_professional_profile!
+    login(empty_owner)
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, false) do
+          OwnerIntelligence::Grok.stub(:enabled?, false) do
+            get workflow
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.provider_off", locale: :en), count: 0
+            assert_select "#profile-discovery-generate-form", count: 0
+          end
+          OwnerIntelligence::Grok.stub(:enabled?, true) do
+            get workflow
+            assert_select "#wa-profile-discovery [role=status]", text: I18n.t("wa_profile_discovery.paid_generation_off", locale: :en), count: 0
+            assert_select "#profile-discovery-generate-form", count: 0
+          end
+        end
+      end
+    end
+  end
+
+  test "one card, saved progress, previous answers and review are free" do
+    login(@owner)
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count", "OwnerInterviewAnswer.count"] do
+      get workflow
+      assert_response :success
+      assert_select "#contextual-decision-form", count: 1
+      assert_select "legend", text: "Which work do you perform?"
+      assert_select "input[name='question_id'][value='Q-1']"
+      assert_select "[role=progressbar][aria-valuenow='0'][aria-valuemax='2']"
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        patch owner_discovery_answer_path, params: answer
+        assert_redirected_to workflow
+        assert_response :see_other
+      end
+      follow_redirect!
+      assert_select "input[name='question_id'][value='Q-2']"
+      assert_select "[role=progressbar][aria-valuenow='1']"
+      get workflow(question_id: "Q-1")
+      assert_select "input[value='O-1'][checked]"
+      get workflow(review: 1)
+      assert_select "#contextual-decision-form", count: 0
+      assert_select ".wa-record-row", count: 2
+    end
+  end
+
+  test "exact historical revision stays read only after source change and refresh" do
+    login(@owner)
+    historical = @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1",
+      selected: ["O-1"], note: "Historical private note")
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    current = @service.read
+    @service.refresh_stale!(source_digest: current.fetch("source_digest"), base_revision: current.fetch("revision"))
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      get workflow(history: 1)
+      assert_response :success
+      assert_select "a[data-discovery-history-revision=?]", historical.id.to_s
+      get workflow(revision_id: historical.id)
+      assert_response :success
+      assert_equal "private, no-store", response.headers["Cache-Control"]
+      assert_select "#wa-discovery-historical-revision[data-revision-version='2']"
+      assert_select "#wa-discovery-historical-revision p", text: "Historical private note"
+      assert_select "#wa-discovery-history form", count: 0
+      assert_select "#wa-discovery-history input", count: 0
+      get workflow(revision_id: @profile.professional_discovery_revisions.first.id)
+      assert_response :success
+      assert_select "#wa-discovery-historical-revision p", text: "Historical private note", count: 0
+      get workflow(revision_id: "invalid")
+      assert_response :not_found
+      get workflow(revision_id: 9_223_372_036_854_775_807)
+      assert_response :not_found
+    end
+    delete sign_out_path
+    foreign = make_test_owner("guided-history-foreign@example.test")
+    login(foreign)
+    get workflow(revision_id: historical.id)
+    assert_response :not_found
+    delete sign_out_path
+    client = make_test_client("guided-history-client@example.test")
+    login(client)
+    get workflow(revision_id: historical.id)
+    assert_redirected_to sign_in_path
+  end
+
+  test "generation endpoint is gated, free GET never calls and consent is submitter-only" do
+    login(@owner)
+    generation = OwnerIntelligence::DiscoveryGeneration
+    @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: @source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    args = { source_digest: @source, base_revision: 3, discovery_locale: "en" }
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        generation.stub(:enabled?, false) do
+          get workflow
+          assert_select "#profile-discovery-generate-form", count: 0
+          post generate_owner_discovery_path, params: args.merge(paid_consent: "1")
+          assert_redirected_to workflow
+        end
+        generation.stub(:enabled?, true) do
+          get workflow
+          assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1'][data-wa-confirm-kind=paid][data-turbo-confirm]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get workflow
+            assert_response :success
+            assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
+          end
+          assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
+          post generate_owner_discovery_path, params: args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_path, params: args.merge(paid_consent: "1", base_revision: 2)
+          assert_redirected_to workflow
+        end
+      end
+    end
+  end
+
+  test "authorized generation uses mocked provider once and attaches current round" do
+    login(@owner)
+    @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: @source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    args = { source_digest: @source, base_revision: 3, discovery_locale: "en", paid_consent: "1" }
+    proposal = { "questions" => [{ "text" => "What photography evidence can you share?", "options" => ["Portfolio", "References"],
+      "multiple" => false, "source_ids" => ["Q-1"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-discovery",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |_req| response }
+    calls = 0
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { calls += 1; block.call(http) }) do
+        assert_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"], 1 do
+          post generate_owner_discovery_path, params: args
+          assert_redirected_to workflow
+          post generate_owner_discovery_path, params: args
+          assert_redirected_to workflow
+        end
+      end
+    end
+    assert_equal 1, calls
+    assert_equal "settled", @profile.ai_spend_entries.sole.status
+    assert_equal "Q-3", @service.read.dig("progress", "next_question_id")
+    assert_equal "draft", @profile.reload.onboarding_state
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+
+  test "explicit stale refresh is free, history is preserved and replay denied" do
+    login(@owner)
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "New source")
+    stale = @service.read
+    args = { source_digest: stale.fetch("source_digest"), base_revision: stale.fetch("revision") }
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalContextSnapshot.count"] do
+      get workflow
+      assert_select "form[action=?]", refresh_owner_discovery_path
+      assert_select "#contextual-decision-form", count: 0
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        post refresh_owner_discovery_path, params: args
+        assert_response :unprocessable_entity
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        post refresh_owner_discovery_path, params: args.merge(confirmation: "1")
+        assert_redirected_to workflow
+      end
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        post refresh_owner_discovery_path, params: args.merge(confirmation: "1")
+        assert_redirected_to workflow
+        post recover_owner_discovery_path, params: args.merge(discovery_locale: "en")
+        assert_redirected_to workflow
+      end
+    end
+    assert_equal 2, @service.read.fetch("revision")
+    assert_empty @service.read.dig("plan", "questions")
+    assert_equal 2, @profile.professional_discovery_revisions.first.payload.fetch("questions").size
+  end
+
+  test "invalid custom and stale or foreign requests do not change answers" do
+    login(@owner)
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      patch owner_discovery_answer_path, params: answer(option_ids: ["custom"])
+      assert_response :unprocessable_entity
+      assert_select "#contextual-decision-form[data-wa-invalid-draft='true']"
+      patch owner_discovery_answer_path, params: answer(source_digest: "foreign")
+      assert_redirected_to workflow
+      delete sign_out_path
+      client = make_test_client("guided-client@example.test")
+      login(client)
+      patch owner_discovery_answer_path, params: answer
+      assert_redirected_to sign_in_path
+      delete sign_out_path
+      foreign = make_test_owner("guided-foreign@example.test")
+      login(foreign)
+      patch owner_discovery_answer_path, params: answer
+      assert_redirected_to workflow
+    end
+    assert_empty @service.read.dig("plan", "answers")
+  end
+
+  test "explicit adaptive transition retains legacy answers and quality is server calculated and free" do
+    login(@owner)
+    saved = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    args = { source_digest: @source, base_revision: saved.version, discovery_locale: "en" }
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        get workflow(review: 1)
+        assert_select "#adaptive-discovery-start-form button[name=confirmation][value='1']"
+        post start_adaptive_owner_discovery_path, params: args
+        assert_response :unprocessable_entity
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          post start_adaptive_owner_discovery_path, params: args.merge(confirmation: "1")
+          assert_redirected_to workflow
+        end
+        current = @service.read
+        assert_equal GuidedDiscovery::AdaptivePlan::VERSION, current.dig("plan", "version")
+        assert_equal saved.payload.fetch("answers"), current.dig("plan", "answers")
+        assert_empty current.dig("plan", "reviews")
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          post start_adaptive_owner_discovery_path, params: args.merge(confirmation: "1")
+          assert_redirected_to workflow
+          %w[en ru hy es].each do |lang|
+            post language_path, params: { locale: lang, return_to: workflow }
+            get workflow
+            assert_response :success
+            assert_select "#wa-discovery-quality progress[value='0.0'][max='100']"
+            assert_select "[data-quality-rubric]", count: 10
+            assert_select "#adaptive-discovery-start-form", count: 0
+            assert_select "#contextual-decision-form", count: 1
+            assert_select "input[name=question_id][value='Q-2']"
+          end
+        end
+        patch owner_discovery_answer_path, params: answer(base_revision: current.fetch("revision"), question_id: "Q-2", option_ids: ["O-1"])
+        assert_redirected_to workflow
+        assert_equal 2, @service.read.dig("progress", "answered")
+        assert_equal GuidedDiscovery::AdaptivePlan::VERSION, @service.read.dig("plan", "version")
+        assert_equal saved.payload.fetch("answers"), saved.reload.payload.fetch("answers")
+      end
+    end
+  end
+
+  test "adaptive source revalidation is explicit and does not silently transfer answers" do
+    login(@owner)
+    saved = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: saved.version, locale: "en", confirmation: true)
+    @profile.owner_interview_answers.create!(section_key: "A", selected_options: ["other"], notes: "Changed source")
+    state = @service.read
+    binding = { source_digest: state.fetch("source_digest"), base_revision: row.version }
+    preview = @service.preview_adaptive_revalidation!(**binding)
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        get workflow
+        assert_response :success
+        assert_select "#adaptive-revalidation-form input[name=expected_digest][value=?]", preview.fetch("digest")
+        assert_select "#adaptive-revalidation-form input[checked]", count: 0
+        assert_select "#wa-discovery-quality", count: 0
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          post refresh_owner_discovery_path, params: binding.merge(confirmation: "1", expected_digest: "f" * 64)
+          assert_redirected_to workflow
+        end
+        post refresh_owner_discovery_path, params: binding.merge(confirmation: "1", expected_digest: preview.fetch("digest"))
+        assert_redirected_to workflow
+        assert_empty @service.read.dig("plan", "answers")
+        assert_equal saved.payload.fetch("answers"), row.reload.payload.fetch("answers")
+      end
+    end
+  end
+
+  test "client cannot activate adaptive discovery" do
+    login(make_test_client("guided-adaptive-client@example.test"))
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      post start_adaptive_owner_discovery_path, params: { source_digest: @source, base_revision: 1,
+        discovery_locale: "en", confirmation: "1" }
+      assert_redirected_to sign_in_path
+    end
+  end
+
+  test "adaptive extraction HTTP review is free on GET and registers only explicitly accepted proposals" do
+    owner = make_test_owner("guided-http-extraction@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-1"], note: "")
+    login(owner)
+    path = workflow(review: 1, evidence_question_id: "Q-1")
+    args = { source_digest: digest, base_revision: row.version, evidence_question_id: "Q-1" }
+    proposal = { "candidates" => [], "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }] }
+    provider_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-extraction",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |_req| provider_response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter = OwnerIntelligence::AdaptiveEvidenceExtraction
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-evidence-extract-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-evidence-extract-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-evidence-extract-form input[name=paid_consent]", count: 0
+          end
+          post extract_owner_discovery_evidence_path, params: args
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post extract_owner_discovery_evidence_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery and review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-evidence-apply-form fieldset[data-evidence-candidate]", count: 1
+          assert_select "#adaptive-evidence-apply-form input[type=radio][checked]", count: 0
+          assert_select "#adaptive-evidence-apply-form input[name=proposal]", count: 0
+          preview = adapter.new(owner: owner, profile: profile).recover!(source_digest: digest, base_revision: row.version, question_ids: ["Q-1"])
+          id = preview.fetch("entity_proposals").sole.fetch("id")
+          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1", decisions: { id => "accept" })
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review.merge(decisions: { "forged" => "accept" })
+            assert_response :unprocessable_entity
+            post apply_owner_discovery_evidence_path, params: review.merge(decisions: { "P-#{'f' * 64}" => "accept" })
+            assert_redirected_to path
+            post apply_owner_discovery_evidence_path, params: review.merge(expected_digest: "f" * 64)
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+          end
+          assert_equal "Photographer", discovery.read.dig("plan", "entities").sole.fetch("label")
+          assert_empty row.reload.payload.fetch("entities")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+          end
+          delete sign_out_path
+          login(make_test_client("guided-http-extraction-client@example.test"))
+          post apply_owner_discovery_evidence_path, params: review
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+
+  test "invalid exact extraction renders safe reason and recorded cost without a paid GET or retry" do
+    owner = make_test_owner("guided-http-invalid-evidence@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-1"], note: "")
+    adapter = OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: owner, profile: profile)
+    prepared = adapter.send(:prepare, source_digest: digest, base_revision: row.version, question_ids: ["Q-1"])
+    entry, = AiSpendLedger.reserve!(professional_profile: profile, operation: OwnerIntelligence::AdaptiveEvidenceExtraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prepared.fetch(:fingerprint))
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "fixture-not-for-display", "usage" => { "cost_in_usd_ticks" => 50_881_000 } },
+      result: { "binding" => prepared.fetch(:binding), "outcome" => "invalid_result", "reason_code" => "entity_source_scope" })
+    login(owner)
+    Net::HTTP.stub(:start, ->(*) { flunk "No provider call for failed result" }) do
+      assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+        get workflow(review: 1, evidence_question_id: "Q-1")
+        assert_response :success
+        assert_select "[data-evidence-status=invalid_result]"
+        assert_select "[data-evidence-reason=entity_source_scope]"
+        assert_includes response.body, "$0.00508810"
+        refute_includes response.body, "fixture-not-for-display"
+        assert_select "#adaptive-evidence-extract-form", count: 0
+        assert_select "#adaptive-evidence-apply-form", count: 0
+      end
+    end
+  end
+
+  test "whole adaptive inventory HTTP preview and confirmation preserve explicit authority and cost" do
+    owner = make_test_owner("guided-http-inventory@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: %w[O-1 O-2], note: "")
+    row = discovery.register_adaptive_entities!(source_digest: digest, base_revision: row.version,
+      declarations: [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] },
+        { "kind" => "profession", "label" => "Tailor", "source_ids" => ["Q-1"] }], confirmation: true)
+    ids = row.payload.fetch("entities").map { |entity| entity.fetch("id") }
+    path = workflow(review: 1, inventory_kind: "profession")
+    login(owner)
+    binding = { source_digest: digest, base_revision: row.version, kind: "profession", entity_ids: ids, question_ids: ["Q-1"] }
+    preview = discovery.preview_adaptive_inventory!(**binding)
+    args = { source_digest: digest, base_revision: row.version, inventory_kind: "profession",
+      inventory_entity_ids: ids, inventory_question_ids: ["Q-1"], expected_digest: preview.fetch("digest"), confirmation: "1" }
+    Net::HTTP.stub(:start, ->(*) { flunk "Inventory must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          get workflow(review: 1)
+          assert_response :success
+          assert_select "#wa-adaptive-inventory a[href='#{path}']"
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-preview-form input[type=checkbox][checked]", count: 0
+          assert_select "[data-inventory-member]", count: 2
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          get workflow(review: 1, inventory_kind: "profession", inventory_preview: "1", inventory_question_ids: ["Q-999"])
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          get workflow(review: 1, inventory_kind: "profession", inventory_preview: "1", inventory_question_ids: ["Q-1"])
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form input[name=expected_digest][value='#{preview.fetch("digest")}']"
+          assert_select "#adaptive-inventory-confirm-form input[name='inventory_entity_ids[]']", count: 2
+          assert_select "#adaptive-inventory-confirm-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+          post confirm_owner_discovery_inventory_path, params: args.except(:confirmation)
+          assert_response :unprocessable_entity
+          post confirm_owner_discovery_inventory_path, params: args.merge(inventory_entity_ids: [ids.first])
+          assert_redirected_to path
+          post confirm_owner_discovery_inventory_path, params: args.merge(expected_digest: "f" * 64)
+          assert_redirected_to path
+          post confirm_owner_discovery_inventory_path, params: args.merge(inventory_question_ids: ["Q-999"])
+          assert_redirected_to path
+        end
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"], 1 do
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+        end
+        revision = discovery.read.fetch("revision")
+        check = discovery.adaptive_context!(source_digest: digest, base_revision: revision).dig("projection", "quality", "checks")
+          .find { |item| item.fetch("id") == "identity:professions" }
+        assert_equal "satisfied", check.fetch("status")
+        assert_empty row.reload.payload.fetch("reviews")
+        assert_equal "draft", profile.reload.onboarding_state
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          delete sign_out_path
+          login(@owner)
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to path
+          get path
+          assert_response :success
+          assert_select "#adaptive-inventory-confirm-form", count: 0
+          delete sign_out_path
+          login(make_test_client("guided-http-inventory-client@example.test"))
+          post confirm_owner_discovery_inventory_path, params: args
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  end
+
+  test "batch extraction selects bounded saved answers, settles once and reviews each proposal for free" do
+    owner = make_test_owner("guided-http-batch@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    digest = discovery.read.fetch("source_digest")
+    row = discovery.start_adaptive!(source_digest: digest, base_revision: 0, locale: "en", confirmation: true)
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "identity:professions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions?", "multiple" => true, "options" => ["Photography", "Tailoring"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-1", selected: ["O-1"], note: "")
+    packet = discovery.adaptive_provider_context!(source_digest: digest, base_revision: row.version)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |item| item["criterion_id"] == "client_fit:exclusions" }
+    row = discovery.append_adaptive_round!(source_digest: digest, base_revision: row.version, proposal: {
+      "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which jobs are outside your scope?", "multiple" => false, "options" => ["Exclude events", "Consider events"], "source_ids" => [] }] })
+    row = discovery.save_adaptive_answer!(source_digest: digest, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    login(owner)
+    ids = %w[Q-1 Q-2]
+    path = workflow(review: 1, evidence_question_ids: ids)
+    args = { source_digest: digest, base_revision: row.version, evidence_question_ids: ids.reverse }
+    proposal = { "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }],
+      "candidates" => [{ "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed", "value" => "Exclude events", "reason" => nil, "source_ids" => ["Q-2"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-batch",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    requests = []
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter = OwnerIntelligence::AdaptiveEvidenceExtraction
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Selection must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get workflow(review: 1)
+          assert_response :success
+          assert_select "#adaptive-evidence-select-form input[type=checkbox]", count: 2
+          assert_select "#adaptive-evidence-select-form input[type=checkbox][checked]", count: 0
+          get workflow(review: 1, evidence_select: 1)
+          assert_response :success
+          assert_select "#adaptive-evidence-extract-form", count: 0
+          get path
+          assert_response :success
+          assert_select "[data-evidence-source]", count: 2
+          assert_select "#adaptive-evidence-extract-form input[name='evidence_question_ids[]']", count: 2
+          assert_select "#adaptive-evidence-extract-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          get workflow(review: 1, evidence_question_ids: %w[Q-1 Q-999])
+          assert_response :not_found
+          post extract_owner_discovery_evidence_path, params: args
+          assert_response :unprocessable_entity
+          [%w[Q-1 Q-1], (1..7).map { |n| "Q-#{n}" }].each do |bad|
+            post extract_owner_discovery_evidence_path, params: args.merge(evidence_question_ids: bad, paid_consent: "1")
+            assert_response :unprocessable_entity
+          end
+          post extract_owner_discovery_evidence_path, params: args.merge(evidence_question_id: "Q-1", paid_consent: "1")
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post extract_owner_discovery_evidence_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    assert_equal ids, JSON.parse(requests.sole.fetch("input").last.fetch("content")).fetch("answers").map { |item| item.dig("answer", "id") }
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery and review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-evidence-apply-form input[name='evidence_question_ids[]']", count: 2
+          assert_select "[data-evidence-provenance]", count: 2
+          assert_select "#adaptive-evidence-apply-form input[type=radio][checked]", count: 0
+          preview = adapter.new(owner: owner, profile: profile).recover!(source_digest: digest, base_revision: row.version, question_ids: ids)
+          fact = preview.fetch("draft").fetch("candidates").sole.fetch("id")
+          entity = preview.fetch("entity_proposals").sole.fetch("id")
+          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1", decisions: { fact => "reject", entity => "accept" })
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review.merge(decisions: { entity => "accept" })
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+          end
+          assert_equal "Photographer", discovery.read.dig("plan", "entities").sole.fetch("label")
+          get workflow(quality_rubric: "identity")
+          assert_response :success
+          assert_select "[data-quality-related-question='Q-1']"
+          assert_select "[data-quality-criterion]", count: 7
+          assert_includes response.body, "Photographer"
+          assert_empty row.reload.payload.fetch("entities")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post apply_owner_discovery_evidence_path, params: review
+            assert_redirected_to workflow(review: 1)
+            get path
+            assert_response :success
+            assert_select "#adaptive-evidence-extract-form", count: 0
+            assert_select "#adaptive-evidence-apply-form", count: 0
+            delete sign_out_path
+            login(make_test_client("guided-http-batch-client@example.test"))
+            post extract_owner_discovery_evidence_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to sign_in_path
+          end
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+
+  test "quality drilldown is read only, current, localized and owner scoped" do
+    login(@owner)
+    get workflow(quality_rubric: "identity")
+    assert_response :not_found
+    row = @service.start_adaptive!(source_digest: @source, base_revision: 1, locale: "en", confirmation: true)
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality")
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Quality drilldown must not call provider" }) do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: workflow }
+          get workflow(quality_rubric: "identity")
+          assert_response :success
+          assert_select "#wa-quality-drilldown h3", text: I18n.t("wa_profile_discovery.adaptive.rubrics.identity", locale: lang)
+          checks = quality.fetch("checks").select { |check| check.fetch("rubric") == "identity" }
+          assert_select "[data-quality-criterion]", count: checks.size
+          checks.each do |check|
+            assert_select "[data-quality-criterion='#{check.fetch("id")}'][data-quality-status='#{check.fetch("status")}']"
+          end
+          assert_select "#contextual-decision-form", count: 0
+          assert_select "#profile-discovery-generate-form", count: 0
+          assert_select "#wa-quality-drilldown form", count: 0
+          refute_includes response.body, "translation missing"
+          GuidedDiscovery::Quality::RUBRICS.each_value do |fields|
+            fields.each { |field| assert I18n.exists?("wa_profile_discovery.quality_details.fields.#{field}", lang) }
+          end
+          GuidedDiscovery::Quality::ENTITY_FIELDS.each_value do |_rubric, fields|
+            fields.each { |field| assert I18n.exists?("wa_profile_discovery.quality_details.fields.#{field}", lang) }
+          end
+        end
+        [{ quality_rubric: "foreign" }, { quality_rubric: ["identity"] }, { quality_page: "1" },
+          { quality_rubric: "identity", quality_page: "0" }, { quality_rubric: "identity", quality_page: "2" },
+          { quality_rubric: "identity", question_id: "Q-1" }, { quality_rubric: "identity", history: "1" }].each do |params|
+          get workflow(**params)
+          assert_response :not_found
+        end
+        delete sign_out_path
+        login(make_test_client("guided-quality-client@example.test"))
+        get workflow(quality_rubric: "identity")
+        assert_redirected_to sign_in_path
+      end
+    end
+  end
+
+  test "service opportunity HTTP selection is free, generation explicit and review private and idempotent" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version,
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-1"] },
+        { "kind" => "skill", "label" => "Studio setup", "source_ids" => ["Q-1"] }], confirmation: true)
+    skills = row.payload.fetch("entities").index_by { |entity| entity.fetch("label") }
+    skill = skills.fetch("Portrait lighting").fetch("id")
+    other_skill = skills.fetch("Studio setup").fetch("id")
+    prefix = "hard_skills:skill:#{skill}:"
+    candidates = { "level" => "independent", "autonomy" => "independent", "willingness" => "actively_offer" }.map do |field, value|
+      { "criterion_id" => prefix + field, "proposed_state" => "confirmed", "value" => value, "reason" => nil, "source_ids" => ["Q-1"] }
+    end
+    candidates += candidates.map { |candidate| candidate.merge("criterion_id" => candidate.fetch("criterion_id").sub(skill, other_skill)) }
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    args = { source_digest: @source, base_revision: row.version, skill_ids: [skill] }
+    path = workflow(commercial: "services", skill_ids: [skill])
+    second_args = args.merge(skill_ids: [skill, other_skill].sort)
+    second_path = workflow(commercial: "services", skill_ids: second_args.fetch(:skill_ids))
+    adapter = OwnerIntelligence::AdaptiveOpportunityGeneration
+    requests = []
+    proposal = { "services" => [{ "label" => "Studio portraits", "skill_ids" => [skill],
+      "criterion_ids" => %w[level autonomy willingness].map { |field| prefix + field },
+      "client_problem" => "Needs a portrait", "outcome" => "Proposed portraits", "scope" => "One subject",
+      "acceptance" => "Agree selection", "prerequisites" => ["Studio access"], "exclusions" => [],
+      "inputs" => ["Brief"], "deliverables" => ["Portrait images"] }] }
+    response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-opportunity",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET or invalid POST must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get workflow(commercial: "services")
+          assert_response :success
+          assert_select "#adaptive-opportunity-select-form input[type=checkbox]", count: 2
+          assert_select "#adaptive-opportunity-select-form input[checked]", count: 0
+          get path
+          assert_response :success
+          assert_select "#adaptive-opportunity-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-opportunity-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-opportunity-generate-form input[name=paid_consent]", count: 0
+          end
+          get workflow(commercial: "services", skill_ids: ["E-#{"f" * 64}"])
+          assert_response :not_found
+          post generate_owner_discovery_opportunities_path, params: args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_opportunities_path, params: args.merge(skill_ids: [skill, skill], paid_consent: "1")
+          assert_response :unprocessable_entity
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post generate_owner_discovery_opportunities_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+        revised_proposal = { "services" => [proposal.fetch("services").sole.merge("scope" => "Two portrait sessions")] }
+        revised_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-opportunity-replacement",
+          output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(revised_proposal) }] }],
+          usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+        http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); revised_response }
+        assert_difference "AiSpendEntry.count", 1 do
+          post generate_owner_discovery_opportunities_path, params: second_args.merge(paid_consent: "1")
+          assert_redirected_to second_path
+        end
+      end
+    end
+    assert_equal 2, requests.size
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery/review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-opportunity-review-form [data-opportunity-candidate]", count: 1
+          assert_select "#adaptive-opportunity-review-form input[type=radio][checked]", count: 0
+          preview = adapter.new(owner: @owner, profile: @profile).recover!(**args)
+          id = preview.fetch("services").sole.fetch("id")
+          command = args.merge(expected_digest: preview.fetch("digest"), decisions: { id => "accept" }, confirmation: "1")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_opportunities_path, params: command.except(:confirmation)
+            assert_response :unprocessable_entity
+            post review_owner_discovery_opportunities_path, params: command.merge(expected_digest: "f" * 64)
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_opportunities_path, params: command
+            assert_redirected_to path
+          end
+          assert_equal "private_reviewed_candidate", @service.read.dig("plan", "commercial_candidates", id, "state")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_opportunities_path, params: command
+            assert_redirected_to path
+            get path
+            assert_response :success
+            assert_select "[data-opportunity-reviewed]"
+            assert_select "#adaptive-opportunity-review-form", count: 0
+          end
+          list_path = workflow(commercial: "candidates")
+          detail_path = workflow(commercial: "candidates", candidate_id: id)
+          before_replace = @service.read
+          old = before_replace.dig("plan", "commercial_candidates", id)
+          replacement_args = second_args.merge(base_revision: before_replace.fetch("revision"))
+          settled = adapter.new(owner: @owner, profile: @profile).recover_for_review!(**replacement_args)
+          replacement = settled.fetch("preview").fetch("services").sole
+          assert_equal id, replacement.fetch("id")
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_opportunities_path, params: replacement_args.merge(
+              expected_digest: settled.dig("preview", "digest"), decisions: { id => "accept" }, confirmation: "1")
+            assert_redirected_to second_path
+          end
+          reviewed = @service.read
+          request = settled.fetch("request_digest")
+          assert_equal old, reviewed.dig("plan", "commercial_candidates", id)
+          assert_equal "existing_preserved", reviewed.dig("plan", "commercial_reviews", request, "decisions", id, "outcome")
+          preview_path = workflow(commercial: "candidates", candidate_id: id, replacement_review: request)
+          replace = { source_digest: @source, base_revision: reviewed.fetch("revision"), candidate_id: id,
+            expected_candidate_digest: old.fetch("candidate_digest"), review_request_digest: request,
+            expected_replacement_digest: GuidedDiscovery::Plan.digest(replacement), confirmation: "1" }
+          assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+            get detail_path
+            assert_response :success
+            assert_select "[data-commercial-replacement-review='#{request}']"
+            get preview_path
+            assert_response :success
+            assert_select "[data-commercial-replacement-preview]", text: /Two portrait sessions/
+            assert_select "#adaptive-commercial-replace-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+            get workflow(commercial: "candidates", candidate_id: id, replacement_review: "f" * 64)
+            assert_response :not_found
+            post replace_owner_discovery_commercial_candidate_path, params: replace.except(:confirmation)
+            assert_response :unprocessable_entity
+            post replace_owner_discovery_commercial_candidate_path, params: replace.merge(expected_replacement_digest: "f" * 64)
+            assert_redirected_to list_path
+            post replace_owner_discovery_commercial_candidate_path, params: replace.merge(base_revision: reviewed.fetch("revision") - 1)
+            assert_redirected_to list_path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post replace_owner_discovery_commercial_candidate_path, params: replace
+            assert_redirected_to detail_path
+          end
+          current = @service.read
+          assert_equal replacement, current.dig("plan", "commercial_candidates", id, "candidate")
+          assert_equal reviewed.dig("plan", "commercial_reviews"), current.dig("plan", "commercial_reviews")
+          assert_equal 1, current.dig("plan", "commercial_candidate_replacements").size
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post replace_owner_discovery_commercial_candidate_path, params: replace
+            assert_redirected_to detail_path
+            get detail_path
+            assert_select "[data-commercial-candidate-content]", text: /Two portrait sessions/
+            assert_select "[data-commercial-replacement-review='#{request}']", count: 0
+          end
+          retained = current.dig("plan", "commercial_candidates", id)
+          revoke = { source_digest: @source, base_revision: current.fetch("revision"), candidate_id: id,
+            expected_candidate_digest: retained.fetch("candidate_digest"), confirmation: "1" }
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            get list_path
+            assert_response :success
+            assert_select "[data-commercial-candidate='#{id}'][data-commercial-state='current_private_candidate']"
+            get detail_path
+            assert_response :success
+            assert_select "[data-commercial-candidate-content]", text: /Studio portraits/
+            assert_select "#adaptive-commercial-revoke-form button[name=confirmation][data-wa-confirm-kind=overwrite]"
+            get workflow(commercial: "candidates", candidate_id: "OP-#{"f" * 64}")
+            assert_response :not_found
+            get workflow(commercial: "candidates", commercial_page: "2")
+            assert_response :not_found
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke.except(:confirmation)
+            assert_response :unprocessable_entity
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke.merge(expected_candidate_digest: "f" * 64)
+            assert_redirected_to list_path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to list_path
+          end
+          assert_empty @service.read.dig("plan", "commercial_candidates")
+          assert @service.read.dig("plan", "commercial_candidate_revocations", id)
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to list_path
+            get list_path
+            assert_response :success
+            assert_select "[data-commercial-empty]"
+            get detail_path
+            assert_response :not_found
+            delete sign_out_path
+            login(make_test_client("guided-http-opportunity-client@example.test"))
+            get list_path
+            assert_redirected_to sign_in_path
+            post revoke_owner_discovery_commercial_candidate_path, params: revoke
+            assert_redirected_to sign_in_path
+            get preview_path
+            assert_redirected_to sign_in_path
+            post replace_owner_discovery_commercial_candidate_path, params: replace
+            assert_redirected_to sign_in_path
+            get path
+            assert_redirected_to sign_in_path
+            post generate_owner_discovery_opportunities_path, params: args.merge(paid_consent: "1")
+            assert_redirected_to sign_in_path
+          end
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+
+  test "portfolio FAQ HTTP flow sends metadata only and keeps reviewed facts private" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "PRIVATE_HTTP_CASE", "source_ids" => ["Q-1"] },
+        { "kind" => "service", "label" => "PRIVATE_HTTP_SERVICE", "source_ids" => ["Q-1"] }])
+    case_id = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "case" }.fetch("id")
+    service_id = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "service" }.fetch("id")
+    candidates = [
+      { "criterion_id" => "portfolio:case:#{case_id}:contribution", "proposed_state" => "confirmed", "value" => "PRIVATE_HTTP_CONTRIBUTION", "reason" => nil, "source_ids" => ["Q-1"] },
+      { "criterion_id" => "services:service:#{service_id}:pricing", "proposed_state" => "quote_only", "value" => nil, "reason" => "PRIVATE_HTTP_PRICE", "source_ids" => ["Q-1"] },
+      { "criterion_id" => "consultation:faq", "proposed_state" => "confirmed", "value" => "PRIVATE_HTTP_MANUAL_FAQ", "reason" => nil, "source_ids" => ["Q-1"] }
+    ]
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    selection = { case_ids: [case_id], service_ids: [service_id], policy_ids: [] }
+    args = selection.merge(source_digest: @source, base_revision: row.version)
+    # Real HTML forms omit empty checkbox groups. Keep the complete array
+    # shape only for direct calls to the internal adapter.
+    http_args = args.reject { |_key, value| value.is_a?(Array) && value.empty? }
+    path = workflow(commercial: "portfolio_faq", **selection.reject { |_key, ids| ids.empty? })
+    adapter = OwnerIntelligence::AdaptivePortfolioFaqGeneration
+    proposal = { "case_ids" => ["C1"], "faq" => [{ "question" => "How is the price determined?", "service_id" => "S1", "criterion_ids" => ["F1"] }] }
+    provider_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-pf",
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
+      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+    requests = []
+    http = Object.new
+    http.define_singleton_method(:request) { |req| requests << JSON.parse(req.body); provider_response }
+    old_key = ENV["XAI_API_KEY"]
+    ENV["XAI_API_KEY"] = "xai-synthetic-test-only-no-network-key"
+    adapter.stub(:enabled?, true) do
+      Net::HTTP.stub(:start, ->(*) { flunk "GET or invalid POST must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
+          get workflow(commercial: "portfolio_faq")
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-select-form input[type=checkbox]", count: 2
+          assert_select "#adaptive-portfolio-faq-select-form input[checked]", count: 0
+          get path
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][data-wa-confirm-kind=paid]"
+          DevelopmentAiPolicy.stub(:uncapped?, true) do
+            get path
+            assert_response :success
+            assert_select "#adaptive-portfolio-faq-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#adaptive-portfolio-faq-generate-form input[name=paid_consent]", count: 0
+          end
+          get workflow(commercial: "portfolio_faq", case_ids: ["E-#{"f" * 64}"])
+          assert_response :not_found
+          post generate_owner_discovery_portfolio_faq_path, params: http_args
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(case_ids: [case_id, case_id], paid_consent: "1")
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(policy_ids: ["foreign"], paid_consent: "1")
+          assert_response :unprocessable_entity
+          post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(policy_ids: "foreign", paid_consent: "1")
+          assert_response :unprocessable_entity
+          get workflow(commercial: "portfolio_faq", service_ids: [service_id])
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='case_ids[]']", count: 0
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='policy_ids[]']", count: 0
+          assert_select "#adaptive-portfolio-faq-generate-form input[name='service_ids[]']", count: 1
+        end
+      end
+      Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) do
+        assert_difference "AiSpendEntry.count", 1 do
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(paid_consent: "1")
+            assert_redirected_to path
+          end
+        end
+      end
+    end
+    assert_equal 1, requests.size
+    refute_includes requests.sole.to_json, "PRIVATE_HTTP_"
+    refute_includes requests.sole.to_json, case_id
+    refute_includes requests.sole.to_json, service_id
+    adapter.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery/review must not call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          get path
+          assert_response :success
+          assert_select "#adaptive-portfolio-faq-review-form [data-pf-candidate]", count: 2
+          assert_select "#adaptive-portfolio-faq-review-form input[type=radio][checked]", count: 0
+          assert_includes response.body, "PRIVATE_HTTP_PRICE"
+          assert_includes response.body, "PRIVATE_HTTP_MANUAL_FAQ"
+          preview = adapter.new(owner: @owner, profile: @profile).recover!(**args)
+          faq = preview.fetch("faq").sole.fetch("id")
+          portfolio = preview.fetch("cases").sole.fetch("id")
+          command = http_args.merge(expected_digest: preview.fetch("digest"), decisions: { faq => "accept", portfolio => "reject" }, confirmation: "1")
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_portfolio_faq_path, params: command.merge(decisions: { faq => "accept" })
+            assert_redirected_to path
+          end
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            post review_owner_discovery_portfolio_faq_path, params: command
+            assert_redirected_to path
+          end
+          assert_equal [faq], @service.read.dig("plan", "commercial_candidates").keys
+          assert_no_difference "ProfessionalDiscoveryRevision.count" do
+            post review_owner_discovery_portfolio_faq_path, params: command
+            assert_redirected_to path
+            get path
+            assert_response :success
+            assert_select "[data-pf-reviewed]"
+            assert_select "#adaptive-portfolio-faq-review-form", count: 0
+            delete sign_out_path
+            login(make_test_client("guided-http-portfolio-faq-client@example.test"))
+            get path
+            assert_redirected_to sign_in_path
+            post generate_owner_discovery_portfolio_faq_path, params: http_args.merge(paid_consent: "1")
+            assert_redirected_to sign_in_path
+          end
+        end
+      end
+    end
+  ensure
+    ENV["XAI_API_KEY"] = old_key
+  end
+end

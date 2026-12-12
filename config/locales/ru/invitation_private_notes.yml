@@ -1,0 +1,14 @@
+ru:
+  invitation_workspace:
+    private_note_label: "Личное примечание · только вам"
+    private_note_placeholder: "Свой вариант или примечание"
+    private_note_save: "Сохранить"
+    private_note_discard: "Отменить правку"
+    private_note_unsaved: "Не сохранено"
+    private_note_saved: "Сохранено"
+    private_note_empty: "Необязательно"
+    private_note_read_only: "Только чтение"
+    private_note_leave: "Сохраните или отмените личные примечания перед продолжением."
+    private_note_conflict: "Примечание изменилось в другом окне. Сохраните свой текст отдельно или отмените правку и обновите страницу."
+    private_note_error: "Не удалось сохранить. Ваш текст сохранён в поле."
+    private_note_unavailable: "Примечания недоступны. Обновите страницу для повторной проверки."

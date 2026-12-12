@@ -1,6 +1,6 @@
 class OwnerAiAssistantController < ApplicationController
   before_action :require_owner!
-  before_action :load_context
+  before_action :load_context, except: :navigate
 
   def show
     @operation = OwnerAi::OperationRegistry.fetch(params[:operation]) ? params[:operation] : "service_copy"
@@ -45,13 +45,14 @@ class OwnerAiAssistantController < ApplicationController
                          alert: t("owner_ai_assistant.invalid_parent") unless parent
     end
     entry = OwnerAi::Composer.new(workspace: @workspace).generate!(
-      operation: operation, brief: params[:brief], parent: parent
+      operation: operation, brief: params[:brief], parent: parent,
+      include_catalogue: params[:include_catalogue] == "1"
     )
     context = @workspace.service_offerings.find_by(id: params[:offering_id])
     destination = { entry_id: entry.id, operation: operation }
     destination[:offering_id] = context.id if context&.draft_version
     redirect_to owner_ai_assistant_path(destination),
-                notice: t("owner_ai_assistant.draft_ready")
+                notice: t("owner_ai_assistant.draft_ready"), flash: { wa_dialog_outcome: "replace" }
   rescue OwnerAi::Composer::Unavailable
     redirect_to owner_ai_assistant_path(operation: operation),
                 alert: t("owner_ai_assistant.unavailable")
@@ -65,7 +66,7 @@ class OwnerAiAssistantController < ApplicationController
       base_version: params[:base_version], base_digest: params[:base_digest],
       summary: params[:summary], confirmed: params[:confirmed] == "1"
     )
-    redirect_to owner_service_path(offering), notice: t("owner_ai_assistant.applied_to_draft")
+    redirect_to owner_service_path(offering), notice: t("owner_ai_assistant.applied_to_draft"), flash: { wa_dialog_outcome: "replace" }
   rescue OwnerAi::DraftApplier::Conflict
     redirect_to owner_ai_assistant_path(entry_id: params[:entry_id], offering_id: params[:offering_id]),
                 alert: t("owner_ai_assistant.apply_conflict")
@@ -74,22 +75,40 @@ class OwnerAiAssistantController < ApplicationController
   def navigate
     query = params[:command].is_a?(String) ? params[:command].strip : ""
     if query.blank? || query.length > 120 || query.match?(%r{https?://|www\.|[/\\]|[<>]}i)
-      return redirect_to owner_ai_assistant_path, alert: t("owner_ai_assistant.unknown_destination")
+      return navigation_response(owner_ai_assistant_path, alert: t("owner_ai_assistant.unknown_destination"))
     end
-    result = OwnerAi::Navigator.search(query, workspace: @workspace, admin: admin_signed_in?)
+    result = OwnerAi::Navigator.search(query, workspace: current_user.owner_workspace, admin: admin_signed_in?)
     case result.status
     when :match
-      redirect_to result.target.path
+      action = OwnerAi::OperationRegistry.navigation_action(result.target.key, actor: current_user)
+      if action
+        navigation_response(action.fetch(:path), action: action)
+      else
+        navigation_response(result.target.path)
+      end
     when :ambiguous
-      redirect_to owner_ai_assistant_path(nav_query: query),
-                  notice: t("owner_ai_assistant.navigation_choose")
+      navigation_response(owner_ai_assistant_path(nav_query: query),
+                          notice: t("owner_ai_assistant.navigation_choose"))
     else
-      redirect_to owner_ai_assistant_path(nav_query: query),
-                  alert: t("owner_ai_assistant.unknown_destination")
+      navigation_response(owner_ai_assistant_path(nav_query: query),
+                          alert: t("owner_ai_assistant.unknown_destination"))
     end
   end
 
   private
+
+  def navigation_response(path, action: nil, **messages)
+    if request.format.json?
+      if action
+        render json: { action: action.fetch(:action), presentation: action.fetch(:presentation), path: path }
+      else
+        messages.each { |key, value| flash[key] = value }
+        render json: { presentation: "legacy", path: path }
+      end
+    else
+      redirect_to path, **messages
+    end
+  end
 
   def owner_entries
     @profile ? @profile.ai_spend_entries.where(operation: OwnerAi::Composer::VERSION, status: "settled") :

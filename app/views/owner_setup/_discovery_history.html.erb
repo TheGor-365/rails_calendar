@@ -1,0 +1,55 @@
+<section id="wa-discovery-history" class="ws-owner-data-panel mb-3" aria-labelledby="wa-discovery-history-title">
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+    <h2 id="wa-discovery-history-title"><%= t("wa_profile_discovery.history") %></h2>
+  </div>
+  <div class="wa-action-rail mb-3">
+    <%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.current_draft")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--quiet" %>
+    <% if @historical_discovery %>
+      <%= link_to rc_icon_label("list-ul", t("wa_profile_discovery.history")), owner_practice_path(workflow: "profile_discovery", history: 1), class: "rc-action rc-action--quiet" %>
+    <% end %>
+  </div>
+  <% if @historical_discovery %>
+    <% row = @historical_discovery; plan = row.payload; answers = plan.fetch("answers"); questions = plan.fetch("questions") %>
+    <div id="wa-discovery-historical-revision" data-revision-id="<%= row.id %>" data-revision-version="<%= row.version %>">
+      <div class="ws-owner-data-head">
+        <div>
+          <h3><%= t("activity_journal.discovery_revision", version: row.version) %></h3>
+          <time datetime="<%= row.created_at.iso8601 %>"><%= l(row.created_at, format: :short) %></time>
+        </div>
+      </div>
+      <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.history_readonly") %></p>
+      <p class="rc-hint"><%= t("wa_profile_discovery.history_answered", answered: answers.size, total: questions.size) %></p>
+      <% if questions.empty? %><p class="rc-hint"><%= t("wa_profile_discovery.history_empty") %></p><% end %>
+      <div class="d-grid gap-2">
+        <% questions.each do |card| %>
+          <% saved = answers[card.fetch("id")]; labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+          <article class="ws-owner-question-panel text-break">
+            <h4 class="h6"><%= card.fetch("text") %></h4>
+            <% if saved %>
+              <p class="mb-1"><%= saved.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") %></p>
+              <% if saved["note"].present? %><p class="rc-hint mb-0"><%= saved["note"] %></p><% end %>
+            <% else %>
+              <p class="rc-hint mb-0"><%= t("contextual_intake.unanswered") %></p>
+            <% end %>
+          </article>
+        <% end %>
+      </div>
+    </div>
+  <% else %>
+    <% if @discovery_history_rows.empty? %><p class="rc-hint"><%= t("wa_profile_discovery.history_none") %></p><% end %>
+    <div class="d-grid gap-2">
+      <% @discovery_history_rows.each do |id, version, created_at| %>
+        <%= link_to owner_practice_path(workflow: "profile_discovery", revision_id: id), class: "wa-record-row", data: { discovery_history_revision: id } do %>
+          <span class="wa-record-row__icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+          <span class="wa-record-row__title"><%= t("activity_journal.discovery_revision", version: version) %></span>
+          <time class="wa-record-row__meta" datetime="<%= created_at.iso8601 %>"><%= l(created_at, format: :short) %></time>
+          <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+        <% end %>
+      <% end %>
+    </div>
+    <% if @discovery_history_next %>
+      <%= link_to rc_icon_label("chevron-down", t("wa_profile_discovery.history_older")), owner_practice_path(workflow: "profile_discovery", history: 1, before_version: @discovery_history_next), class: "rc-action rc-action--quiet mt-3" %>
+    <% end %>
+  <% end %>
+</section>

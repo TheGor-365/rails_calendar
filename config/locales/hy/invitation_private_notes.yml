@@ -1,0 +1,14 @@
+hy:
+  invitation_workspace:
+    private_note_label: "Անձնական նշում · միայն ձեզ"
+    private_note_placeholder: "Ձեր տարբերակը կամ նշումը"
+    private_note_save: "Պահպանել"
+    private_note_discard: "Չեղարկել խմբագրումը"
+    private_note_unsaved: "Չպահված"
+    private_note_saved: "Պահված"
+    private_note_empty: "Ըստ ցանկության"
+    private_note_read_only: "Միայն ընթերցում"
+    private_note_leave: "Շարունակելուց առաջ պահպանեք կամ չեղարկեք անձնական նշումները։"
+    private_note_conflict: "Նշումը փոխվել է այլ պատուհանում։ Պահեք ձեր տեքստը կամ չեղարկեք և թարմացրեք էջը։"
+    private_note_error: "Չհաջողվեց պահպանել։ Տեքստը մնացել է դաշտում։"
+    private_note_unavailable: "Նշումներն անհասանելի են։ Թարմացրեք էջը։"

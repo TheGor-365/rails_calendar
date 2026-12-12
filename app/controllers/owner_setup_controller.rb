@@ -23,7 +23,7 @@ class OwnerSetupController < ApplicationController
     unsure = submitted[:unsure] == "1"
 
     if choices.empty? && notes.empty? && !unsure
-      return redirect_to(owner_setup_path(step: key), alert: t("owner_setup.answer_required"))
+      return render_invalid_answer(key, choices, notes, unsure, "owner_setup.answer_required")
     end
 
     @profile.with_lock do
@@ -43,9 +43,9 @@ class OwnerSetupController < ApplicationController
     next_index = OwnerIntelligence::Catalog::KEYS.index(key) + 1
     destination = OwnerIntelligence::Catalog::KEYS[next_index]
     redirect_to(destination ? owner_setup_path(step: destination) : owner_setup_review_path,
-                notice: t("owner_setup.saved"))
+                notice: t("owner_setup.saved"), flash: { wa_dialog_outcome: "advance" })
   rescue ActiveRecord::RecordInvalid, ActionController::ParameterMissing
-    redirect_to owner_setup_path(step: key), alert: t("owner_setup.invalid_answer")
+    render_invalid_answer(key, choices || [], notes.to_s, unsure == true, "owner_setup.invalid_answer")
   end
 
   def review
@@ -63,7 +63,7 @@ class OwnerSetupController < ApplicationController
     return redirect_to(owner_setup_review_path, alert: t("owner_setup.consent_required")) unless params[:ai_consent] == "1"
 
     OwnerIntelligence::Grok.new(@profile).suggest!
-    redirect_to owner_setup_review_path, notice: t("owner_setup.ai_ready")
+    redirect_to owner_setup_review_path, notice: t("owner_setup.ai_ready"), flash: { wa_dialog_outcome: "replace" }
   rescue OwnerIntelligence::Grok::Unavailable
     redirect_to owner_setup_review_path, alert: t("owner_setup.ai_unavailable")
   end
@@ -123,7 +123,7 @@ class OwnerSetupController < ApplicationController
     # Errors do not roll back the already committed owner-approved snapshot.
     begin
       OwnerServices::AutoCatalogue.new(workspace: @workspace).sync!
-      redirect_to owner_practice_path, notice: t("owner_setup.approved")
+      redirect_to owner_practice_path, notice: t("owner_setup.approved"), flash: { wa_dialog_outcome: "replace" }
     rescue OwnerServices::Catalogue::PolicyError, ActiveRecord::RecordInvalid => error
       Rails.logger.warn("Automatic offering draft generation failed: #{error.class}")
       redirect_to owner_practice_path, alert: t("owner_services.auto_sync_blocked")
@@ -136,6 +136,264 @@ class OwnerSetupController < ApplicationController
     @snapshot = @profile.approved_snapshot
     @capabilities = @snapshot ? @profile.professional_capabilities.where(snapshot_version: @snapshot.version).order(:domain) : []
     @policy = @snapshot ? @profile.work_policies.find_by(snapshot_version: @snapshot.version) : nil
+    if params[:workflow] == "profile_discovery"
+      response.headers["Cache-Control"] = "private, no-store"
+      if params.key?(:revision_id) || params[:history] == "1"
+        raise ActiveRecord::RecordNotFound if %i[quality_rubric quality_page commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page].any? { |key| params.key?(key) }
+        load_discovery_history
+      else
+        load_discovery
+      end
+    end
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    head :conflict
+  end
+
+  # Only saved choices from the current owner's canonical plan are accepted.
+  # This endpoint never accepts model output or invokes a paid provider.
+  def save_discovery_answer
+    permitted = params.permit(:source_digest, :base_revision, :question_id, :option_id, :note, option_ids: [])
+    version = Integer(permitted[:base_revision].to_s, 10, exception: false)
+    return head :unprocessable_entity unless version && version.positive? && version <= 1_000_000
+    return head :unprocessable_entity if permitted[:option_id].present? && permitted[:option_ids].present?
+    selected = permitted[:option_id].present? ? [permitted[:option_id]] : Array(permitted[:option_ids]).reject(&:blank?)
+    service = discovery_service
+    command = adaptive_discovery?(service.read) ? :save_adaptive_answer! : :save_answer!
+    service.public_send(command, source_digest: permitted[:source_digest],
+      base_revision: version, question_id: permitted[:question_id], selected: selected, note: permitted[:note].to_s)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.changed")
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    @snapshot = @profile.approved_snapshot
+    @capabilities = @snapshot ? @profile.professional_capabilities.where(snapshot_version: @snapshot.version).order(:domain) : []
+    @policy = @snapshot ? @profile.work_policies.find_by(snapshot_version: @snapshot.version) : nil
+    params[:workflow] = "profile_discovery"
+    load_discovery(question_id: permitted[:question_id])
+    @discovery_attempt = { "selected" => selected || [], "note" => permitted[:note].to_s.first(GuidedDiscovery::Plan::MAX_NOTE) }
+    flash.now[:alert] = t("wa_profile_discovery.invalid_answer")
+    render :practice, status: :unprocessable_entity
+  end
+
+  # The transition is explicit and free. Keep the existing V1 draft and
+  # exact recovery path until its owner chooses the local V2 workflow.
+  def start_adaptive_discovery
+    return head :not_found unless Rails.env.development? || Rails.env.test?
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version && params[:confirmation] == "1"
+    discovery_service.start_adaptive!(source_digest: params[:source_digest], base_revision: version,
+      locale: params[:discovery_locale], confirmation: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.adaptive.transition_blocked")
+  end
+
+  def refresh_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version && version.positive?
+    return head :unprocessable_entity unless params[:confirmation] == "1"
+    service = discovery_service
+    if adaptive_discovery?(service.read)
+      permitted = params.permit(:expected_digest, retain_answer_ids: [])
+      service.revalidate_adaptive_sources!(source_digest: params[:source_digest], base_revision: version,
+        expected_digest: permitted[:expected_digest], retain_answer_ids: Array(permitted[:retain_answer_ids]).reject(&:blank?),
+        confirmation: true)
+    else
+      service.refresh_stale!(source_digest: params[:source_digest], base_revision: version)
+    end
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.refreshed"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.changed")
+  end
+
+  def recover_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version
+    discovery_generation(discovery_service.read).recover!(source_digest: params[:source_digest], base_revision: version,
+      locale: params[:discovery_locale])
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.recovered"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::DiscoveryGeneration::Unavailable, OwnerIntelligence::AdaptiveDiscoveryGeneration::Unavailable
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.recovery_unavailable")
+  end
+
+  # One explicit, revision-bound paid round. GET and answer saves stay free.
+  # The service independently enforces local-only / provider / continuity gates.
+  def generate_discovery
+    version = discovery_base_revision
+    return head :unprocessable_entity unless version
+    return head :unprocessable_entity unless params[:paid_consent] == "1"
+
+    args = { source_digest: params[:source_digest], base_revision: version, locale: params[:discovery_locale] }
+    generation = discovery_generation(discovery_service.read)
+    unless generation.available?(**args)
+      return redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+        alert: t("wa_profile_discovery.generation_blocked")
+    end
+    generation.generate!(**args, paid_consent: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      notice: t("wa_profile_discovery.generated"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::DiscoveryGeneration::Unavailable, OwnerIntelligence::AdaptiveDiscoveryGeneration::Unavailable
+    redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
+      alert: t("wa_profile_discovery.generation_blocked")
+  end
+
+  # The ledger, not the browser, supplies the exact proposal.
+  def extract_discovery_evidence
+    binding = evidence_binding
+    return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
+    adapter = discovery_extraction
+    unless adapter.attempt_state(**binding) == "available"
+      return redirect_to evidence_destination(binding), status: :see_other,
+        alert: t("wa_profile_discovery.evidence.action_failed")
+    end
+    adapter.extract!(**binding, paid_consent: true)
+    redirect_to evidence_destination(binding), status: :see_other, flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid,
+         OwnerIntelligence::AdaptiveEvidenceExtraction::Unavailable
+    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.evidence.action_failed")
+  end
+
+  def apply_discovery_evidence
+    binding = evidence_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+    raw = params[:decisions]
+    return head :unprocessable_entity unless raw.nil? || raw.is_a?(ActionController::Parameters)
+    decisions = raw ? raw.each_pair.to_h : {}
+    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::EvidenceReview::MAX_BATCH + GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH
+    return head :unprocessable_entity unless decisions.keys.all? { |id| id.match?(/\A[FP]-[0-9a-f]{64}\z/) } &&
+      decisions.values.all? { |decision| %w[accept reject].include?(decision) }
+    allowed = params.permit(:expected_digest, :recovery_request_digest)
+    discovery_service.apply_adaptive_extraction!(**binding, expected_digest: allowed[:expected_digest],
+      recovery_request_digest: allowed[:recovery_request_digest].presence, decisions: decisions, confirmation: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery", review: 1), status: :see_other,
+      notice: t("wa_profile_discovery.evidence.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to evidence_destination(binding), status: :see_other, alert: t("wa_profile_discovery.evidence.invalid")
+  end
+
+  def confirm_discovery_inventory
+    binding = inventory_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+
+    discovery_service.confirm_adaptive_inventory!(**binding, expected_digest: params[:expected_digest], confirmation: true)
+    redirect_to inventory_destination(binding[:kind]), status: :see_other,
+      notice: t("wa_profile_discovery.inventory.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to inventory_destination(binding[:kind]), status: :see_other,
+      alert: t("wa_profile_discovery.evidence.invalid")
+  end
+
+  def generate_discovery_opportunities
+    binding = opportunity_binding
+    return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
+    adapter = opportunity_adapter
+    unless adapter.attempt_state(**binding) == "available"
+      return redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other,
+        alert: t("wa_profile_discovery.commercial.unavailable")
+    end
+    adapter.generate!(**binding, paid_consent: true)
+    redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other, flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict,
+         OwnerIntelligence::AdaptiveOpportunityGeneration::Unavailable
+    redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def review_discovery_opportunities
+    binding = opportunity_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+    raw = params[:decisions]
+    return head :unprocessable_entity unless raw.nil? || raw.is_a?(ActionController::Parameters)
+    decisions = raw ? raw.each_pair.to_h : {}
+    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::CommercialReview::MAX_DECISIONS &&
+      decisions.keys.all? { |id| id.match?(/\AOP-[0-9a-f]{64}\z/) } &&
+      decisions.values.all? { |value| %w[accept reject].include?(value) }
+
+    discovery_service.apply_adaptive_commercial_review!(source_digest: binding.fetch(:source_digest),
+      base_revision: binding.fetch(:base_revision), kind: "services", selection: { "skill_ids" => binding.fetch(:skill_ids) },
+      expected_digest: params[:expected_digest], decisions: decisions, confirmation: true)
+    redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other,
+      notice: t("wa_profile_discovery.commercial.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def generate_discovery_portfolio_faq
+    binding = portfolio_faq_binding
+    return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
+    adapter = portfolio_faq_adapter
+    unless adapter.attempt_state(**binding) == "available"
+      return redirect_to portfolio_faq_destination(binding), status: :see_other,
+        alert: t("wa_profile_discovery.commercial.unavailable")
+    end
+    adapter.generate!(**binding, paid_consent: true)
+    redirect_to portfolio_faq_destination(binding), status: :see_other, flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict,
+         OwnerIntelligence::AdaptiveOpportunityGeneration::Unavailable
+    redirect_to portfolio_faq_destination(binding), status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def review_discovery_portfolio_faq
+    binding = portfolio_faq_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+    raw = params[:decisions]
+    return head :unprocessable_entity unless raw.nil? || raw.is_a?(ActionController::Parameters)
+    decisions = raw ? raw.each_pair.to_h : {}
+    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::CommercialReview::MAX_DECISIONS &&
+      decisions.keys.all? { |id| id.match?(/\A(?:PF|FAQ)-[0-9a-f]{64}\z/) } &&
+      decisions.values.all? { |value| %w[accept reject].include?(value) }
+
+    discovery_service.apply_adaptive_commercial_review!(source_digest: binding.fetch(:source_digest),
+      base_revision: binding.fetch(:base_revision), kind: "portfolio_faq",
+      selection: binding.slice(:case_ids, :service_ids, :policy_ids).stringify_keys,
+      expected_digest: params[:expected_digest], decisions: decisions, confirmation: true)
+    redirect_to portfolio_faq_destination(binding), status: :see_other,
+      notice: t("wa_profile_discovery.commercial.saved"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to portfolio_faq_destination(binding), status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def replace_discovery_commercial_candidate
+    binding = commercial_candidate_binding
+    request = params[:review_request_digest]
+    digest = params[:expected_replacement_digest]
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1" &&
+      [request, digest].all? { |value| value.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(value) }
+
+    discovery_service.replace_adaptive_commercial_candidate!(**binding, review_request_digest: request,
+      expected_replacement_digest: digest, confirmation: true)
+    redirect_to commercial_candidates_destination(candidate_id: binding.fetch(:candidate_id)), status: :see_other,
+      notice: t("wa_profile_discovery.candidates.replaced"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to commercial_candidates_destination, status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def revoke_discovery_commercial_candidate
+    binding = commercial_candidate_binding
+    return head :unprocessable_entity unless binding && params[:confirmation] == "1"
+
+    discovery_service.revoke_adaptive_commercial_candidate!(**binding, confirmation: true)
+    redirect_to commercial_candidates_destination, status: :see_other,
+      notice: t("wa_profile_discovery.candidates.revoked"), flash: { wa_dialog_outcome: "advance" }
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to commercial_candidates_destination, status: :see_other,
+      alert: t("wa_profile_discovery.commercial.unavailable")
   end
 
   def cabinet
@@ -143,16 +401,501 @@ class OwnerSetupController < ApplicationController
     @answered_count = @profile.completed_sections
     @ai_spend = AiSpendLedger.spend_summary
     @version_count = @profile.professional_context_snapshots.count
-    @open_intakes = ProjectIntake.where(status: %w[interviewing draft_spec]).count
+    @open_intakes = ProjectIntake.submitted_for_owner.where(workspace_id: @workspace.id,
+      status: %w[interviewing draft_spec]).count
     @upcoming_consultations = Consultation.where("start_time >= ?", Time.current).count
+    @outgoing_count = @workspace.client_request_invitations.count
+    @recent_outgoing = @workspace.client_request_invitations.order(created_at: :desc, id: :desc).limit(5)
   end
 
   def ai_activity
     @entries = @profile.ai_spend_entries.order(id: :desc).limit(30)
+    @linked_invitation_by_entry_id = @workspace.client_request_invitations
+      .where(owner_ai_entry_id: @entries.map(&:id))
+      .index_by(&:owner_ai_entry_id)
     @spend = AiSpendLedger.spend_summary
   end
 
   private
+
+  def discovery_service
+    OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: @profile)
+  end
+
+  def adaptive_discovery?(state)
+    state.dig("plan", "version") == GuidedDiscovery::AdaptivePlan::VERSION
+  end
+
+  def discovery_generation(state)
+    adapter = adaptive_discovery?(state) ? OwnerIntelligence::AdaptiveDiscoveryGeneration : OwnerIntelligence::DiscoveryGeneration
+    adapter.new(owner: current_user, profile: @profile)
+  end
+
+  def discovery_extraction
+    OwnerIntelligence::AdaptiveEvidenceExtraction.new(owner: current_user, profile: @profile)
+  end
+
+  # Preserve legacy one-answer links, while refusing ambiguous or forged
+  # selections. The paid adapter still reconstructs the authorized packet.
+  def evidence_selection
+    single = params.key?(:evidence_question_id)
+    batch = params.key?(:evidence_question_ids)
+    return if single && batch
+    ids = single ? [params[:evidence_question_id]] : params[:evidence_question_ids]
+    return unless ids.is_a?(Array) && ids.size.between?(1, GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) &&
+      ids.all? { |id| id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) } && ids.uniq == ids
+
+    ids.sort
+  end
+
+  def evidence_binding
+    ids = evidence_selection
+    revision = discovery_base_revision
+    source = params[:source_digest]
+    return unless ids && revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+
+    { source_digest: source, base_revision: revision, question_ids: ids }
+  end
+
+  def evidence_destination(binding)
+    ids = binding.fetch(:question_ids)
+    selection = ids.one? ? { evidence_question_id: ids.first } : { evidence_question_ids: ids }
+    owner_practice_path(workflow: "profile_discovery", review: 1, **selection)
+  end
+
+  def load_adaptive_evidence
+    @discovery_evidence_cards = @discovery_questions.select do |card|
+      card["criterion_id"].present? && @discovery_answers.key?(card.fetch("id"))
+    end
+    return unless params.key?(:evidence_question_id) || params.key?(:evidence_question_ids) || params[:evidence_select] == "1"
+
+    ids = evidence_selection
+    unless ids
+      flash.now[:alert] = t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
+      return
+    end
+    cards = @discovery_evidence_cards.index_by { |card| card.fetch("id") }
+    raise ActiveRecord::RecordNotFound unless ids.all? { |id| cards.key?(id) }
+    @discovery_evidence_selected = ids.map { |id| cards.fetch(id) }
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
+      question_ids: ids }
+    adapter = discovery_extraction
+    @discovery_evidence_state = adapter.attempt_state(**binding)
+    if @discovery_evidence_state == "invalid_result"
+      @discovery_evidence_failure = adapter.failure_metadata(**binding)
+    end
+    selected = params[:evidence_request_digest]
+    if %w[recoverable recoverable_previous].include?(@discovery_evidence_state)
+      @discovery_evidence_preview = adapter.recover!(**binding, recovery_request_digest: selected.presence)
+    elsif @discovery_evidence_state == "reconciliation_required"
+      @discovery_evidence_options = adapter.recovery_options!(**binding)
+      @discovery_evidence_preview = adapter.recover!(**binding, recovery_request_digest: selected) if selected.present?
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::AdaptiveEvidenceExtraction::Unavailable
+    flash.now[:alert] = t("wa_profile_discovery.evidence.invalid")
+  end
+
+  def inventory_question_ids(value)
+    return unless value.is_a?(Array) && value.size.between?(1, GuidedDiscovery::EvidenceReview::MAX_REFS) &&
+      value.all? { |id| id.is_a?(String) && id.match?(/\AQ-[1-9][0-9]{0,8}\z/) } &&
+      value.uniq == value
+    value.sort
+  end
+
+  def inventory_binding
+    kind = params[:inventory_kind]
+    revision = discovery_base_revision
+    ids = params[:inventory_entity_ids]
+    questions = inventory_question_ids(params[:inventory_question_ids])
+    source = params[:source_digest]
+    return unless GuidedDiscovery::Quality::INVENTORIES.value?(kind) && revision&.positive? &&
+      source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
+      ids.is_a?(Array) && ids.any? && ids.uniq == ids &&
+      ids.all? { |id| id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) } && questions
+
+    { source_digest: source, base_revision: revision, kind: kind, entity_ids: ids.sort, question_ids: questions }
+  end
+
+  def inventory_destination(kind)
+    owner_practice_path(workflow: "profile_discovery", review: 1, inventory_kind: kind)
+  end
+
+  # This is a private, read-only selector. The service reconstructs and
+  # validates the whole registry and every source at preview and apply.
+  def load_adaptive_inventory
+    entities = @discovery.dig("plan", "entities")
+    @discovery_inventory_groups = GuidedDiscovery::Quality::INVENTORIES.filter_map do |field, kind|
+      members = entities.select { |entity| entity.fetch("kind") == kind }
+      next if members.empty?
+
+      criterion = "#{GuidedDiscovery::Quality::ENTITY_FIELDS.fetch(kind).first}:#{field}"
+      cards = @discovery_questions.select do |card|
+        card["criterion_id"] == criterion && @discovery_answers.key?(card.fetch("id"))
+      end
+      check = @discovery_quality.fetch("checks").find { |row| row.fetch("id") == criterion }
+      { kind: kind, members: members, cards: cards, confirmed: check&.fetch("status") == "satisfied" }
+    end
+    return unless params[:inventory_kind].present?
+
+    raise ActiveRecord::RecordNotFound if params.key?(:evidence_question_id) || params.key?(:evidence_question_ids) || params[:evidence_select] == "1"
+    @discovery_inventory_group = @discovery_inventory_groups.find { |group| group[:kind] == params[:inventory_kind] }
+    raise ActiveRecord::RecordNotFound unless @discovery_inventory_group
+    return unless params[:inventory_preview] == "1"
+
+    @discovery_inventory_selected = inventory_question_ids(params[:inventory_question_ids])
+    unless @discovery_inventory_selected
+      flash.now[:alert] = t("wa_profile_discovery.inventory.select_sources", count: GuidedDiscovery::EvidenceReview::MAX_REFS)
+      return
+    end
+    @discovery_inventory_preview = discovery_service.preview_adaptive_inventory!(
+      source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
+      kind: @discovery_inventory_group.fetch(:kind),
+      entity_ids: @discovery_inventory_group.fetch(:members).map { |entity| entity.fetch("id") },
+      question_ids: @discovery_inventory_selected)
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    flash.now[:alert] = t("wa_profile_discovery.evidence.invalid")
+  end
+
+  def discovery_base_revision
+    raw = params[:base_revision]
+    version = Integer(raw.to_s, 10, exception: false)
+    version if version && version.between?(0, 1_000_000)
+  end
+
+  def load_discovery_history
+    @discovery_history = true
+    service = discovery_service
+    if params.key?(:revision_id)
+      id = Integer(params[:revision_id].to_s, 10, exception: false)
+      raise ActiveRecord::RecordNotFound unless id && id.between?(1, 9_223_372_036_854_775_807)
+      @historical_discovery = service.historical_revision!(id: id)
+    else
+      before = nil
+      if params.key?(:before_version)
+        before = Integer(params[:before_version].to_s, 10, exception: false)
+        raise ActiveRecord::RecordNotFound unless before && before.between?(1, 2_147_483_647)
+      end
+      rows = service.history(before_version: before)
+      @discovery_history_rows = rows.first(30)
+      @discovery_history_next = @discovery_history_rows.last[1] if rows.size > 30
+    end
+  end
+
+  def load_discovery(question_id: params[:question_id])
+    service = discovery_service
+    @discovery = service.read
+    @discovery_adaptive = adaptive_discovery?(@discovery)
+    if @discovery_adaptive
+      binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+      if @discovery["state"] == "stale"
+        @discovery_revalidation = service.preview_adaptive_revalidation!(**binding)
+      else
+        @discovery_quality = service.adaptive_context!(**binding).fetch("projection").fetch("quality")
+      end
+    end
+    @discovery_questions = @discovery.dig("plan", "questions") || []
+    @discovery_answers = @discovery.dig("plan", "answers") || {}
+    @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
+    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page].any? { |key| params.key?(key) }
+      raise ActiveRecord::RecordNotFound if (params.key?(:replacement_review) || params.key?(:replacement_page)) && params[:commercial] != "candidates"
+      case params[:commercial]
+      when "portfolio_faq" then load_portfolio_faq
+      when "candidates" then load_commercial_candidates
+      else load_opportunities
+      end
+      return
+    end
+    if params.key?(:quality_rubric) || params.key?(:quality_page)
+      load_quality_drilldown
+      return
+    end
+    @discovery_recoverable = false
+    @discovery_generate_available = false
+    @discovery_generation_status_key = "wa_profile_discovery.generation_blocked"
+    if @discovery["state"] != "stale" && !@discovery.dig("progress", "next_question_id") &&
+        !@discovery.dig("progress", "generation_complete")
+      binding = { source_digest: @discovery.fetch("source_digest"),
+        base_revision: @discovery.fetch("revision"), locale: @discovery_locale }
+      generation = discovery_generation(@discovery)
+      @discovery_recoverable = generation.recoverable?(**binding)
+      @discovery_generate_available = !@discovery_recoverable && generation.available?(**binding)
+      unless @discovery_generate_available || @discovery_recoverable
+        @discovery_generation_status_key = if !OwnerIntelligence::Grok.enabled?
+          "wa_profile_discovery.provider_off"
+        elsif !OwnerIntelligence::DiscoveryGeneration.enabled?
+          "wa_profile_discovery.paid_generation_off"
+        else
+          "wa_profile_discovery.generation_blocked"
+        end
+      end
+    end
+    return unless @discovery["state"] == "draft"
+    if params[:review] == "1" && question_id.blank?
+      if @discovery_adaptive
+        load_adaptive_inventory
+        load_adaptive_evidence unless @discovery_inventory_group
+      end
+      return
+    end
+    requested = question_id.presence || @discovery.dig("progress", "next_question_id")
+    @discovery_question = @discovery_questions.find { |card| card.fetch("id") == requested }
+  end
+
+  def opportunity_adapter
+    OwnerIntelligence::AdaptiveOpportunityGeneration.new(owner: current_user, profile: @profile)
+  end
+
+  def opportunity_ids
+    ids = params[:skill_ids]
+    return unless ids.is_a?(Array) && ids.size.between?(1, GuidedDiscovery::OpportunityContext::MAX_SKILLS) &&
+      ids.uniq == ids && ids.all? { |id| id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) }
+
+    ids.sort
+  end
+
+  def opportunity_binding
+    ids = opportunity_ids
+    source = params[:source_digest]
+    revision = discovery_base_revision
+    return unless ids && revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+
+    { source_digest: source, base_revision: revision, skill_ids: ids }
+  end
+
+  def opportunity_destination(ids = nil)
+    owner_practice_path(workflow: "profile_discovery", commercial: "services", skill_ids: ids)
+  end
+
+  def load_opportunities
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft" && params[:commercial] == "services"
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select case_ids service_ids policy_ids candidate_id commercial_page].any? { |key| params.key?(key) }
+
+    @discovery_commercial = "services"
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+    assortment = discovery_service.adaptive_assortment!(**binding)
+    @discovery_opportunity_skills = assortment.fetch("skills").select do |skill|
+      skill.fetch("source_state") == "current" && %w[direct conditional evaluate_first].include?(skill.fetch("mode")) &&
+        GuidedDiscovery::OpportunityContext::REQUIRED_SKILL_FIELDS.all? do |field|
+          skill.dig("facts", field, "status") == "satisfied" && %w[confirmed supported].include?(skill.dig("facts", field, "state"))
+        end
+    end
+    return unless params.key?(:skill_ids) || params[:commercial_select] == "1"
+
+    ids = opportunity_ids
+    unless ids
+      flash.now[:alert] = t("wa_profile_discovery.commercial.select", count: GuidedDiscovery::OpportunityContext::MAX_SKILLS)
+      return
+    end
+    eligible = @discovery_opportunity_skills.index_by { |skill| skill.fetch("id") }
+    raise ActiveRecord::RecordNotFound unless ids.all? { |id| eligible.key?(id) }
+    @discovery_opportunity_selected = ids.map { |id| eligible.fetch(id) }
+    args = binding.merge(skill_ids: ids)
+    adapter = opportunity_adapter
+    @discovery_opportunity_state = adapter.attempt_state(**args)
+    if @discovery_opportunity_state == "recoverable"
+      settled = adapter.recover_for_review!(**args)
+      @discovery_opportunity_reviewed = @discovery.dig("plan", "commercial_reviews", settled.fetch("request_digest")).present?
+      @discovery_opportunity_preview = settled.fetch("preview") unless @discovery_opportunity_reviewed
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::AdaptiveOpportunityGeneration::Unavailable
+    @discovery_opportunity_state = "unavailable"
+    flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def portfolio_faq_adapter
+    OwnerIntelligence::AdaptivePortfolioFaqGeneration.new(owner: current_user, profile: @profile)
+  end
+
+  def portfolio_faq_selection
+    return if params.key?(:skill_ids)
+    scope = {}
+    %i[case_ids service_ids policy_ids].each do |key|
+      ids = params.fetch(key, [])
+      max = key == :policy_ids ? GuidedDiscovery::PortfolioFaqContext::POLICY_IDS.size : GuidedDiscovery::PortfolioFaqContext::MAX_SELECTION
+      return unless ids.is_a?(Array) && ids.size <= max && ids.uniq == ids
+      return unless ids.all? do |id|
+        id.is_a?(String) && (key == :policy_ids ? GuidedDiscovery::PortfolioFaqContext::POLICY_IDS.include?(id) : id.match?(/\AE-[0-9a-f]{64}\z/))
+      end
+      scope[key] = ids.sort
+    end
+    scope if scope.values.any?(&:any?)
+  end
+
+  def portfolio_faq_binding
+    selection = portfolio_faq_selection
+    source = params[:source_digest]
+    revision = discovery_base_revision
+    return unless selection && revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+
+    selection.merge(source_digest: source, base_revision: revision)
+  end
+
+  def portfolio_faq_destination(binding = nil)
+    # HTML forms omit unselected groups; canonical links do the same.
+    selection = binding ? binding.slice(:case_ids, :service_ids, :policy_ids).reject { |_key, ids| ids.empty? } : {}
+    owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", **selection)
+  end
+
+  def load_portfolio_faq
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft"
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids candidate_id commercial_page].any? { |key| params.key?(key) }
+
+    @discovery_commercial = "portfolio_faq"
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+    assortment = discovery_service.adaptive_assortment!(**binding)
+    reviewed_fact = ->(fact) { fact.fetch("status") == "satisfied" && %w[confirmed supported excluded quote_only].include?(fact["state"]) }
+    @discovery_pf_cases = assortment.fetch("cases").select { |row| row.fetch("source_state") == "current" && row.fetch("state") != "private_only" }
+    @discovery_pf_services = assortment.fetch("services").select do |row|
+      row.fetch("source_state") == "current" && !%w[excluded stale].include?(row.fetch("mode")) &&
+        row.fetch("facts").slice(*GuidedDiscovery::PortfolioFaqContext::FAQ_FIELDS).values.any?(&reviewed_fact)
+    end
+    @discovery_pf_policy = assortment.fetch("policy").select { |_id, fact| reviewed_fact.call(fact) }
+    return unless %i[case_ids service_ids policy_ids].any? { |key| params.key?(key) } || params[:commercial_select] == "1"
+
+    selection = portfolio_faq_selection
+    unless selection
+      flash.now[:alert] = t("wa_profile_discovery.portfolio_faq.select", count: GuidedDiscovery::PortfolioFaqContext::MAX_SELECTION)
+      return
+    end
+    cases = @discovery_pf_cases.index_by { |row| row.fetch("id") }
+    services = @discovery_pf_services.index_by { |row| row.fetch("id") }
+    raise ActiveRecord::RecordNotFound unless selection.fetch(:case_ids).all? { |id| cases.key?(id) } &&
+      selection.fetch(:service_ids).all? { |id| services.key?(id) } &&
+      selection.fetch(:policy_ids).all? { |id| @discovery_pf_policy.key?(id) }
+
+    @discovery_pf_selection = selection
+    @discovery_pf_selected_cases = selection.fetch(:case_ids).map { |id| cases.fetch(id) }
+    @discovery_pf_selected_services = selection.fetch(:service_ids).map { |id| services.fetch(id) }
+    args = binding.merge(selection)
+    adapter = portfolio_faq_adapter
+    @discovery_pf_state = adapter.attempt_state(**args)
+    if @discovery_pf_state == "recoverable"
+      settled = adapter.recover_for_review!(**args)
+      @discovery_pf_reviewed = @discovery.dig("plan", "commercial_reviews", settled.fetch("request_digest")).present?
+      @discovery_pf_preview = settled.fetch("preview") unless @discovery_pf_reviewed
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::AdaptiveOpportunityGeneration::Unavailable
+    @discovery_pf_state = "unavailable"
+    flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def commercial_candidate_id?(id)
+    id.is_a?(String) && id.match?(/\A(?:OP|PF|FAQ)-[0-9a-f]{64}\z/)
+  end
+
+  def commercial_candidate_binding
+    id = params[:candidate_id]
+    source = params[:source_digest]
+    digest = params[:expected_candidate_digest]
+    revision = discovery_base_revision
+    return unless commercial_candidate_id?(id) && revision&.positive? &&
+      [source, digest].all? { |value| value.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(value) }
+
+    { source_digest: source, base_revision: revision, candidate_id: id, expected_candidate_digest: digest }
+  end
+
+  def commercial_candidates_destination(**selection)
+    owner_practice_path(workflow: "profile_discovery", commercial: "candidates", **selection)
+  end
+
+  # Render only revalidated candidate content, never a stale stored claim.
+  # Small pages bound the handoff payload, not the size of the registry.
+  def load_commercial_candidates
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft"
+    raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids case_ids service_ids policy_ids commercial_select].any? { |key| params.key?(key) }
+
+    @discovery_commercial = "candidates"
+    plan = @discovery.fetch("plan")
+    registry = plan.fetch("commercial_candidates", {})
+    @discovery_candidate_revoked_count = plan.fetch("commercial_candidate_revocations", {}).size
+    @discovery_candidate_count = registry.size
+    binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
+    if params.key?(:candidate_id)
+      id = params[:candidate_id]
+      raise ActiveRecord::RecordNotFound unless commercial_candidate_id?(id) && registry.key?(id) && !params.key?(:commercial_page)
+      @discovery_candidate_detail = discovery_service.adaptive_commercial_handoff!(**binding, candidate_ids: [id]).fetch("candidates").sole
+      load_commercial_replacements(plan, binding, id)
+    else
+      raise ActiveRecord::RecordNotFound if params.key?(:replacement_review) || params.key?(:replacement_page)
+      raw = params.fetch(:commercial_page, "1")
+      raise ActiveRecord::RecordNotFound unless raw.is_a?(String) && raw.match?(/\A[1-9][0-9]{0,8}\z/)
+      @discovery_candidate_page = raw.to_i
+      page_size = 3
+      @discovery_candidate_pages = [(registry.size + page_size - 1) / page_size, 1].max
+      raise ActiveRecord::RecordNotFound if @discovery_candidate_page > @discovery_candidate_pages
+      ids = registry.keys.sort.slice((@discovery_candidate_page - 1) * page_size, page_size)
+      @discovery_candidate_rows = ids.empty? ? [] : discovery_service.adaptive_commercial_handoff!(**binding, candidate_ids: ids).fetch("candidates")
+    end
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    @discovery_candidate_unavailable = true
+    flash.now[:alert] = t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  # Index only exact owner-reviewed replacement metadata. Revalidate the
+  # selected result before displaying any content; no provider call on GET.
+  def load_commercial_replacements(plan, binding, id)
+    retained = plan.fetch("commercial_candidates").fetch(id)
+    reviews = plan.fetch("commercial_reviews", {}).filter_map do |request, review|
+      decision = review.fetch("decisions", {})[id]
+      next unless review["actor_id"] == current_user.id && review["source_digest"] == binding.fetch(:source_digest) &&
+        review["version"] == GuidedDiscovery::CommercialReview::VERSION &&
+        GuidedDiscovery::CommercialReview::KINDS.fetch(review["operation"], []).include?(retained.fetch("group")) &&
+        decision && decision.values_at("decision", "outcome") == ["accept", "existing_preserved"] &&
+        decision["candidate_digest"] != retained.fetch("candidate_digest")
+
+      { "request" => request, "revision" => review.fetch("base_revision") }
+    end.sort_by { |item| [-item.fetch("revision"), item.fetch("request")] }
+    if params.key?(:replacement_review)
+      request = params[:replacement_review]
+      raise ActiveRecord::RecordNotFound unless !params.key?(:replacement_page) && request.is_a?(String) &&
+        GuidedDiscovery::Quality::SHA.match?(request) && reviews.any? { |item| item.fetch("request") == request }
+      @discovery_candidate_replacement = discovery_service.preview_adaptive_commercial_replacement!(
+        **binding, candidate_id: id, review_request_digest: request)
+    else
+      raw = params.fetch(:replacement_page, "1")
+      raise ActiveRecord::RecordNotFound unless raw.is_a?(String) && raw.match?(/\A[1-9][0-9]{0,8}\z/)
+      @discovery_replacement_page = raw.to_i
+      @discovery_replacement_pages = [(reviews.size + 2) / 3, 1].max
+      raise ActiveRecord::RecordNotFound if @discovery_replacement_page > @discovery_replacement_pages
+      @discovery_replacement_rows = reviews.slice((@discovery_replacement_page - 1) * 3, 3)
+    end
+  end
+
+  # Free, current owner-only quality view. Pagination does not cap discovery.
+  def load_quality_drilldown
+    rubric = params[:quality_rubric]
+    raise ActiveRecord::RecordNotFound unless @discovery_quality && rubric.is_a?(String) &&
+      @discovery_quality.fetch("rubrics").key?(rubric)
+    raise ActiveRecord::RecordNotFound if %i[question_id review inventory_kind evidence_question_id evidence_question_ids evidence_select].any? { |key| params.key?(key) }
+
+    checks = @discovery_quality.fetch("checks").select { |check| check.fetch("rubric") == rubric }
+    page = params.fetch(:quality_page, "1")
+    raise ActiveRecord::RecordNotFound unless page.is_a?(String) && page.match?(/\A[1-9][0-9]{0,8}\z/)
+    page = page.to_i
+    page_size = 20
+    pages = [(checks.size + page_size - 1) / page_size, 1].max
+    raise ActiveRecord::RecordNotFound if page > pages
+    @discovery_quality_rubric = rubric
+    @discovery_quality_page = page
+    @discovery_quality_pages = pages
+    @discovery_quality_checks = checks.slice((page - 1) * page_size, page_size)
+    @discovery_quality_entities = @discovery.dig("plan", "entities").index_by { |entity| entity.fetch("id") }
+    @discovery_quality_questions = @discovery_questions.group_by { |card| card["criterion_id"] }
+    @discovery_quality_cards = @discovery_questions.index_by { |card| card.fetch("id") }
+  end
+
+  def render_invalid_answer(key, choices, notes, unsure, message)
+    @answers = @profile.owner_interview_answers.reload.index_by(&:section_key)
+    @current_key = key
+    @question = OwnerIntelligence::Catalog.question(key)
+    @answer = OwnerInterviewAnswer.new(
+      section_key: key, selected_options: choices & @question.fetch(:options).keys,
+      notes: notes, unsure: unsure
+    )
+    @answer_invalid = true
+    flash.now[:alert] = t(message)
+    render :show, status: :unprocessable_entity
+  end
 
   def require_owner!
     redirect_to sign_in_path, alert: t("owner_setup.owner_only") unless owner_signed_in?

@@ -30,6 +30,30 @@ module OwnerAi
       "spending" => "owner_ai_activity"
     }.freeze
 
+    # Free, owner-scoped workflow navigation; never a paid generation purpose.
+    WORKFLOWS = {
+      "profile_fill" => {
+        role: "owner", resource: "professional_profile", presentation: "workflow",
+        parents: %w[workspace cabinet assistant], route: :owner_practice_path,
+        params: { workflow: "profile_discovery" }.freeze,
+        label: "wa_profile_discovery.fill_profile", icon: "stars",
+        aliases: ["заполнить профиль", "заполнить профиль с ии", "заполнить профиль ии",
+                  "заполнить ии", "fill profile", "complete profile", "rellenar perfil",
+                  "լրացնել պրոֆիլը"].freeze
+      }.freeze
+    }.freeze
+
+    def self.navigation_action(key, actor:)
+      definition = WORKFLOWS[key.to_s]
+      return unless definition && actor&.role == definition.fetch(:role)
+
+      definition.merge(action: key.to_s, path: workflow_path(definition))
+    end
+
+    def self.workflow_path(definition)
+      Rails.application.routes.url_helpers.public_send(definition.fetch(:route), **definition.fetch(:params))
+    end
+
     def self.fetch(key)
       OPERATIONS[key.to_s]
     end

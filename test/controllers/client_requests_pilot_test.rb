@@ -64,7 +64,7 @@ class ClientRequestsPilotTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".ws-client-home .surface-panel #client-requests-heading", count: 1
     assert_select ".ws-client-panel h2", text: I18n.t("client_requests.pilot_active_title")
-    assert_select ".ws-client-heading .rc-muted", text: I18n.t("client_requests.pilot_intro")
+    assert_select ".ws-client-heading .rc-muted", count: 0
     assert_select "a[href=?]", client_request_path(@intake)
     get client_request_path(@intake)
     assert_response :success
@@ -194,7 +194,7 @@ class ClientRequestsPilotTest < ActionDispatch::IntegrationTest
     [client_home_path, client_cabinet_path].each do |path|
       get path
       assert_response :success
-      assert_select "h1.page-title", text: I18n.t("nav.client_home")
+      assert_select "header[data-wa-banner=account] h1.visually-hidden", text: I18n.t("nav.client_home")
       assert_select "header.app-header .rc-nav-group a[href=?]", client_home_path, count: 1
       assert_select "header.app-header .rc-nav-group a[href=?]", client_cabinet_path, count: 0
       assert_select "nav.rc-mobile-dock a[href=?]", client_home_path, count: 1
@@ -227,7 +227,8 @@ class ClientRequestsPilotTest < ActionDispatch::IntegrationTest
     get client_home_path
     assert_response :success
     assert_select ".wa-client-home__empty", count: 1
-    assert_select ".wa-client-home__empty a[href=?]", new_client_request_path, count: 1
+    assert_select ".wa-client-home__empty a[href=?]", new_client_request_path, count: 0
+    assert_select "#client-cabinet a[href=?]", new_client_request_path, count: 1
     delete sign_out_path
 
     sign_in_as(@owner)
@@ -266,7 +267,7 @@ class ClientRequestsPilotTest < ActionDispatch::IntegrationTest
       get client_home_path
       assert_response :success
       assert_select ".ws-client-panel h2", text: I18n.t("client_requests.pilot_start_title", locale: locale)
-      assert_select ".ws-client-heading .rc-muted", text: I18n.t("client_requests.pilot_intro", locale: locale)
+      assert_select ".ws-client-heading .rc-muted", count: 0
       assert_select ".ws-client-home .surface-panel #client-requests-heading", count: 1
       get new_client_request_path
       assert_response :success

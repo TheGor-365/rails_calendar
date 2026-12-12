@@ -1,0 +1,204 @@
+require "application_system_test_case"
+require_relative "../support/owner_service_catalogue_test_data"
+
+class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    @owner = make_test_owner("guided-profile-browser@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @service = OwnerIntelligence::ProfessionalDiscovery.new(owner: @owner, profile: @profile)
+    @service.append_round!(source_digest: @service.read.fetch("source_digest"), base_revision: 0, locale: "en", proposal: {
+      "questions" => [
+        { "text" => "Which photography assignments do you accept?", "options" => ["Product catalog photos", "Portrait sessions"], "multiple" => true, "source_ids" => [] },
+        { "text" => "Where do you deliver photography assignments?", "options" => ["Studio", "Client location"], "multiple" => false, "source_ids" => [] }
+      ]
+    })
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: OwnerServiceCatalogueTestData::PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+  end
+
+  test "saved answer advances in the existing modal and keeps local step history" do
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-practice"
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#wa-profile-discovery #contextual-decision-form"
+      check "Product catalog photos"
+      find("#contextual-decision-form button[type=submit]").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+      assert_selector "[role=progressbar][aria-valuenow='1']"
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[href*='question_id=Q-1']", match: :first).click
+      assert_checked_field "Product catalog photos"
+      assert_selector "input[name=question_id][value='Q-1']", visible: :all
+    end
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    assert_equal 1, @service.read.dig("progress", "answered")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "historical snapshot in existing modal stays read only and returns to current draft" do
+    row = @service.save_answer!(source_digest: @service.read.fetch("source_digest"), base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Private historical answer")
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#contextual-decision-form"
+      assert_selector "header h1", text: "Profile completion", visible: :all
+      find("a[href*='history=1']").click
+      assert_selector "header h1", text: "Revision history", visible: :all
+      find("a[data-discovery-history-revision='#{row.id}']").click
+      assert_selector "#wa-discovery-historical-revision[data-revision-id='#{row.id}']"
+      assert_text "Private historical answer"
+      assert_no_selector "#wa-discovery-history form"
+      find("#wa-discovery-history a[href='#{owner_practice_path(workflow: "profile_discovery")}']").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal 2, @service.read.fetch("revision")
+  end
+
+  test "adaptive transition opens branded confirmation, rejects cancel and stale form, and applies once" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    review = owner_practice_path(workflow: "profile_discovery", review: 1)
+    button = "#adaptive-discovery-start-form button[name=confirmation][value='1']"
+    dialog = "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']"
+    approve = "#{dialog} [data-action='wa-page-dialog#confirmDiscard']"
+    visit review
+    find(button).click
+    assert_selector dialog, count: 1
+    assert_selector "#{dialog} h2", text: "Confirm changes"
+    assert_selector "#{dialog} [data-wa-page-dialog-target='keepEditing']:focus"
+    assert_selector "#{approve}.rc-action--primary", text: "Apply"
+    find("#{dialog} [data-wa-page-dialog-target='keepEditing']").click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+
+    find(button).click
+    assert_selector dialog
+    page.execute_script("document.querySelector('#adaptive-discovery-start-form input[name=base_revision]').value = '999'")
+    find(approve).click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+
+    page.current_window.resize_to(390, 844)
+    visit review
+    find(button).click
+    assert_selector dialog
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    find(approve).click
+    assert_selector "#wa-discovery-quality"
+    assert_no_selector "#adaptive-discovery-start-form"
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    current = @service.read
+    assert_equal baseline.fetch("revision") + 1, current.fetch("revision")
+    assert_equal GuidedDiscovery::AdaptivePlan::VERSION, current.dig("plan", "version")
+    assert_equal baseline.dig("plan", "answers"), current.dig("plan", "answers")
+    assert_empty current.dig("plan", "reviews")
+    assert_equal 0, @profile.ai_spend_entries.count
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#wa-discovery-quality"
+    assert_equal current.fetch("revision"), @service.read.fetch("revision")
+  end
+
+  test "adaptive transition uses the existing profile modal without another workspace" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      find("#adaptive-discovery-start-form button[name=confirmation][value='1']").click
+      assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']", count: 1
+      find("dialog.wa-confirm-dialog[open] [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_selector "#wa-discovery-quality"
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+    end
+    assert_current_path owner_cabinet_path
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal baseline.fetch("revision") + 1, @service.read.fetch("revision")
+    assert_equal baseline.dig("plan", "answers"), @service.read.dig("plan", "answers")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "mobile action rails keep all peer actions in one row with dominant icons and local overflow" do
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form"
+    [320, 390, 400, 430].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector "header .wa-action-rail > a", count: 4
+      result = page.evaluate_script(<<~JS)
+        (() => {
+          const rails = [...document.querySelectorAll("#owner-practice .wa-action-rail")];
+          return rails.every(rail => {
+            const actions = [...rail.querySelectorAll(".rc-action")];
+            const rects = actions.map(a => a.getBoundingClientRect());
+            const pair = rail.children.length === 2 && actions.length === 2;
+            const filledPair = !pair || (Math.abs(rects[0].width - rects[1].width) < 2 &&
+              Math.abs(rects[0].left - rail.getBoundingClientRect().left - parseFloat(getComputedStyle(rail).paddingLeft)) < 3 &&
+              Math.abs(rail.getBoundingClientRect().right - rects[1].right - parseFloat(getComputedStyle(rail).paddingRight)) < 3);
+            return filledPair && getComputedStyle(rail).flexWrap === "nowrap" &&
+              getComputedStyle(rail).overflowX === "auto" &&
+              rects.every(r => Math.abs(r.top - rects[0].top) < 2 && r.height >= 44 && r.width >= 44) &&
+              actions.every(a => {
+                const icon = a.querySelector(".bi"), label = a.querySelector(".rc-action-label");
+                return icon && label && parseFloat(getComputedStyle(icon).fontSize) > parseFloat(getComputedStyle(label).fontSize) &&
+                  icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
+              });
+          }) && document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      assert result, "action rail geometry at #{width}px"
+      assert_selector ".rc-mobile-dock--owner", count: 1
+    end
+    # A real focus target at the end of the narrow native scroll rail.
+    page.current_window.resize_to(320, 844)
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector("header .wa-action-rail");
+        const last = rail.querySelector("a:last-child");
+        last.focus();
+        const edge = rail.getBoundingClientRect(), item = last.getBoundingClientRect();
+        return document.activeElement === last && item.right <= edge.right + 1 && item.left >= edge.left - 1;
+      })()
+    JS
+    [768, 1280, 1440].each do |width|
+      page.current_window.resize_to(width, 900)
+      assert_selector "header .wa-action-rail > a", count: 4
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    end
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "direct mobile workflow retains one card and fits narrow width" do
+    page.current_window.resize_to(390, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form", count: 1
+    assert_selector "#wa-profile-discovery textarea[rows='1']"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    check "Product catalog photos"
+    find("#contextual-decision-form button[type=submit]").click
+    assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    assert_selector "[role=progressbar][aria-valuenow='1']"
+  end
+end

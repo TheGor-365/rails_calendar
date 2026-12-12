@@ -1,0 +1,7 @@
+en:
+  calendar_actions:
+    kinds:
+      invitation_draft: "Saved task"
+    states:
+      invitation_draft_created: "Task created"
+      invitation_draft_updated: "Latest update"

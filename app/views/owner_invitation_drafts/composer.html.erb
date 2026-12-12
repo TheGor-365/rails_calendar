@@ -1,0 +1,187 @@
+<% content_for :page_meta do %><meta name="turbo-cache-control" content="no-cache"><% end %>
+<div class="container my-4 my-sm-5 wa-inv-workspace"
+     data-controller="wa-invitation-workspace"
+     data-wa-invitation-workspace-url-value="<%= owner_invitation_drafts_path %>"
+     data-wa-invitation-workspace-copy-value="<%= I18n.t("invitation_workspace").to_json %>"
+     data-wa-invitation-workspace-locale-value="<%= I18n.locale %>"
+     data-wa-invitation-workspace-provider-enabled-value="<%= OwnerIntelligence::Grok.enabled? %>"
+     data-wa-invitation-workspace-catalog-value="<%= @selection_catalog.to_json %>">
+  <% actions = capture do %>
+    <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="newDraft" data-action="wa-invitation-workspace#startNew" hidden><%= rc_icon_label("plus-circle", t("invitation_workspace.new_draft")) %></button>
+    <%= link_to rc_icon_label("clock-history", t("invitation_workspace.history_drafts")), owner_invitation_history_path, class: "rc-action rc-action--quiet" %>
+  <% end %>
+  <%= render "shared/wa_banner", icon: "stars", path: t("invitation_workspace.path"), title: t("invitation_workspace.title"), actions: actions, extra_class: "ws-owner-hero mb-4" %>
+  <noscript><p class="rc-notice"><%= t("invitation_workspace.javascript") %></p></noscript>
+  <p role="status" aria-live="polite" data-wa-invitation-workspace-target="status" class="rc-hint wa-inv-workspace__status"></p>
+  <details class="surface-panel mb-3 wa-inv-workspace__panel wa-inv-workspace__draft-history" data-wa-invitation-workspace-target="draftHistory" data-controller="wa-accordion" hidden>
+    <summary class="wa-inv-workspace__heading" data-action="click->wa-accordion#toggle"><span class="wa-inv-workspace__section-title"><%= rc_icon_label("folder2-open", t("invitation_workspace.resume")) %></span></summary>
+    <div class="wa-inv-workspace__draft-list" data-wa-invitation-workspace-target="resume" data-wa-accordion-target="content"></div>
+  </details>
+  <form class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="createForm" data-action="submit->wa-invitation-workspace#create">
+    <section class="surface-panel p-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="selectionEditNotice" hidden>
+      <h2 class="h6 wa-inv-workspace__section-title mb-0">
+        <i class="bi bi-pencil-square rc-icon" aria-hidden="true"></i>
+        <span class="rc-action-label" data-wa-invitation-workspace-target="selectionEditTitle"><%= t("invitation_workspace.selection_edit_title") %></span>
+      </h2>
+      <div class="d-flex align-items-center flex-wrap gap-2 mt-2 rc-hint" role="status" aria-live="polite">
+        <i class="bi bi-cloud-check" aria-hidden="true"></i><span data-wa-invitation-workspace-target="recoveryStatus"></span>
+      </div>
+    </section>
+    <section class="surface-panel p-3">
+      <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("grid", t("invitation_workspace.choose_category")) %></h2>
+      <% if @selection_catalog[:categories].empty? %>
+        <p class="rc-notice"><%= t("invitation_workspace.profile_required") %></p>
+        <%= link_to t("owner_setup.practice_title"), owner_practice_path, class: "rc-action rc-action--quiet" %>
+      <% end %>
+      <div data-wa-invitation-workspace-target="categories"></div>
+      <p class="rc-hint mb-0 mt-2" data-wa-invitation-workspace-target="selectionCount" role="status" aria-live="polite"></p>
+    </section>
+    <div class="wa-inv-workspace__stages" data-wa-invitation-workspace-target="selectionDetails" hidden>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("tools", t("invitation_workspace.choose_operations")) %></h2>
+        <div data-wa-invitation-workspace-target="operations"></div>
+      </section>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("layers", t("invitation_workspace.choose_scope")) %></h2>
+        <div data-wa-invitation-workspace-target="scopes"></div>
+      </section>
+      <section class="surface-panel p-3">
+        <h2 class="h6 wa-inv-workspace__heading wa-inv-workspace__section-title"><%= rc_icon_label("diagram-3", t("invitation_workspace.choose_situation")) %></h2>
+        <div data-wa-invitation-workspace-target="situations"></div>
+      </section>
+      <section class="surface-panel p-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="actionDetailsPanel" hidden>
+        <details>
+          <summary class="wa-inv-workspace__heading"><span class="wa-inv-workspace__section-title"><%= rc_icon_label("sliders", t("invitation_workspace.action_details")) %></span></summary>
+          <p class="rc-hint mt-3"><%= t("invitation_workspace.action_details_hint") %></p>
+          <div data-wa-invitation-workspace-target="actionDetails"></div>
+        </details>
+      </section>
+      <div class="wa-inv-workspace__settings">
+        <section class="surface-panel p-3 wa-inv-workspace__panel">
+          <details>
+            <summary class="wa-inv-workspace__heading"><span class="wa-inv-workspace__section-title"><%= rc_icon_label("pencil-square", t("invitation_workspace.optional_details")) %></span></summary>
+            <label class="rc-field-label mt-3" for="inv-workspace-goal"><%= t("invitation_workspace.optional_notes") %></label>
+            <textarea class="rc-input wa-inv-workspace__compact-input" id="inv-workspace-goal" data-wa-invitation-workspace-target="goal" maxlength="800" rows="1" data-controller="wa-autogrow" data-wa-autogrow-smooth-value="true" data-action="input->wa-autogrow#resize"></textarea>
+          </details>
+        </section>
+        <section class="surface-panel p-3 wa-inv-workspace__panel">
+          <label class="rc-field-label wa-inv-workspace__section-title mb-3" for="inv-workspace-language"><%= rc_icon_label("translate", t("invitation_workspace.language")) %></label>
+          <select id="inv-workspace-language" class="rc-input" data-wa-invitation-workspace-target="language">
+            <%= options_for_select([["Русский","ru"],["English","en"],["Հայերեն","hy"],["Español","es"]], I18n.locale.to_s) %>
+          </select>
+        </section>
+      </div>
+    </div>
+    <div class="wa-inv-workspace__actions mb-3">
+      <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="cancelSelection" data-action="wa-invitation-workspace#cancelSelectionEdit" hidden><%= rc_icon_label("x-circle", t("invitation_workspace.selection_cancel")) %></button>
+      <button type="submit" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="saveSelection" hidden disabled><%= rc_icon_label("check2-circle", t("invitation_workspace.selection_save")) %></button>
+      <button class="rc-action rc-action--primary" type="submit" data-wa-invitation-workspace-target="createButton" disabled><%= rc_icon_label("arrow-right", t("invitation_workspace.continue")) %></button>
+    </div>
+  </form>
+  <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="savedTask" hidden>
+    <h2 class="h6 wa-inv-workspace__section-title wa-inv-workspace__task-title mb-2"><i class="bi bi-clipboard-check rc-icon" aria-hidden="true"></i><span data-wa-invitation-workspace-target="savedTitle"></span></h2>
+    <div class="wa-inv-workspace__saved-goal" data-wa-invitation-workspace-target="savedGoal"></div>
+    <p class="rc-hint mt-3 mb-0" data-wa-invitation-workspace-target="selectionCatalogNotice" hidden><%= t("invitation_workspace.selection_catalog_changed") %></p>
+    <section class="surface-panel p-3 mt-3" data-wa-invitation-workspace-target="recoveryPanel" hidden>
+      <div class="d-flex align-items-center gap-3">
+        <span class="wa-record-row__icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+        <div class="min-w-0">
+          <h3 class="h6 mb-1"><%= t("invitation_workspace.recovery_title") %></h3>
+          <div class="rc-hint" role="status" data-wa-invitation-workspace-target="recoveryMessage"></div>
+        </div>
+      </div>
+      <div class="wa-inv-workspace__actions mt-3">
+        <button type="button" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="restoreRecovery" data-action="wa-invitation-workspace#restoreSavedRecovery" hidden><%= rc_icon_label("arrow-counterclockwise", t("invitation_workspace.recovery_restore")) %></button>
+        <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="discardRecovery" data-action="wa-invitation-workspace#discardSavedRecovery" hidden><%= rc_icon_label("trash", t("invitation_workspace.recovery_discard")) %></button>
+        <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="retryRecovery" data-action="wa-invitation-workspace#retrySelectionRecovery" hidden><%= rc_icon_label("arrow-clockwise", t("invitation_workspace.recovery_retry")) %></button>
+      </div>
+    </section>
+    <div class="wa-inv-workspace__actions wa-inv-workspace__saved-actions mt-3">
+      <a class="rc-action rc-action--quiet" data-wa-task-plan-link data-wa-page-dialog="frame" hidden><%= rc_icon_label("diagram-3", t("task_plan.title")) %></a>
+      <span data-wa-invitation-workspace-target="selectionEditActions" hidden>
+        <button type="button" class="rc-action rc-action--quiet" data-action="wa-invitation-workspace#startSelectionEdit"><%= rc_icon_label("pencil-square", t("invitation_workspace.selection_edit")) %></button>
+      </span>
+    </div>
+  </section>
+  <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="documents" hidden>
+    <div class="wa-inv-workspace__head mb-3">
+      <h2 class="h6 mb-0 wa-inv-workspace__section-title"><%= rc_icon_label("files", t("invitation_workspace.documents")) %></h2>
+      <select class="rc-input w-auto" aria-label="<%= t("invitation_workspace.version") %>" data-wa-invitation-workspace-target="versions" data-action="change->wa-invitation-workspace#selectVersion"></select>
+    </div>
+    <p class="rc-hint" data-wa-invitation-workspace-target="documentNotice"></p>
+    <%= render "document_pair", prefix: "inv-preview", candidate: false %>
+    <form class="mt-3" data-wa-invitation-workspace-target="editForm" data-action="submit->wa-invitation-workspace#refine" hidden>
+      <h3 class="h6 wa-inv-workspace__section-title"><%= rc_icon_label("pencil-square", t("invitation_workspace.edit")) %></h3>
+      <fieldset><legend class="rc-field-label"><%= t("invitation_workspace.select_blocks") %></legend><div data-wa-invitation-workspace-target="blocks"></div></fieldset>
+      <label for="inv-workspace-edit" class="rc-field-label"><%= t("invitation_workspace.instruction") %></label>
+      <textarea id="inv-workspace-edit" class="rc-input wa-inv-workspace__compact-input" rows="1" required maxlength="1500" data-wa-invitation-workspace-target="instruction" data-controller="wa-autogrow" data-wa-autogrow-smooth-value="true" data-action="input->wa-autogrow#resize"></textarea>
+      <div class="wa-inv-workspace__actions mt-2"><button type="submit" class="rc-action rc-action--primary"><%= rc_icon_label("stars", t("invitation_workspace.propose")) %></button></div>
+    </form>
+    <div class="mt-3" data-wa-invitation-workspace-target="candidatePanel" hidden>
+      <h3 class="h6"><%= t("invitation_workspace.candidate") %></h3>
+      <div data-wa-invitation-workspace-target="diff"></div>
+      <%= render "document_pair", prefix: "inv-candidate", candidate: true %>
+      <div class="wa-inv-workspace__actions"><button type="button" class="rc-action rc-action--quiet" data-action="wa-invitation-workspace#discard"><%= t("invitation_workspace.discard") %></button><button type="button" class="rc-action rc-action--primary" data-action="wa-invitation-workspace#apply"><%= rc_icon_label("check2", t("invitation_workspace.apply")) %></button></div>
+    </div>
+    <div class="wa-inv-workspace__actions wa-inv-workspace__optional-actions"><button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="discardPending" data-action="wa-invitation-workspace#discard" hidden><%= t("invitation_workspace.discard") %></button></div>
+    <section class="wa-inv-workspace__delivery-card mt-3" data-wa-invitation-workspace-target="deliveryPanel" aria-labelledby="inv-delivery-heading" hidden>
+      <h3 id="inv-delivery-heading" class="h6 wa-inv-workspace__section-title"><%= rc_icon_label("send", t("invitation_workspace.delivery_heading")) %></h3>
+       <form class="wa-inv-workspace__delivery-form" data-wa-invitation-workspace-target="deliveryForm" data-action="submit->wa-invitation-workspace#prepareDelivery input->wa-invitation-workspace#clearDelivery change->wa-invitation-workspace#clearDelivery">
+        <div class="wa-inv-workspace__field">
+          <label for="inv-delivery-email" class="rc-field-label"><%= t("invitation_workspace.delivery_email") %></label>
+          <input id="inv-delivery-email" type="email" required maxlength="254" autocomplete="off" class="rc-input" data-wa-invitation-workspace-target="deliveryEmail">
+        </div>
+        <div class="wa-inv-workspace__field">
+          <label for="inv-delivery-category" class="rc-field-label"><%= t("invitation_workspace.delivery_category") %></label>
+          <select id="inv-delivery-category" required class="rc-input" data-wa-invitation-workspace-target="deliveryCategory">
+            <option value=""><%= t("invitation_workspace.delivery_choose") %></option>
+            <% ProjectIntake::TYPES.each do |type| %><option value="<%= type %>"><%= rc_intake_type(type) %></option><% end %>
+          </select>
+        </div>
+        <div class="wa-inv-workspace__actions wa-inv-workspace__delivery-actions"><button type="submit" class="rc-action rc-action--quiet"><%= rc_icon_label("eye", t("invitation_workspace.delivery_review")) %></button><button type="button" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="deliverySend" data-action="wa-invitation-workspace#sendDelivery" disabled><%= rc_icon_label("send", t("invitation_workspace.send")) %></button></div>
+      </form>
+      <div class="mt-3" data-wa-invitation-workspace-target="deliveryReview" hidden>
+        <p class="wa-inv-workspace__recipient" data-wa-invitation-workspace-target="deliveryIdentity"></p>
+        <div class="wa-inv-workspace__document-card wa-inv-workspace__document-body" data-wa-invitation-workspace-target="deliveryDocument"></div>
+      </div>
+      <p class="rc-hint mt-2 mb-0" role="status" data-wa-invitation-workspace-target="deliveryStatus"></p>
+      <a class="rc-action rc-action--quiet mt-2" data-wa-invitation-workspace-target="deliveryReceipt" hidden><%= rc_icon_label("arrow-right", t("invitation_workspace.delivery_receipt")) %></a>
+    </section>
+  </section>
+  <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="budgetPanel" hidden>
+    <h2 class="h6 wa-inv-workspace__section-title mb-3"><%= rc_icon_label("stars", t("invitation_workspace.ai_title")) %></h2>
+    <div class="wa-inv-workspace__metrics" data-wa-invitation-workspace-target="budgetStatus" role="status" aria-live="polite"></div>
+    <% unless OwnerIntelligence::Grok.enabled? %>
+      <details class="wa-inv-workspace__info wa-inv-workspace__provider-info" data-controller="wa-accordion">
+        <summary data-action="click->wa-accordion#toggle"><%= rc_icon_label("info-circle", t("owner_ai_assistant.cost_more")) %></summary>
+        <div data-wa-accordion-target="content"><p class="rc-hint mb-0"><%= t("owner_ai_assistant.disabled") %></p></div>
+      </details>
+    <% end %>
+    <form class="wa-inv-workspace__budget-form" data-wa-invitation-workspace-target="budgetForm" data-action="submit->wa-invitation-workspace#authorize" <%= "hidden" unless OwnerIntelligence::Grok.enabled? %>>
+      <div class="wa-inv-workspace__field">
+        <label class="rc-field-label" for="inv-workspace-budget"><%= t("invitation_workspace.budget") %></label>
+        <select id="inv-workspace-budget" class="rc-input" data-wa-invitation-workspace-target="budget">
+          <%= options_for_select([10,20,30,40,50].map { |c| [format("$%.2f", c / 100.0), c] }, 30) %>
+        </select>
+      </div>
+      <button type="submit" class="rc-action rc-action--primary"><%= rc_icon_label("stars", t("invitation_workspace.approve")) %></button>
+      <details class="wa-inv-workspace__info">
+        <summary aria-label="<%= t("owner_ai_assistant.cost_more") %>"><%= rc_icon_label("info-circle", t("owner_ai_assistant.cost_more")) %></summary>
+        <p class="rc-hint mb-0"><%= t("invitation_workspace.consent") %></p>
+      </details>
+    </form>
+    <div class="wa-inv-workspace__actions wa-inv-workspace__optional-actions">
+      <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="revoke" data-action="wa-invitation-workspace#revoke" hidden><%= rc_icon_label("x-circle", t("invitation_workspace.revoke")) %></button>
+    </div>
+  </section>
+  <section class="surface-panel p-3 mb-3 wa-inv-workspace__panel" data-wa-invitation-workspace-target="workPanel" hidden>
+    <div class="wa-inv-workspace__head"><h2 class="h6 mb-0 wa-inv-workspace__section-title"><%= rc_icon_label("chat-dots", t("invitation_workspace.questions")) %></h2><span class="rc-hint" data-wa-invitation-workspace-target="progress"></span></div>
+    <div data-wa-invitation-workspace-target="questions"></div>
+    <div class="wa-inv-workspace__actions mt-3">
+      <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="discover" data-action="wa-invitation-workspace#discover" hidden><%= rc_icon_label("stars", t("invitation_workspace.discover")) %></button>
+      <button type="button" class="rc-action rc-action--quiet" data-wa-invitation-workspace-target="followup" data-action="wa-invitation-workspace#followup" hidden><%= rc_icon_label("chat-dots", t("invitation_workspace.followup")) %></button>
+      <button type="button" class="rc-action rc-action--primary" data-wa-invitation-workspace-target="compose" data-action="wa-invitation-workspace#compose" hidden><%= rc_icon_label("file-earmark-text", t("invitation_workspace.compose")) %></button>
+      <button type="button" class="rc-action rc-action--quiet" data-action="wa-invitation-workspace#refresh"><%= rc_icon_label("arrow-clockwise", t("invitation_workspace.refresh")) %></button>
+    </div>
+  </section>
+</div>

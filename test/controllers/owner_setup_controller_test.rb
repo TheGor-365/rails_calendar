@@ -15,6 +15,36 @@ class OwnerSetupControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  test "registered profile fill navigation is owner scoped and free" do
+    login_as(@owner)
+    assert_no_difference ["Workspace.count", "ProfessionalProfile.count", "OwnerInterviewAnswer.count", "AiSpendEntry.count"] do
+      post navigate_owner_ai_path, params: { command: "заполнить профиль" }, as: :json
+      assert_response :success
+      assert_equal({ "action" => "profile_fill", "presentation" => "workflow",
+                     "path" => owner_practice_path(workflow: "profile_discovery") }, JSON.parse(response.body))
+    end
+
+    assert_no_difference ["OwnerInterviewAnswer.count", "AiSpendEntry.count"] do
+      get owner_practice_path(workflow: "profile_discovery")
+      assert_response :success
+      assert_select "#owner-practice #wa-profile-discovery"
+      assert_select "#owner-setup", count: 0
+      assert_select "form[action=?]", owner_setup_suggest_path, count: 0
+    end
+    assert_no_difference ["Workspace.count", "ProfessionalProfile.count", "AiSpendEntry.count"] do
+      get owner_practice_path(workflow: "profile_discovery")
+      assert_response :success
+    end
+    delete sign_out_path
+    login_as(@client)
+    assert_no_difference "AiSpendEntry.count" do
+      post navigate_owner_ai_path, params: { command: "заполнить профиль" }, as: :json
+      assert_redirected_to sign_in_path
+      get owner_practice_path(workflow: "profile_discovery")
+      assert_redirected_to sign_in_path
+    end
+  end
+
   def complete_interview
     samples = {
       "A" => %w[rails_bugfix rails_api adjacent_web],
@@ -65,7 +95,7 @@ class OwnerSetupControllerTest < ActionDispatch::IntegrationTest
     login_as(@owner)
     get workspace_path
     assert_response :success
-    assert_select "a[href=?]", owner_setup_path
+    assert_select "a[data-wa-page-dialog][href=?]", owner_practice_path(workflow: "profile_discovery")
 
     get owner_setup_path
     assert_response :success
@@ -164,7 +194,11 @@ class OwnerSetupControllerTest < ActionDispatch::IntegrationTest
     patch owner_setup_section_path(section_key: "B"), params: {
       owner_answer: { selected_options: ["invented_technology"], notes: "No", unsure: "0" }
     }
-    assert_redirected_to owner_setup_path(step: "B")
+    assert_response :unprocessable_entity
+    assert_select "form[action=?]", owner_setup_section_path(section_key: "B")
+    assert_select "textarea[name='owner_answer[notes]']", text: "No"
     assert_equal 0, OwnerInterviewAnswer.count
+    assert_equal 0, OwnerInterviewAnswerRevision.count
+    assert_equal 0, ProfessionalContextSnapshot.count
   end
 end

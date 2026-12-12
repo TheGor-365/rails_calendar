@@ -1,0 +1,4 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "bell", path: t("notifications.title"), title: t("notifications.title") %>
+  <div data-wa-live-notifications="<%= @filter %>"><%= render "feed", filter: @filter, unread_count: @unread_count, invitations: @invitations %></div>
+</div>

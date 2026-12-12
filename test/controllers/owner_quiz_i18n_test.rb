@@ -39,7 +39,10 @@ class OwnerQuizI18nTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "html[lang=?]", code
         assert_select "h1", text: workspace_title
-        assert_select ".ws-hub-tool[href=?]", new_project_intake_path, count: 1
+        assert_select ".ws-hub-header a[href=?]", admin_project_intakes_path, count: 1
+        get admin_project_intakes_path
+        assert_response :success
+        assert_select "header[data-wa-banner] .wa-banner__actions a[href=?]", owner_services_path, count: 1
 
         get project_intake_quiz_path(@intake, step: "outcome")
         assert_response :success
@@ -83,6 +86,23 @@ class OwnerQuizI18nTest < ActionDispatch::IntegrationTest
     assert_select "select[name='project_intake[project_type]'] option[value=rails_bugfix]", count: 1
     assert_select "label[for='demo_consent']", text: I18n.t("intake.demo_consent", locale: :hy)
     assert_select "form[action=?]", project_intakes_path
+  end
+
+  test "local commercial owner entry redirects old creation to invitations without storing a request" do
+    previous = ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"]
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = "true"
+    get new_project_intake_path
+    assert_redirected_to owner_invitation_composer_path
+    assert_no_difference ["ProjectIntake.count", "AiSpendEntry.count"] do
+      post project_intakes_path, params: {
+        project_intake: { title: "Commercial request", project_type: "website", goal: "A concise commercial website brief" },
+        demo_consent: "1"
+      }
+    end
+    assert_response :see_other
+    assert_redirected_to owner_invitation_composer_path
+  ensure
+    ENV["RC_LOCAL_CLIENT_REQUESTS_ENABLED"] = previous
   end
 
   test "client and unauthenticated access remain isolated under another locale" do

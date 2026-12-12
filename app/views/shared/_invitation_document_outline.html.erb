@@ -1,0 +1,15 @@
+<div class="wa-inv-workspace__outline">
+  <% parts.each do |part| %>
+    <% case part.fetch("kind") %>
+    <% when "list" %>
+      <% if part["label"].present? %><h6 class="wa-inv-workspace__outline-label"><%= part.fetch("label") %></h6><% end %>
+      <ul class="wa-prose wa-inv-workspace__outline-list">
+        <% part.fetch("items").each do |item| %><li><%= item %></li><% end %>
+      </ul>
+    <% when "heading" %>
+      <h6 class="wa-inv-workspace__outline-label"><%= part.fetch("text") %></h6>
+    <% else %>
+      <p class="wa-prose"><%= part.fetch("text") %></p>
+    <% end %>
+  <% end %>
+</div>
