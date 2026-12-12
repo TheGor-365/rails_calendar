@@ -26,16 +26,23 @@
     <%= hidden_field_tag "review[requirement_id]", item.fetch("id") %>
     <fieldset class="m-0">
       <legend class="h6"><%= t("contextual_owner_review.edit_decision") %></legend>
+      <% allowed = Intake::ContextualOwnerReview::ACTIONS.fetch(item.fetch("status")); selected = attempted["disposition"] || annotation["disposition"] %>
       <div class="d-grid gap-2">
-        <% Intake::ContextualOwnerReview::ACTIONS.fetch(item.fetch("status")).each do |disposition| %>
-          <label class="wa-contextual-choice">
-            <%= radio_button_tag "review[disposition]", disposition, (attempted["disposition"] || annotation["disposition"]) == disposition,
-                  id: "owner_review_#{disposition}", required: true %>
-            <% if disposition == "custom" %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
-            <span><%= disposition == "custom" ? t("contextual_intake.options.custom") : t("contextual_owner_review.dispositions.#{disposition}") %></span>
-          </label>
+        <% (allowed - ["custom"]).each do |disposition| %>
+          <%= render "shared/wa_choice_toggle", key: disposition, input_id: "owner_review_#{disposition}", input_name: "review[disposition]",
+                label: t("contextual_owner_review.dispositions.#{disposition}"), checked: selected == disposition,
+                multiple: false, dimension: nil, assessment_value: nil %>
         <% end %>
       </div>
+      <% if allowed.include?("custom") %>
+        <div class="wa-action-rail wa-choice-special-rail mt-3" role="group" aria-label="<%= t("wa_profile_discovery.assessment.special_actions") %>">
+          <label class="rc-action rc-action--quiet wa-choice-special">
+            <%= radio_button_tag "review[disposition]", "custom", selected == "custom", id: "owner_review_custom",
+                  required: true, class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
+            <%= rc_icon_label("pencil-square", t("contextual_intake.options.custom")) %>
+          </label>
+        </div>
+      <% end %>
       <div class="rc-field mt-3">
         <%= label_tag :owner_review_note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
         <div class="wa-contextual-note">

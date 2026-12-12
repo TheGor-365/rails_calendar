@@ -682,9 +682,20 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
         assert_selector "[data-owner-review-set-version='1']", wait: 10
         find("a[data-owner-review-row='R-1']").click
         assert_selector "[data-owner-review-client-source]", text: "Duplicates with concurrent requests"
-        assert_no_selector "#contextual-owner-review-form input[type=radio]:checked"
-        choose "owner_review_needs_clarification"
-        fill_in "owner_review_note", with: "Inspect concurrent requests"
+        assert_no_selector "#contextual-owner-review-form input[type=radio]:checked", visible: :all
+        within("#contextual-owner-review-form") do
+          assert_selector "label.wa-choice-toggle:has(#owner_review_needs_clarification) .wa-choice-toggle__track"
+          assert_selector "label.wa-choice-special:has(#owner_review_custom) i.bi-pencil-square"
+          assert_no_selector "[data-wa-choice-group-target='bulk'], [data-wa-choice-assessment]", visible: :all
+          find("label.wa-choice-special:has(#owner_review_custom)").click
+          assert_checked_field "owner_review_custom", visible: :all
+          find("label.wa-choice-toggle:has(#owner_review_needs_clarification)").click
+          assert_unchecked_field "owner_review_custom", visible: :all
+          assert_checked_field "owner_review_needs_clarification", visible: :all
+          assert_selector "input[type=radio][name='review[disposition]']:checked", count: 1, visible: :all
+          fill_in "owner_review_note", with: "Inspect concurrent requests"
+        end
+        assert_equal 1, intake.intake_requirement_sets.count
       end
       assert_selector "iframe[data-wa-dirty='true']"
       find("dialog.wa-page-dialog button[data-action='wa-page-dialog#close']").click
@@ -695,6 +706,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
         page.driver.browser.manage.window.resize_to(width, 900)
         within_frame(find("iframe[data-wa-embedded-page]")) do
           assert_field "owner_review_note", with: "Inspect concurrent requests"
+          assert_checked_field "owner_review_needs_clarification", visible: :all
           bounds = page.evaluate_script("({page:document.documentElement.scrollWidth,viewport:innerWidth})")
           assert_operator bounds["page"], :<=, bounds["viewport"] + 1
         end
@@ -714,6 +726,8 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       visit owner_requirements_path(intake, requirement_id: "R-1")
       assert_selector "[data-owner-review-saved]", text: "Inspect concurrent requests"
       assert_selector "[data-owner-review-set-version='2']"
+      assert_checked_field "owner_review_needs_clarification", visible: :all
+      assert_unchecked_field "owner_review_custom", visible: :all
       assert_equal 2, intake.intake_requirement_sets.count
       assert_equal 0, AiSpendEntry.count
       page.driver.browser.manage.window.resize_to(1440, 900)
