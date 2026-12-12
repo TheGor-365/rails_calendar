@@ -3,6 +3,7 @@ ru:
     assessment:
       proficiency: "Уровень владения"
       applicability: "Применимость"
+      confidence: "Уверенность в ответе"
       condition: "Условие"
       conditional: "Условно"
       unset: "Не оценено"
@@ -18,6 +19,9 @@ ru:
         low: "Низкая"
         medium: "Средняя"
         high: "Высокая"
+        uncertain: "Не уверен"
+        somewhat_confident: "Скорее уверен"
+        confident: "Уверен"
     dev_uncapped: "Development: без внутренних лимитов"
     dev_spend: "Учтённые расходы: $%{spent} · Development без внутренних лимитов"
     candidates:
@@ -324,6 +328,7 @@ en:
     assessment:
       proficiency: "Proficiency"
       applicability: "Applicability"
+      confidence: "Confidence in answer"
       condition: "Condition"
       conditional: "Conditional"
       unset: "Not assessed"
@@ -339,6 +344,9 @@ en:
         low: "Low"
         medium: "Medium"
         high: "High"
+        uncertain: "Uncertain"
+        somewhat_confident: "Somewhat confident"
+        confident: "Confident"
     dev_uncapped: "Development: no internal caps"
     dev_spend: "Recorded spending: $%{spent} · Development without internal caps"
     candidates:
@@ -645,6 +653,7 @@ hy:
     assessment:
       proficiency: "Տիրապետման մակարդակ"
       applicability: "Կիրառելիություն"
+      confidence: "Վստահություն պատասխանի նկատմամբ"
       condition: "Պայման"
       conditional: "Պայմանական"
       unset: "Չգնահատված"
@@ -660,6 +669,9 @@ hy:
         low: "Ցածր"
         medium: "Միջին"
         high: "Բարձր"
+        uncertain: "Վստահ չեմ"
+        somewhat_confident: "Մասամբ վստահ եմ"
+        confident: "Վստահ եմ"
     dev_uncapped: "Development՝ առանց ներքին սահմանաչափերի"
     dev_spend: "Գրանցված ծախսեր՝ $%{spent} · Development առանց ներքին սահմանաչափերի"
     candidates:
@@ -966,6 +978,7 @@ es:
     assessment:
       proficiency: "Dominio"
       applicability: "Aplicabilidad"
+      confidence: "Confianza en la respuesta"
       condition: "Condición"
       conditional: "Condicional"
       unset: "Sin evaluar"
@@ -981,6 +994,9 @@ es:
         low: "Baja"
         medium: "Media"
         high: "Alta"
+        uncertain: "No estoy seguro"
+        somewhat_confident: "Bastante seguro"
+        confident: "Seguro"
     dev_uncapped: "Development: sin límites internos"
     dev_spend: "Gasto registrado: $%{spent} · Development sin límites internos"
     candidates:

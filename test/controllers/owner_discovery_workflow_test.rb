@@ -196,6 +196,54 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "confidence fields are localized and survive explicit save and historical read" do
+    login(@owner)
+    row = @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: @source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: @source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "identity:professions" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions describe your work?", "options" => ["Photographer", "Retoucher"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    args = answer(base_revision: row.version, question_id: id, option_ids: %w[O-1 O-2], assessments: { "O-1" => "confident", "O-2" => "" })
+    assert_no_difference "AiSpendEntry.count" do
+      %w[ru en hy es].each do |lang|
+        post language_path, params: { locale: lang, return_to: workflow }
+        assert_response :see_other
+        get workflow(question_id: id)
+        assert_response :success
+        assert_select "label[for='discovery-assessment-O-1']", text: I18n.t!("wa_profile_discovery.assessment.confidence", locale: lang)
+        assert_select "select[name='assessments[O-1]'][disabled] option[value='confident']", text: I18n.t!("wa_profile_discovery.assessment.levels.confident", locale: lang)
+        assert_select "select[name='assessments[O-1]'] option[value=''][selected]"
+      end
+      post language_path, params: { locale: "en", return_to: workflow }
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        patch owner_discovery_answer_path, params: args.merge(assessments: { "O-1" => "advanced" })
+        assert_response :unprocessable_entity
+        patch owner_discovery_answer_path, params: args.merge(option_ids: ["O-1"], assessments: { "O-2" => "confident" })
+        assert_response :unprocessable_entity
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        patch owner_discovery_answer_path, params: args
+        assert_redirected_to workflow
+      end
+      get workflow(question_id: id)
+      assert_select "select[name='assessments[O-1]'] option[value='confident'][selected]"
+      assert_select "select[name='assessments[O-2]'] option[value=''][selected]"
+      get workflow(review: 1)
+      assert_select ".wa-record-row__meta", text: /Photographer · Confident/
+      historical = ProfessionalDiscoveryRevision.find_by!(professional_profile: @profile, version: row.version + 1)
+      get workflow(revision_id: historical.id)
+      assert_response :success
+      assert_select "#wa-discovery-historical-revision", text: /Photographer · Confident/
+      assert_select "#wa-discovery-history form", count: 0
+    end
+  end
+
   test "exact historical revision stays read only after source change and refresh" do
     login(@owner)
     historical = @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1",

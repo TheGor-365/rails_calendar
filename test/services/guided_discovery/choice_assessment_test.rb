@@ -76,6 +76,44 @@ class ChoiceAssessmentTest < Minitest::Test
     assert_raises(Sources::Invalid) { Sources.build(plan: tampered, source_digest: DIGEST) }
   end
 
+  def test_confidence_is_a_distinct_versioned_self_report_and_not_an_implicit_default
+    original = fixture
+    original.fetch("questions").first["criterion_id"] = "identity:professions"
+    refute original.dig("answers", "Q-1").key?("assessment")
+    assert_equal original, save(original)
+    graded = save(original, assessments: { "O-1" => "confident" })
+    assert_equal "confidence", assessment(graded).fetch("dimension")
+    assert_equal GuidedDiscovery::ChoiceAssessment::CONFIDENCE_VERSION, assessment(graded).fetch("version")
+    assert_equal({ "O-1" => "confident", "O-2" => nil }, assessment(graded).fetch("values"))
+    assert_equal graded, save(graded)
+    changed = save(graded, selected: %w[O-1 O-3], assessments: { "O-1" => "uncertain" })
+    assert_equal({ "O-1" => "uncertain", "O-3" => nil }, assessment(changed).fetch("values"))
+    cleared = save(changed, selected: %w[O-1 O-3], assessments: { "O-1" => nil })
+    assert_equal({ "O-1" => nil, "O-3" => nil }, assessment(cleared).fetch("values"))
+    refute save(graded, selected: ["unknown"]).dig("answers", "Q-1").key?("assessment")
+    %w[advanced high 100].each do |invalid|
+      assert_raises(Plan::Invalid) { save(original, assessments: { "O-1" => invalid }) }
+    end
+    rows = Sources.build(plan: graded, source_digest: DIGEST).first.fetch("choice_assessments")
+    assert_equal ["confident", nil], rows.map { |row| row.fetch("value") }
+    assert_equal ["confidence"], rows.map { |row| row.fetch("dimension") }.uniq
+    assert_equal ["owner_self_report"], rows.map { |row| row.fetch("provenance") }.uniq
+    assert_equal [GuidedDiscovery::ChoiceAssessment::CONFIDENCE_VERSION], rows.map { |row| row.fetch("version") }.uniq
+    tampered = Marshal.load(Marshal.dump(graded))
+    tampered.dig("answers", "Q-1", "assessment")["version"] = GuidedDiscovery::ChoiceAssessment::VERSION
+    assert_raises(Sources::Invalid) { Sources.build(plan: tampered, source_digest: DIGEST) }
+    assert_equal "confident", assessment(graded).dig("values", "O-1")
+  end
+
+  def test_confidence_criterion_policy_keeps_existing_scales_and_unclassified_cards
+    policy = GuidedDiscovery::ChoiceAssessment
+    assert_equal "confidence", policy.dimension({ "criterion_id" => "identity:specializations", "multiple" => true })
+    assert_nil policy.dimension({ "criterion_id" => "identity:professions", "multiple" => false })
+    assert_nil policy.dimension({ "criterion_id" => "finance:payment", "multiple" => true })
+    assert_nil policy.dimension({ "multiple" => true })
+    assert_equal policy::VERSION, assessment(save(fixture, assessments: { "O-1" => "basic" })).fetch("version")
+  end
+
   def test_assessment_only_correction_invalidates_exact_dependent_answer_not_unrelated
     plan = save(fixture, assessments: { "O-1" => "basic" })
     plan = Plan.append(plan, proposal: { "questions" => [

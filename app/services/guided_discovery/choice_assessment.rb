@@ -4,15 +4,20 @@ module GuidedDiscovery
   class ChoiceAssessment
     class Invalid < StandardError; end
     VERSION = "professional_choice_assessment_v1".freeze
+    CONFIDENCE_VERSION = "professional_choice_assessment_v2".freeze
     PROVENANCE = "owner_self_report".freeze
     SCALES = {
       "proficiency" => %w[learning basic independent advanced specialist].freeze,
-      "applicability" => %w[low medium high].freeze
+      "applicability" => %w[low medium high].freeze,
+      "confidence" => %w[uncertain somewhat_confident confident].freeze
     }.freeze
 
     def self.dimension(card)
       return nil unless card["multiple"] == true
       criterion = card["criterion_id"]
+      # Occupational identity is a self-description, not a measure of ability.
+      # Do not grade unrelated scalar, commercial or unclassified decisions.
+      return "confidence" if %w[identity:professions identity:specializations].include?(criterion)
       return "proficiency" if %w[hard_skills:skill_inventory methods:tools].include?(criterion)
       return "applicability" if %w[identity:activities services:outcomes services:service_inventory].include?(criterion) ||
         (criterion.is_a?(String) && /\Ahard_skills:skill:[a-zA-Z0-9_-]+:methods\z/.match?(criterion))
@@ -38,7 +43,8 @@ module GuidedDiscovery
         raise Invalid, "Invalid choice assessment"
       end
       normalized = concrete.to_h { |id| [id, supplied.fetch(id) { previous_values[id] }] }
-      { "version" => VERSION, "dimension" => kind, "provenance" => PROVENANCE, "values" => normalized }
+      version = kind == "confidence" ? CONFIDENCE_VERSION : VERSION
+      { "version" => version, "dimension" => kind, "provenance" => PROVENANCE, "values" => normalized }
     end
 
     def self.validate_stored!(card:, selected:, assessment:)
@@ -54,7 +60,7 @@ module GuidedDiscovery
       card.fetch("options").filter_map do |option|
         id = option.fetch("id")
         next unless assessment.fetch("values").key?(id)
-        { "option_id" => id, "label" => option.fetch("label"), "version" => VERSION,
+        { "option_id" => id, "label" => option.fetch("label"), "version" => assessment.fetch("version"),
           "dimension" => assessment.fetch("dimension"), "value" => assessment.fetch("values").fetch(id),
           "provenance" => PROVENANCE }
       end
