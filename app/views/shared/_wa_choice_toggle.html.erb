@@ -1,11 +1,12 @@
 <%# Native control, one accessible row; the assessment remains a separate form field. %>
+<% input_id = local_assigns.fetch(:input_id, "discovery-#{key}") %>
 <div class="wa-choice-toggle-group" data-wa-choice-row>
   <label class="wa-contextual-choice wa-choice-toggle">
     <% if multiple %>
-      <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}", class: "wa-choice-toggle__input",
+      <%= check_box_tag "option_ids[]", key, checked, id: input_id, class: "wa-choice-toggle__input",
             data: { wa_choice_kind: "concrete" } %>
     <% else %>
-      <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true,
+      <%= radio_button_tag :option_id, key, checked, id: input_id, required: true,
             class: "wa-choice-toggle__input", data: { wa_choice_kind: "concrete" } %>
     <% end %>
     <span class="wa-choice-toggle__track" aria-hidden="true"></span>

@@ -10,6 +10,7 @@ module Intake
     PREFIX = "context_v1_block_".freeze
     MAX_NOTE = 200
     CUSTOM_OPTION = "custom".freeze
+    EXCLUSIVE_OPTIONS = %w[unknown delegate custom].freeze
     class Invalid < StandardError; end
     class Stale < Invalid; end
 
@@ -123,7 +124,7 @@ module Intake
         values.uniq == values
       return values.one? unless item.fetch("mode") == "multiple"
 
-      values.one? || (values & %w[unknown delegate custom]).empty?
+      values.one? || (values & EXCLUSIVE_OPTIONS).empty?
     end
 
     def self.canonical_selection(item, values)

@@ -395,19 +395,22 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector ".wa-contextual-navigation", text: "Question 1 / 3"
     assert_selector "#contextual-decisions .wa-card-steps .wa-card-step[data-card-state=pending]", count: 3
     assert_selector "#contextual-decisions .wa-card-steps .wa-card-step[aria-current=step]", count: 1
-    assert_selector "#option_id_custom"
-    assert_selector "label.wa-contextual-choice:has(#option_id_custom) i.bi-pencil-square"
+    assert_selector "#option_id_custom", visible: :all
+    assert_selector "label.wa-choice-special:has(#option_id_custom) i.bi-pencil-square"
+    assert_selector "label.wa-choice-toggle:has(#option_id_retain) .wa-choice-toggle__track"
+    assert_no_selector "#contextual-decision-form [data-wa-choice-assessment]", visible: :all
+    assert_no_selector "#contextual-decision-form [data-wa-choice-group-target='bulk']", visible: :all
     assert_selector ".wa-contextual-navigation button[aria-label='Previous question'][disabled]"
     assert_no_selector "textarea[name='project_intake[goal]']"
     assert_no_selector "#contextual-decision-form input[type=radio]:checked"
     assert_no_selector "form[action='#{submit_client_request_path(intake)}']"
     assert_no_text draft.goal
-    choose "option_id_retain"
+    find("label.wa-choice-toggle:has(#option_id_retain)").click
     fill_in "note", with: "Unsaved fictional note"
     find("[data-contextual-navigation='next_question']").click
     assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='discard']"
     within("dialog.wa-confirm-dialog") { click_button "Keep editing" }
-    assert_checked_field "option_id_retain"
+    assert_checked_field "option_id_retain", visible: :all
     assert_field "note", with: "Unsaved fictional note"
 
     # Exercise actual Stimulus disconnect/reconnect while the native form is dirty.
@@ -432,7 +435,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
         waitFor(true, () => done(true))
       })
     JS
-    assert_checked_field "option_id_retain"
+    assert_checked_field "option_id_retain", visible: :all
     assert_field "note", with: "Unsaved fictional note"
     assert_equal 0, intake.intake_answers.count
     find("[data-contextual-navigation='next_question']").click
@@ -493,7 +496,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     find("#note").set("Short note")
     reduced = page.evaluate_script("parseFloat(document.querySelector('#note').style.height)")
     assert_operator reduced, :<, expanded
-    choose "option_id_retain"
+    find("label.wa-choice-toggle:has(#option_id_retain)").click
     assert_selector ".wa-contextual-choice:has(input:checked)"
     fill_in "note", with: "Duplicates with concurrent requests"
     click_button I18n.t("e2.save_draft")
@@ -525,16 +528,35 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     find("[data-contextual-navigation='next_question']").click
     assert_selector "#contextual-decision-form legend", text: "Staging access"
     assert_equal 1, intake.intake_answers.count
-    choose "option_id_delegate"
+    find("label.wa-choice-special:has(#option_id_delegate)").click
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "2 / 3", wait: 10
     assert_selector "#contextual-decision-form legend", text: "Which booking scenarios"
     assert_no_selector "#contextual-decision-form input[type=checkbox]:checked"
     within("#contextual-decision-form") do
-      check "option_ids_valid_booking"
-      check "option_ids_unknown"
-      assert_checked_field "option_ids_valid_booking"
-      assert_checked_field "option_ids_unknown"
+      assert_selector ".wa-choice-toggle", count: 4
+      assert_selector ".wa-choice-special-rail [data-wa-choice-group-target='bulk'][aria-pressed='false']"
+      find("label.wa-choice-toggle:has(#option_ids_valid_booking)").click
+      assert_checked_field "option_ids_valid_booking", visible: :all
+      assert_selector "[data-wa-choice-group-target='bulk'][aria-pressed='mixed']"
+      find("label.wa-choice-special:has(#option_ids_unknown)").click
+      assert_unchecked_field "option_ids_valid_booking", visible: :all
+      assert_checked_field "option_ids_unknown", visible: :all
+      find("[data-wa-choice-group-target='bulk']").click
+      assert_selector "[data-wa-choice-group-target='bulk'][aria-pressed='true']"
+      assert_unchecked_field "option_ids_unknown", visible: :all
+      assert_selector "input[data-wa-choice-kind='concrete']:checked", count: 4, visible: :all
+      find("[data-wa-choice-group-target='bulk']").click
+      assert_selector "[data-wa-choice-group-target='bulk'][aria-pressed='false']"
+      assert_no_selector "input[data-wa-choice-kind='concrete']:checked", visible: :all
+      find("label.wa-choice-special:has(#option_ids_delegate)").click
+      find("label.wa-choice-toggle:has(#option_ids_valid_booking)").click
+      assert_unchecked_field "option_ids_delegate", visible: :all
+      assert_equal 2, intake.intake_answers.count
+      assert_nil invitation.reload.submitted_at
+      # Deliberately bypass the native change event to exercise server rejection
+      # of a forged mixed sentinel/concrete submission, not normal UI behavior.
+      page.execute_script("document.querySelector('#option_ids_unknown').checked = true")
       values = page.evaluate_script("new FormData(document.querySelector('#contextual-decision-form')).getAll('option_ids[]')")
       assert_equal %w[unknown valid_booking], values.sort
       click_button I18n.t("e2.save_draft")
@@ -542,10 +564,11 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     assert_selector "#contextual-decisions [role=alert]", text: I18n.t("contextual_intake.invalid"), wait: 10
     assert_selector "[data-contextual-progress] strong", text: "2 / 3"
     assert_equal 2, intake.intake_answers.count
-    assert_checked_field "option_ids_valid_booking"
-    assert_checked_field "option_ids_unknown"
-    uncheck "option_ids_unknown"
-    check "option_ids_concurrent_booking"
+    assert_checked_field "option_ids_valid_booking", visible: :all
+    assert_checked_field "option_ids_unknown", visible: :all
+    find("label.wa-choice-special:has(#option_ids_unknown)").click
+    find("label.wa-choice-toggle:has(#option_ids_concurrent_booking)").click
+    assert_unchecked_field "option_ids_unknown", visible: :all
     click_button I18n.t("e2.save_draft")
     assert_selector "[data-contextual-progress] strong", text: "3 / 3", wait: 10
     assert_text "Duplicates with concurrent requests"
@@ -1079,7 +1102,7 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
       window.__contextualReturnProbe = { initial: snapshot(), events, snapshot, types, listener }
     JS
     find("[data-contextual-navigation='previous_question']").click
-    assert_checked_field "option_id_retain"
+    assert_checked_field "option_id_retain", visible: :all
   rescue Minitest::Assertion
     begin
       state = page.evaluate_script(<<~JS)
