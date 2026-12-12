@@ -124,10 +124,12 @@ module GuidedDiscovery
       state = candidate.fetch("proposed_state")
       raise Invalid, "Disposition cannot assert a value" if EMPTY_VALUE.include?(state) && !candidate["value"].nil?
       raise Invalid, "Disposition requires a reason" if DISPOSITIONS.include?(state) && !candidate["reason"]
-      # A legacy unknown/delegated answer is not positive evidence. It may
-      # only contribute to a candidate that explicitly preserves uncertainty.
-      unresolved = candidate.fetch("source_ids").any? { |id| %w[unknown delegate].include?(sources.fetch(id)["disposition"]) }
-      if !%w[unknown delegated].include?(state) && unresolved
+      # An unresolved answer cannot assert a fact or commercial agreement.
+      # Discussion is pending client agreement, not delegation or exclusion.
+      dispositions = candidate.fetch("source_ids").map { |id| sources.fetch(id)["disposition"] }
+      unresolved = (dispositions & Plan::UNRESOLVED).any?
+      if (!%w[unknown delegated].include?(state) && unresolved) ||
+          (dispositions.include?("discuss") && state != "unknown")
         raise Invalid, "Unresolved answer cannot support a declaration"
       end
     end

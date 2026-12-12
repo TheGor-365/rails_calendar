@@ -218,6 +218,9 @@ module OwnerIntelligence
       rows = context.fetch("answers")
       schema = contract ? typed_schema_for(rows) : schema_for(rows)
       system = contract ? TYPED_SYSTEM : SYSTEM
+      if rows.any? { |row| row.dig("answer", "disposition") == "discuss" }
+        system += "\nA discuss disposition is pending client agreement, not a fact, delegation, contact authorization or confirmed term. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
+      end
       binding = { "version" => VERSION, "packet_digest" => packet.fetch("digest"),
         "source_digest" => basis.fetch(:source_digest), "base_revision" => basis.fetch(:source_revision),
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
@@ -358,7 +361,7 @@ module OwnerIntelligence
       branches = []
       rows.group_by { |row| row.fetch("criterion_id") }.each do |criterion, group|
         field = group.first.fetch("field")
-        positive = group.reject { |row| %w[unknown delegate].include?(row.dig("answer", "disposition")) }
+        positive = group.reject { |row| GuidedDiscovery::Plan::UNRESOLVED.include?(row.dig("answer", "disposition")) }
         add = lambda do |states, value, why, sources|
           next if states.empty? || sources.empty?
           branches << { type: "object", additionalProperties: false,
@@ -367,7 +370,13 @@ module OwnerIntelligence
               proposed_state: { type: "string", enum: states }, value: value,
               reason: why, source_ids: source_schema(sources) } }
         end
-        add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
+        if group.any? { |row| row.dig("answer", "disposition") == "discuss" }
+          add.call(["unknown"], { type: "null" }, nullable_reason, group)
+          add.call(["delegated"], { type: "null" }, nullable_reason,
+            group.reject { |row| row.dig("answer", "disposition") == "discuss" })
+        else
+          add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
+        end
         dispositions = []
         dispositions << "excluded" if quality::DISPOSITIONS.include?(field)
         dispositions << "quote_only" if field == "pricing"
@@ -392,7 +401,7 @@ module OwnerIntelligence
         end
         add.call(["confirmed"], value, nullable_reason, positive)
       end
-      entities = rows.reject { |row| %w[unknown delegate].include?(row.dig("answer", "disposition")) }
+      entities = rows.reject { |row| GuidedDiscovery::Plan::UNRESOLVED.include?(row.dig("answer", "disposition")) }
         .select { |row| row["inventory_kind"] }.group_by { |row| row.fetch("inventory_kind") }
         .map do |kind, group|
           { type: "object", additionalProperties: false, required: %w[kind label source_ids],

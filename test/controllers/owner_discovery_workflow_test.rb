@@ -144,6 +144,24 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       get workflow(review: 1)
       assert_select ".wa-record-row__title", text: /#{id} · Which skills do you use/
       assert_select ".wa-record-row__meta", text: /Photography · Advanced/
+      current = @service.read.fetch("revision")
+      discussion = args.except(:assessments).merge(base_revision: current, option_ids: ["discuss"], note: "Agree scope first")
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        patch owner_discovery_answer_path, params: discussion.merge(option_ids: %w[O-1 discuss])
+        assert_response :unprocessable_entity
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        patch owner_discovery_answer_path, params: discussion
+        assert_redirected_to workflow
+      end
+      assert_equal ["discuss"], @service.read.dig("plan", "answers", id, "selected")
+      refute @service.read.dig("plan", "answers", id).key?("assessment")
+      get workflow(question_id: id)
+      assert_select "input[value=discuss][checked]"
+      assert_select "select[name='assessments[O-1]'][disabled]"
+      assert_select "textarea", text: "Agree scope first"
+      get workflow(review: 1)
+      assert_select ".wa-record-row__meta", text: /Discuss with client/
     end
   end
 

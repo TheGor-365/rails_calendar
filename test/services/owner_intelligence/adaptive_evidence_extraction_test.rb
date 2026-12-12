@@ -311,6 +311,24 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_equal ["Q-1"], entity.dig(:properties, :source_ids, :items, :enum)
   end
 
+  test "discussion source permits only unknown null candidates and no entities" do
+    rows = [{ "criterion_id" => "finance:pricing", "field" => "pricing",
+      "answer" => { "id" => "Q-1", "disposition" => "discuss" } }]
+    schema = @service.send(:typed_schema_for, rows)
+    branches = schema.dig(:properties, :candidates, :items, :anyOf)
+    assert_equal [["unknown"]], branches.map { |branch| branch.dig(:properties, :proposed_state, :enum) }
+    assert_equal "null", branches.sole.dig(:properties, :value, :type)
+    assert_equal 0, schema.dig(:properties, :entities, :maxItems)
+    rows << { "criterion_id" => "finance:pricing", "field" => "pricing",
+      "answer" => { "id" => "Q-2", "disposition" => "selected" } }
+    branches = @service.send(:typed_schema_for, rows).dig(:properties, :candidates, :items, :anyOf)
+    branches.each do |branch|
+      states = branch.dig(:properties, :proposed_state, :enum)
+      ids = branch.dig(:properties, :source_ids, :items, :enum)
+      assert_equal states == ["unknown"], ids.include?("Q-1")
+    end
+  end
+
   test "settled invalid legacy contract permits only one corrected exact development request" do
     basis = @discovery.adaptive_extraction_basis!(**args)
     old = @service.send(:prepare_basis, basis, contract: nil)

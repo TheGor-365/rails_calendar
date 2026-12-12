@@ -13,6 +13,8 @@ module GuidedDiscovery
     MAX_ID = 100
     MAX_NOTE = 200
     SPECIAL = %w[unknown delegate custom].freeze
+    ADAPTIVE_SPECIAL = (SPECIAL + ["discuss"]).freeze
+    UNRESOLVED = %w[unknown delegate discuss].freeze
     LOCALES = %w[en ru hy es].freeze
 
     def self.digest(value)
@@ -85,14 +87,19 @@ module GuidedDiscovery
     # Only an explicit saved answer counts as progress. A changed source
     # invalidates dependent cards transitively; unrelated answers survive.
     # The caller keeps the old immutable revision, including removed cards.
-    def self.answer(plan, question_id:, selected:, note:, assessments: nil)
+    def self.special_choices(card, adaptive: false)
+      adaptive && card["criterion_id"].is_a?(String) && !card["criterion_id"].empty? ? ADAPTIVE_SPECIAL : SPECIAL
+    end
+
+    def self.answer(plan, question_id:, selected:, note:, assessments: nil, adaptive: false)
       require_plan!(plan)
       card = plan.fetch("questions").find { |q| q.fetch("id") == question_id }
       raise Invalid, "Unknown question" unless card
-      allowed = card.fetch("options").map { |o| o.fetch("id") } + SPECIAL
+      special = special_choices(card, adaptive: adaptive)
+      allowed = card.fetch("options").map { |o| o.fetch("id") } + special
       unless selected.is_a?(Array) && selected.any? && selected.all? { |id| id.is_a?(String) && allowed.include?(id) } &&
           selected.uniq == selected && (card.fetch("multiple") || selected.one?) &&
-          (selected.one? || (selected & SPECIAL).empty?) &&
+          (selected.one? || (selected & special).empty?) &&
           note.is_a?(String) && note.valid_encoding? && note.length <= MAX_NOTE &&
           !note.match?(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/) &&
           (!selected.include?("custom") || !note.strip.empty?)

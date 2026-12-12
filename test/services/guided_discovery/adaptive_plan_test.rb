@@ -64,6 +64,38 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     assert_equal "next_action", projection(plan).dig("planning", "state")
   end
 
+  def test_discussion_is_adaptive_classified_unresolved_and_never_positive_evidence
+    original = Plan.start(legacy: legacy, locale: "en")
+    assert_raises(Plan::Invalid) { Plan.answer(original, question_id: "Q-1", selected: ["discuss"], note: "") }
+    plan = append(original, proposal(original))
+    card = plan.fetch("questions").last
+    id = card.fetch("id")
+    assert_raises(Plan::Invalid) { Plan.answer(plan, question_id: id, selected: %w[O-1 discuss], note: "") }
+    discussed = Plan.answer(plan, question_id: id, selected: ["discuss"], note: "Agree scope first")
+    assert_equal ["discuss"], discussed.dig("answers", id, "selected")
+    assert_equal 1, Plan.progress(discussed).fetch("unresolved")
+    assert_equal "discuss", sources(discussed).dig(id, "disposition")
+    assert_equal "client_discussion_pending", sources(discussed).dig(id, "status")
+    assert_empty sources(discussed).dig(id, "selected_labels")
+    assert_equal 0.0, projection(discussed).dig("quality", "quality_percent")
+    assert_equal discussed, Plan.answer(discussed, question_id: id, selected: ["discuss"], note: "Agree scope first")
+    error = assert_raises(GuidedDiscovery::EvidenceReview::Invalid) do
+      Plan.draft(discussed, candidates: [candidate(card.fetch("criterion_id"), ["Invented agreement"], [id])],
+        sources: sources(discussed), source_revision: 5, source_digest: DIGEST, revision_digest: "b" * 64)
+    end
+    assert_equal "Unresolved answer cannot support a declaration", error.message
+    assert_raises(Plan::Invalid) do
+      Plan.register(discussed, declarations: [{ "kind" => "skill", "label" => "Invented", "source_ids" => [id] }],
+        sources: sources(discussed))
+    end
+    corrected = Plan.answer(discussed, question_id: id, selected: ["O-1"], note: "")
+    assert_equal 0, Plan.progress(corrected).fetch("unresolved")
+    assert_equal "selected", sources(corrected).dig(id, "disposition")
+    refute_equal sources(discussed).dig(id, "digest"), sources(corrected).dig(id, "digest")
+    assert_equal ["discuss"], discussed.dig("answers", id, "selected")
+    refute plan.fetch("answers").key?(id)
+  end
+
   def test_explicit_review_and_revocation_preserve_other_facts
     plan = Plan.start(legacy: legacy, locale: "en")
     confirmed = accept(plan, [candidate("identity:activities", ["Portrait photography"], ["Q-1"]),

@@ -20,7 +20,7 @@ module GuidedDiscovery
     def self.legacy_sources(plan, source_digest:)
       require_plan!(plan)
       AnswerSources.build(plan: plan.slice("questions", "answers").merge("version" => Plan::VERSION),
-        source_digest: source_digest).to_h { |source| [source.fetch("id"), source] }
+        source_digest: source_digest, adaptive: true).to_h { |source| [source.fetch("id"), source] }
     end
 
     def self.progress(plan)
@@ -28,7 +28,7 @@ module GuidedDiscovery
       questions = plan.fetch("questions")
       answers = plan.fetch("answers")
       { "answered" => answers.size, "total" => questions.size, "remaining" => questions.size - answers.size,
-        "unresolved" => answers.values.count { |answer| (answer.fetch("selected") & Plan::SPECIAL).any? },
+        "unresolved" => answers.values.count { |answer| (answer.fetch("selected") & Plan::ADAPTIVE_SPECIAL).any? },
         "remaining_capacity" => nil, "capacity_exhausted" => false, "needs_followup" => true,
         "generation_complete" => false, "reviewable" => false,
         "next_question_id" => questions.find { |card| !answers.key?(card.fetch("id")) }&.fetch("id") }
@@ -88,7 +88,7 @@ module GuidedDiscovery
       # monotonic counter and do not use V1 completion/capacity fields.
       shim = plan.slice("locale", "questions", "answers").merge(
         "version" => Plan::VERSION, "next_id" => 1, "needs_followup" => false)
-      answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note, assessments: assessments)
+      answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note, assessments: assessments, adaptive: true)
       return plan if answered == shim
       retained_ids = answered.fetch("questions").map { |card| card.fetch("id") }
       invalidated_attempts = plan.fetch("questions").filter_map do |card|
@@ -328,7 +328,7 @@ module GuidedDiscovery
     def self.valid_source?(source)
       source.is_a?(Hash) && EvidenceReview::SOURCE_KINDS.include?(source["kind"]) &&
         source["active"] == true && source["digest"].is_a?(String) && Quality::SHA.match?(source["digest"]) &&
-        !%w[unknown delegate].include?(source["disposition"])
+        !Plan::UNRESOLVED.include?(source["disposition"])
     end
     private_class_method :valid_source?
   end
