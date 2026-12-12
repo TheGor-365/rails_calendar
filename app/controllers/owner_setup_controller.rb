@@ -167,10 +167,12 @@ class OwnerSetupController < ApplicationController
     if params.key?(:assessments)
       raw = params[:assessments]
       return head :unprocessable_entity unless command == :save_adaptive_answer! &&
-        raw.is_a?(ActionController::Parameters) && raw.size <= 5 &&
-        raw.keys.all? { |key| /\AO-[1-5]\z/.match?(key) } &&
-        raw.values.all? { |value| value.nil? || (value.is_a?(String) && value.length <= 32) }
-      assessments = raw.each_pair.to_h.transform_values { |value| value == "" ? nil : value }
+        raw.is_a?(ActionController::Parameters)
+      keys = raw.keys
+      return head :unprocessable_entity unless keys.size <= 5 &&
+        keys.all? { |key| /\AO-[1-5]\z/.match?(key) } &&
+        keys.all? { |key| raw[key].nil? || (raw[key].is_a?(String) && raw[key].length <= 32) }
+      assessments = keys.to_h { |key| [key, raw[key] == "" ? nil : raw[key]] }
       # No-op on old, unassessed answers: a displayed unset control alone is not an assessment.
       previous = current.dig("plan", "answers", permitted[:question_id], "assessment")
       # Validate keys even when every value is unset; don't silently accept forged choices.

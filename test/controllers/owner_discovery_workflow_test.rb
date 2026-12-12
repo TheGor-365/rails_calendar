@@ -122,6 +122,17 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_response :unprocessable_entity
         patch owner_discovery_answer_path, params: args.merge(option_ids: ["O-1"], assessments: { "O-2" => "basic" })
         assert_response :unprocessable_entity
+        [
+          "advanced",
+          { "O-1" => { "value" => "advanced" } },
+          { "O-1" => ["advanced"] },
+          { "O-1" => "a" * 33 },
+          { "O-6" => "advanced" },
+          (1..6).to_h { |number| ["O-#{number}", "basic"] }
+        ].each do |malformed|
+          patch owner_discovery_answer_path, params: args.merge(assessments: malformed)
+          assert_response :unprocessable_entity
+        end
       end
       assert_difference "ProfessionalDiscoveryRevision.count", 1 do
         patch owner_discovery_answer_path, params: args
