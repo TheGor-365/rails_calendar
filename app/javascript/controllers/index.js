@@ -113,3 +113,6 @@ application.register("wa-contextual-navigation", WaContextualNavigationControlle
 
 import WaDocumentDownloadController from "./wa_document_download_controller"
 application.register("wa-document-download", WaDocumentDownloadController)
+
+import WaChoiceGroupController from "./wa_choice_group_controller"
+application.register("wa-choice-group", WaChoiceGroupController)

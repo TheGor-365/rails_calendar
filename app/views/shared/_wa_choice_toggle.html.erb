@@ -1,0 +1,27 @@
+<%# Native control, one accessible row; the assessment remains a separate form field. %>
+<div class="wa-choice-toggle-group" data-wa-choice-row>
+  <label class="wa-contextual-choice wa-choice-toggle">
+    <% if multiple %>
+      <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}", class: "wa-choice-toggle__input",
+            data: { wa_choice_kind: "concrete" } %>
+    <% else %>
+      <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true,
+            class: "wa-choice-toggle__input", data: { wa_choice_kind: "concrete" } %>
+    <% end %>
+    <span class="wa-choice-toggle__track" aria-hidden="true"></span>
+    <span class="wa-choice-toggle__label"><%= label %></span>
+    <i class="bi bi-check2 wa-choice-toggle__check" aria-hidden="true"></i>
+  </label>
+  <% if dimension %>
+    <div class="wa-choice-toggle__assessment">
+      <div class="wa-choice-toggle__assessment-inner">
+        <% field_id = "discovery-assessment-#{key}"; scale = GuidedDiscovery::ChoiceAssessment::SCALES.fetch(dimension) %>
+        <%= label_tag field_id, t("wa_profile_discovery.assessment.#{dimension}"), class: "rc-field-label" %>
+        <%= select_tag "assessments[#{key}]", options_for_select(
+              [[t("wa_profile_discovery.assessment.unset"), ""]] + scale.map { |level| [t("wa_profile_discovery.assessment.levels.#{level}"), level] }, assessment_value.to_s),
+              id: field_id, class: "rc-input", disabled: !checked, data: { wa_choice_assessment: true },
+              aria: { label: "#{label}: #{t("wa_profile_discovery.assessment.#{dimension}")}" } %>
+      </div>
+    </div>
+  <% end %>
+</div>

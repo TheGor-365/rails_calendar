@@ -112,25 +112,38 @@
       </nav>
       <div class="ws-owner-question-panel">
         <%= form_with url: owner_discovery_answer_path, method: :patch, id: "contextual-decision-form",
-              class: "rc-form", data: { wa_redirect_path: owner_practice_path, wa_invalid_draft: (@discovery_attempt ? "true" : nil) } do %>
+              class: "rc-form", data: { controller: "wa-choice-group", action: "change->wa-choice-group#changed",
+                wa_redirect_path: owner_practice_path, wa_invalid_draft: (@discovery_attempt ? "true" : nil) } do %>
           <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
           <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
           <%= hidden_field_tag :question_id, card.fetch("id") %>
           <fieldset class="border-0 p-0 m-0">
             <legend class="h6 text-break"><%= card.fetch("text") %></legend>
-            <% if card.fetch("multiple") %><p class="rc-hint"><%= t("contextual_intake.multiple_hint") %></p><% end %>
+            <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
             <div class="d-grid gap-2">
-              <% choices = card.fetch("options") + GuidedDiscovery::Plan::SPECIAL.map { |key| { "id" => key, "label" => t("wa_profile_discovery.choices.#{key}") } } %>
-              <% choices.each do |choice| %>
+              <% card.fetch("options").each do |choice| %>
                 <% key = choice.fetch("id"); checked = Array(answer["selected"]).include?(key) %>
-                <label class="wa-contextual-choice">
+                <%= render "shared/wa_choice_toggle", key: key, label: choice.fetch("label"), checked: checked,
+                      multiple: card.fetch("multiple"), dimension: dimension, assessment_value: answer.dig("assessment", "values", key) %>
+              <% end %>
+            </div>
+            <div class="wa-action-rail wa-choice-special-rail mt-3" role="group" aria-label="<%= t("wa_profile_discovery.assessment.special_actions") %>">
+              <% if card.fetch("multiple") %>
+                <%= button_tag type: "button", class: "rc-action rc-action--quiet wa-choice-special", hidden: true,
+                      data: { wa_choice_group_target: "bulk", action: "wa-choice-group#bulk", select_label: t("wa_profile_discovery.assessment.select_all"), clear_label: t("wa_profile_discovery.assessment.clear_all") },
+                      aria: { pressed: false } do %>
+                  <%= rc_icon_label("check2-square", t("wa_profile_discovery.assessment.select_all")) %>
+                <% end %>
+              <% end %>
+              <% { "custom" => "pencil-square", "unknown" => "question-circle", "delegate" => "arrow-repeat" }.each do |key, icon| %>
+                <% checked = Array(answer["selected"]).include?(key) %>
+                <label class="rc-action rc-action--quiet wa-choice-special">
                   <% if card.fetch("multiple") %>
-                    <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}" %>
+                    <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}", class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
                   <% else %>
-                    <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true %>
+                    <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true, class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
                   <% end %>
-                  <% if key == "custom" %><i class="bi bi-pencil-square" aria-hidden="true"></i><% end %>
-                  <span><%= choice.fetch("label") %></span>
+                  <%= rc_icon_label(icon, t("wa_profile_discovery.choices.#{key}")) %>
                 </label>
               <% end %>
             </div>
@@ -169,8 +182,12 @@
           <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: card.fetch("id")), class: "wa-record-row",
                 aria: { current: ("step" if card == @discovery_question) } do %>
             <span class="wa-record-row__icon"><i class="bi bi-<%= saved ? ((saved.fetch("selected") & GuidedDiscovery::Plan::SPECIAL).any? ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i></span>
-            <span class="wa-record-row__title"><%= card.fetch("text") %><% if saved && saved["note"].present? %><small class="d-block text-break"><%= saved["note"] %></small><% end %></span>
-            <span class="wa-record-row__meta"><%= saved ? saved.fetch("selected").map { |id| labels[id] || t("wa_profile_discovery.choices.#{id}") }.join(" · ") : t("contextual_intake.unanswered") %></span>
+            <span class="wa-record-row__title"><%= card.fetch("id") %> · <%= card.fetch("text") %><% if saved && saved["note"].present? %><small class="d-block text-break wa-choice-saved-note"><%= saved["note"] %></small><% end %></span>
+            <span class="wa-record-row__meta"><%= saved ? saved.fetch("selected").map { |id|
+              label = labels[id] || t("wa_profile_discovery.choices.#{id}")
+              level = saved.dig("assessment", "values", id)
+              level ? "#{label} · #{t("wa_profile_discovery.assessment.levels.#{level}")}" : label
+            }.join(" · ") : t("contextual_intake.unanswered") %></span>
             <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
           <% end %>
         <% end %>

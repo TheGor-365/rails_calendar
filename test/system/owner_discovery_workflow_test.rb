@@ -189,6 +189,36 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "native toggle and bulk actions stay local until explicit save" do
+    page.current_window.resize_to(390, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector ".wa-choice-toggle", count: 2
+    within "#contextual-decision-form" do
+      check "Product catalog photos"
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='mixed']"
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Product catalog photos"
+      assert_checked_field "Portrait sessions"
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='true']"
+      find("label.wa-choice-special", text: "Not sure").click
+      assert_no_checked_field "Product catalog photos"
+      assert_no_checked_field "Portrait sessions"
+      assert_checked_field "Not sure", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Product catalog photos"
+      assert_checked_field "Portrait sessions"
+      assert_no_checked_field "Not sure", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_no_checked_field "Product catalog photos"
+      assert_no_checked_field "Portrait sessions"
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='false']"
+    end
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    assert_selector ".rc-mobile-dock--owner", count: 1
+  end
+
   test "direct mobile workflow retains one card and fits narrow width" do
     page.current_window.resize_to(390, 844)
     visit owner_practice_path(workflow: "profile_discovery")

@@ -160,9 +160,26 @@ class OwnerSetupController < ApplicationController
     return head :unprocessable_entity if permitted[:option_id].present? && permitted[:option_ids].present?
     selected = permitted[:option_id].present? ? [permitted[:option_id]] : Array(permitted[:option_ids]).reject(&:blank?)
     service = discovery_service
-    command = adaptive_discovery?(service.read) ? :save_adaptive_answer! : :save_answer!
-    service.public_send(command, source_digest: permitted[:source_digest],
-      base_revision: version, question_id: permitted[:question_id], selected: selected, note: permitted[:note].to_s)
+    current = service.read
+    command = adaptive_discovery?(current) ? :save_adaptive_answer! : :save_answer!
+    arguments = { source_digest: permitted[:source_digest], base_revision: version,
+      question_id: permitted[:question_id], selected: selected, note: permitted[:note].to_s }
+    if params.key?(:assessments)
+      raw = params[:assessments]
+      return head :unprocessable_entity unless command == :save_adaptive_answer! &&
+        raw.is_a?(ActionController::Parameters) && raw.size <= 5 &&
+        raw.keys.all? { |key| /\AO-[1-5]\z/.match?(key) } &&
+        raw.values.all? { |value| value.nil? || (value.is_a?(String) && value.length <= 32) }
+      assessments = raw.each_pair.to_h.transform_values { |value| value == "" ? nil : value }
+      # No-op on old, unassessed answers: a displayed unset control alone is not an assessment.
+      previous = current.dig("plan", "answers", permitted[:question_id], "assessment")
+      # Validate keys even when every value is unset; don't silently accept forged choices.
+      unless (assessments.keys - selected).empty?
+        raise OwnerIntelligence::ProfessionalDiscovery::Invalid, "Assessment outside selected choices"
+      end
+      arguments[:assessments] = assessments if previous || assessments.values.any? { |value| !value.nil? }
+    end
+    service.public_send(command, **arguments)
     redirect_to owner_practice_path(workflow: "profile_discovery"), status: :see_other,
       flash: { wa_dialog_outcome: "advance" }
   rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
@@ -175,6 +192,7 @@ class OwnerSetupController < ApplicationController
     params[:workflow] = "profile_discovery"
     load_discovery(question_id: permitted[:question_id])
     @discovery_attempt = { "selected" => selected || [], "note" => permitted[:note].to_s.first(GuidedDiscovery::Plan::MAX_NOTE) }
+    @discovery_attempt["assessment"] = { "values" => assessments } if assessments
     flash.now[:alert] = t("wa_profile_discovery.invalid_answer")
     render :practice, status: :unprocessable_entity
   end

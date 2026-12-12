@@ -1,5 +1,21 @@
 ru:
   wa_profile_discovery:
+    assessment:
+      proficiency: "Уровень владения"
+      applicability: "Применимость"
+      unset: "Не оценено"
+      select_all: "Все"
+      clear_all: "Снять все"
+      special_actions: "Дополнительные ответы"
+      levels:
+        learning: "Изучаю"
+        basic: "Базовый"
+        independent: "Самостоятельно"
+        advanced: "Продвинутый"
+        specialist: "Экспертный"
+        low: "Низкая"
+        medium: "Средняя"
+        high: "Высокая"
     dev_uncapped: "Development: без внутренних лимитов"
     dev_spend: "Учтённые расходы: $%{spent} · Development без внутренних лимитов"
     candidates:
@@ -302,6 +318,22 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    assessment:
+      proficiency: "Proficiency"
+      applicability: "Applicability"
+      unset: "Not assessed"
+      select_all: "Select all"
+      clear_all: "Clear all"
+      special_actions: "Additional answers"
+      levels:
+        learning: "Learning"
+        basic: "Basic"
+        independent: "Independent"
+        advanced: "Advanced"
+        specialist: "Specialist"
+        low: "Low"
+        medium: "Medium"
+        high: "High"
     dev_uncapped: "Development: no internal caps"
     dev_spend: "Recorded spending: $%{spent} · Development without internal caps"
     candidates:
@@ -604,6 +636,22 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    assessment:
+      proficiency: "Տիրապետման մակարդակ"
+      applicability: "Կիրառելիություն"
+      unset: "Չգնահատված"
+      select_all: "Ընտրել բոլորը"
+      clear_all: "Մաքրել բոլորը"
+      special_actions: "Լրացուցիչ պատասխաններ"
+      levels:
+        learning: "Սովորում եմ"
+        basic: "Հիմնական"
+        independent: "Ինքնուրույն"
+        advanced: "Առաջադեմ"
+        specialist: "Մասնագետ"
+        low: "Ցածր"
+        medium: "Միջին"
+        high: "Բարձր"
     dev_uncapped: "Development՝ առանց ներքին սահմանաչափերի"
     dev_spend: "Գրանցված ծախսեր՝ $%{spent} · Development առանց ներքին սահմանաչափերի"
     candidates:
@@ -906,6 +954,22 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    assessment:
+      proficiency: "Dominio"
+      applicability: "Aplicabilidad"
+      unset: "Sin evaluar"
+      select_all: "Seleccionar todo"
+      clear_all: "Desmarcar todo"
+      special_actions: "Respuestas adicionales"
+      levels:
+        learning: "Aprendiendo"
+        basic: "Básico"
+        independent: "Independiente"
+        advanced: "Avanzado"
+        specialist: "Especialista"
+        low: "Baja"
+        medium: "Media"
+        high: "Alta"
     dev_uncapped: "Development: sin límites internos"
     dev_spend: "Gasto registrado: $%{spent} · Development sin límites internos"
     candidates:

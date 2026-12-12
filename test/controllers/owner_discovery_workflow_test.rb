@@ -41,7 +41,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_select "header .wa-action-rail", count: 1
         assert_select "header .wa-action-rail a[href='#{owner_capabilities_path}']", text: I18n.t("wa_profile_discovery.capabilities_action", locale: lang)
         assert_select "header h1", text: I18n.t("wa_profile_discovery.title", locale: lang)
-        assert_select "#wa-profile-discovery .wa-action-rail", count: 2
+        assert_select "#wa-profile-discovery .wa-action-rail:not(.wa-choice-special-rail)", count: 2
+        assert_select "#wa-profile-discovery .wa-choice-special-rail", count: 1
         get workflow(history: 1)
         assert_response :success
         assert_select "header h1", text: I18n.t("wa_profile_discovery.history", locale: lang)
@@ -94,6 +95,44 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       get workflow(review: 1)
       assert_select "#contextual-decision-form", count: 0
       assert_select ".wa-record-row", count: 2
+    end
+  end
+
+  test "adaptive assessment controls save and reopen only selected valid values without AI" do
+    login(@owner)
+    row = @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: @source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: @source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Photography", "Retouching"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    args = answer(base_revision: row.version, question_id: id, option_ids: %w[O-1 O-2], assessments: { "O-1" => "advanced", "O-2" => "" })
+    assert_no_difference "AiSpendEntry.count" do
+      get workflow(question_id: id)
+      assert_response :success
+      assert_select "select[name='assessments[O-1]'][disabled]"
+      assert_select ".wa-choice-toggle", count: 2
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        patch owner_discovery_answer_path, params: args.merge(assessments: { "O-1" => "high" })
+        assert_response :unprocessable_entity
+        patch owner_discovery_answer_path, params: args.merge(option_ids: ["O-1"], assessments: { "O-2" => "basic" })
+        assert_response :unprocessable_entity
+      end
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        patch owner_discovery_answer_path, params: args
+        assert_redirected_to workflow
+      end
+      get workflow(question_id: id)
+      assert_select "select[name='assessments[O-1]'] option[value='advanced'][selected]"
+      assert_select "select[name='assessments[O-2]'] option[value=''][selected]"
+      get workflow(review: 1)
+      assert_select ".wa-record-row__title", text: /#{id} · Which skills do you use/
+      assert_select ".wa-record-row__meta", text: /Photography · Advanced/
     end
   end
 
