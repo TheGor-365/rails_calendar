@@ -435,10 +435,12 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector "#wa-profile-discovery:not(.ws-owner-data-panel)"
     assert_selector ".wa-discovery-review-index"
     assert_selector "label.wa-contextual-note__label", text: I18n.t("contextual_intake.custom_or_note")
-    assert_selector ".wa-choice-toggle__input[type='checkbox']", count: 3
-    assert_no_selector ".wa-choice-toggle__input[type='radio']"
-    assert_selector ".wa-choice-special__input[type='checkbox']", count: 4
-    assert_no_selector ".wa-choice-special__input[type='radio']"
+    assert_selector "label.wa-choice-toggle", count: 3
+    assert_selector ".wa-choice-toggle__input[type='checkbox']", count: 3, visible: :all
+    assert_no_selector ".wa-choice-toggle__input[type='radio']", visible: :all
+    assert_selector "label.wa-choice-special", count: 4
+    assert_selector ".wa-choice-special__input[type='checkbox']", count: 4, visible: :all
+    assert_no_selector ".wa-choice-special__input[type='radio']", visible: :all
     assert_selector "button[data-wa-choice-group-target='bulk']:not([hidden])"
     assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
     assert_selector "select#discovery-assessment-O-1:disabled", visible: :all
