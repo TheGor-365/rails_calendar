@@ -40,8 +40,9 @@ module GuidedDiscovery
         raise Invalid, "Duplicate option identity" unless option_ids.uniq == option_ids && (option_ids & Plan::ADAPTIVE_SPECIAL).empty?
         labels = card.fetch("options").to_h { |option| [option.fetch("id"), option.fetch("label")] }
         selected = answer.fetch("selected")
+        multiple = adaptive ? ChoiceCardinality.multiple?(card) : card["multiple"] == true
         unless selected.any? && selected.uniq == selected && (selected - (option_ids + special_choices)).empty? &&
-            (selected.one? || (selected & special_choices).empty?) && (card["multiple"] == true || selected.one?) &&
+            (selected.one? || (selected & special_choices).empty?) && (multiple || selected.one?) &&
             (!selected.include?("custom") || !answer.fetch("note").strip.empty?)
           raise Invalid, "Invalid saved selection"
         end

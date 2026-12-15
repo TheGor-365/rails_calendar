@@ -146,9 +146,11 @@ class ChoiceAssessmentTest < Minitest::Test
     assessment = answered.dig("answers", "Q-1", "assessment")
     assert_equal "applicability", assessment.fetch("dimension")
     assert_equal({ "O-1" => "high", "O-2" => nil }, assessment.fetch("values"))
-    projected = Sources.build(plan: answered, source_digest: DIGEST).first.fetch("choice_assessments")
+    source = Sources.build(plan: answered, source_digest: DIGEST, adaptive: true).first
+    projected = source.fetch("choice_assessments")
     assert_equal ["applicability"], projected.map { |row| row.fetch("dimension") }.uniq
     assert_equal ["owner_self_report"], projected.map { |row| row.fetch("provenance") }.uniq
+    assert_equal ["high", nil], projected.map { |row| row.fetch("value") }
   end
 
 end
