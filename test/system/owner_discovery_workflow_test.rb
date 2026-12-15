@@ -513,7 +513,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       find("button[type=submit]").click
     end
 
-    assert_equal 200, page.status_code, page.text
+    assert_no_text I18n.t("wa_profile_discovery.invalid_answer")
+    assert_no_selector "#contextual-decision-form"
     saved = @service.read
     assert_equal row.version + 2, saved.fetch("revision")
     answer = saved.dig("plan", "answers", id)
