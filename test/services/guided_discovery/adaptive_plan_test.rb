@@ -52,6 +52,32 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     Plan.append(plan, proposal: batch, sources: sources(plan), source_revision: 5, source_digest: DIGEST)
   end
 
+
+
+  def test_typed_capability_cardinality_and_conditions_survive_adaptive_plan_answer
+    adaptive = Plan.start(legacy: legacy, locale: "en")
+    service_id = "E-#{'e' * 64}"
+    attempt_key = "f" * 64
+    id = "Q-#{adaptive.fetch("next_id")}"
+    card = {
+      "id" => id, "criterion_id" => "services:service:#{service_id}:capability_refs",
+      "attempt_key" => attempt_key, "text" => "Which capabilities belong to this service?",
+      "multiple" => false,
+      "options" => [{ "id" => "O-1", "label" => "Rails" }, { "id" => "O-2", "label" => "Vue" }],
+      "source_ids" => [], "answer_sources" => {}
+    }
+    adaptive = adaptive.merge("questions" => adaptive.fetch("questions") + [card],
+      "next_id" => adaptive.fetch("next_id") + 1, "attempted_keys" => [attempt_key])
+
+    answered = Plan.answer(adaptive, question_id: id, selected: %w[O-1 O-2], note: "",
+      conditions: { "O-1" => "Requires client-provided assets", "O-2" => "Requires API access" })
+
+    assert_equal false, answered.fetch("questions").last.fetch("multiple")
+    assert_equal %w[O-1 O-2], answered.dig("answers", id, "selected")
+    assert_equal({ "O-1" => "Requires client-provided assets", "O-2" => "Requires API access" },
+      answered.dig("answers", id, "conditions", "values"))
+  end
+
   def test_transition_preserves_legacy_and_never_confirms_automatically
     old = legacy.merge("generation_complete" => true)
     plan = Plan.start(legacy: old, locale: "en")

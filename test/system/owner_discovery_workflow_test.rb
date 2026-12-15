@@ -33,6 +33,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       "source_ids" => [], "answer_sources" => {}
     }
     payload.fetch("questions") << card
+    payload["attempted_keys"] = (payload.fetch("attempted_keys") + [card.fetch("attempt_key")]).uniq
     payload["next_id"] = payload.fetch("next_id") + 1
     version = current.fetch("revision") + 1
     source_digest = current.fetch("source_digest")
@@ -490,6 +491,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within "#contextual-decision-form" do
       find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
       find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+      assert_checked_field "Full cycle from design to deployment", visible: :all
       assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
       assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
       assert_selector "select#discovery-assessment-O-2:not([disabled])", visible: :all
@@ -510,7 +513,9 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       find("button[type=submit]").click
     end
 
+    assert_equal 200, page.status_code, page.text
     saved = @service.read
+    assert_equal row.version + 2, saved.fetch("revision")
     answer = saved.dig("plan", "answers", id)
     assert_equal %w[O-1 O-2], answer.fetch("selected")
     assert_equal({ "O-1" => "If the client provides assets", "O-2" => "If the API access is available" },
