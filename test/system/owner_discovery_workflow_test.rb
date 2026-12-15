@@ -442,7 +442,6 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector ".wa-choice-special__input[type='checkbox']", count: 4, visible: :all
     assert_no_selector ".wa-choice-special__input[type='radio']", visible: :all
     assert_selector "button[data-wa-choice-group-target='bulk']:not([hidden])"
-    assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
     assert_selector "select#discovery-assessment-O-1:disabled", visible: :all
 
     desktop_rail = page.evaluate_script(<<~JS)
@@ -491,6 +490,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within "#contextual-decision-form" do
       find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
       find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
       assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
       assert_selector "select#discovery-assessment-O-2:not([disabled])", visible: :all
       find("label.wa-choice-special", text: "Not sure", exact_text: true).click
