@@ -142,7 +142,7 @@
               <% icons.select { |key, _| special.include?(key) }.each do |key, icon| %>
                 <% checked = Array(answer["selected"]).include?(key) %>
                 <label class="rc-action rc-action--quiet rc-action--iconlabel wa-choice-special">
-                  <% if card.fetch("multiple") %>
+                  <% if multiple %>
                     <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}", class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
                   <% else %>
                     <%= radio_button_tag :option_id, key, checked, id: "discovery-#{key}", required: true, class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
