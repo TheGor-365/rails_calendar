@@ -120,7 +120,7 @@
           <fieldset class="border-0 p-0 m-0">
             <legend class="h6 text-break"><%= card.fetch("text") %></legend>
             <% multiple = @discovery_adaptive ? GuidedDiscovery::ChoiceCardinality.multiple?(card) : card.fetch("multiple") %>
-      <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
+            <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
             <div class="d-grid gap-2">
               <% card.fetch("options").each do |choice| %>
                 <% key = choice.fetch("id"); checked = Array(answer["selected"]).include?(key) %>

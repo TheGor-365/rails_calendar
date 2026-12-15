@@ -138,10 +138,14 @@ class ChoiceAssessmentTest < Minitest::Test
         "options" => ["Rails", "Vue"], "source_ids" => [] }
     ] }, source_ids: [])
     plan.fetch("questions").first["criterion_id"] = "services:service:#{service_id}:capability_refs"
-    answered = Plan.answer(plan, question_id: "Q-1", selected: %w[O-1 O-2], note: "", adaptive: true)
+    unset = Plan.answer(plan, question_id: "Q-1", selected: %w[O-1 O-2], note: "", adaptive: true)
+    refute unset.dig("answers", "Q-1").key?("assessment"),
+      "an unset self-assessment must not be fabricated or persisted"
+    answered = Plan.answer(unset, question_id: "Q-1", selected: %w[O-1 O-2], note: "",
+      assessments: { "O-1" => "high" }, adaptive: true)
     assessment = answered.dig("answers", "Q-1", "assessment")
     assert_equal "applicability", assessment.fetch("dimension")
-    assert_equal({ "O-1" => nil, "O-2" => nil }, assessment.fetch("values"))
+    assert_equal({ "O-1" => "high", "O-2" => nil }, assessment.fetch("values"))
     projected = Sources.build(plan: answered, source_digest: DIGEST).first.fetch("choice_assessments")
     assert_equal ["applicability"], projected.map { |row| row.fetch("dimension") }.uniq
     assert_equal ["owner_self_report"], projected.map { |row| row.fetch("provenance") }.uniq
