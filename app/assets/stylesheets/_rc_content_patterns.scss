@@ -701,7 +701,11 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 .wa-choice-toggle__assessment-inner > .rc-field-label { display: block; margin: .5rem 0 .25rem; }
 .wa-choice-toggle__assessment-inner > .rc-input,
 .wa-choice-toggle__assessment-inner > .rc-select { margin-bottom: .35rem; }
-.wa-choice-special-rail.wa-action-rail { flex-wrap: nowrap; overflow-x: auto; align-items: stretch; }
+.wa-choice-special-rail.wa-action-rail { flex-wrap: nowrap; align-items: stretch; }
+.wa-owner-contextual-review .wa-contextual-note__label {
+  color: var(--ws-muted); font-size: .72rem; font-weight: 500; letter-spacing: 0;
+  margin-bottom: .35rem;
+}
 .wa-choice-special { position: relative; min-height: 44px; cursor: pointer; }
 .wa-choice-special[hidden] { display: none !important; }
 .wa-choice-special__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }

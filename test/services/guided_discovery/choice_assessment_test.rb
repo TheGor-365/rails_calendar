@@ -108,8 +108,12 @@ class ChoiceAssessmentTest < Minitest::Test
   def test_confidence_criterion_policy_keeps_existing_scales_and_unclassified_cards
     policy = GuidedDiscovery::ChoiceAssessment
     assert_equal "confidence", policy.dimension({ "criterion_id" => "identity:specializations", "multiple" => true })
-    assert_nil policy.dimension({ "criterion_id" => "identity:professions", "multiple" => false })
+    assert_equal "confidence", policy.dimension({ "criterion_id" => "identity:professions", "multiple" => false })
     assert_nil policy.dimension({ "criterion_id" => "finance:payment", "multiple" => true })
+    service_id = "E-#{'c' * 64}"
+    assert_equal "applicability", policy.dimension({
+      "criterion_id" => "services:service:#{service_id}:capability_refs", "multiple" => false
+    })
     assert_nil policy.dimension({ "multiple" => true })
     assert_equal policy::VERSION, assessment(save(fixture, assessments: { "O-1" => "basic" })).fetch("version")
   end
@@ -126,4 +130,21 @@ class ChoiceAssessmentTest < Minitest::Test
     assert_equal "basic", assessment(plan).dig("values", "O-1")
     assert_equal "advanced", assessment(corrected).dig("values", "O-1")
   end
+
+  def test_capability_refs_applicability_assessment_is_per_selected_skill_and_unset_by_default
+    service_id = "E-#{'d' * 64}"
+    plan = Plan.append(Plan.empty(locale: "en"), proposal: { "questions" => [
+      { "text" => "Which capabilities belong to this service?", "multiple" => false,
+        "options" => ["Rails", "Vue"], "source_ids" => [] }
+    ] }, source_ids: [])
+    plan.fetch("questions").first["criterion_id"] = "services:service:#{service_id}:capability_refs"
+    answered = Plan.answer(plan, question_id: "Q-1", selected: %w[O-1 O-2], note: "", adaptive: true)
+    assessment = answered.dig("answers", "Q-1", "assessment")
+    assert_equal "applicability", assessment.fetch("dimension")
+    assert_equal({ "O-1" => nil, "O-2" => nil }, assessment.fetch("values"))
+    projected = Sources.build(plan: answered, source_digest: DIGEST).first.fetch("choice_assessments")
+    assert_equal ["applicability"], projected.map { |row| row.fetch("dimension") }.uniq
+    assert_equal ["owner_self_report"], projected.map { |row| row.fetch("provenance") }.uniq
+  end
+
 end

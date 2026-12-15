@@ -22,6 +22,27 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_current_path workspace_path
   end
 
+  def append_legacy_adaptive_card!(criterion_id:, multiple:, text:, options:)
+    current = @service.read
+    payload = current.fetch("plan").deep_dup
+    id = "Q-#{payload.fetch("next_id")}"
+    card = {
+      "id" => id, "criterion_id" => criterion_id, "attempt_key" => "f" * 64,
+      "text" => text, "multiple" => multiple,
+      "options" => options.each_with_index.map { |label, index| { "id" => "O-#{index + 1}", "label" => label } },
+      "source_ids" => [], "answer_sources" => {}
+    }
+    payload.fetch("questions") << card
+    payload["next_id"] = payload.fetch("next_id") + 1
+    version = current.fetch("revision") + 1
+    source_digest = current.fetch("source_digest")
+    digest = GuidedDiscovery::Plan.digest([@profile.id, @owner.id, version, source_digest, payload])
+    @profile.professional_discovery_revisions.create!(
+      author: @owner, version: version, source_digest: source_digest, payload: payload, digest: digest
+    )
+    id
+  end
+
   test "saved answer advances in the existing modal and keeps local step history" do
     visit owner_cabinet_path
     find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
@@ -393,4 +414,118 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector "input[name=question_id][value='Q-2']", visible: :all
     assert_selector "[role=progressbar][aria-valuenow='1']"
   end
+
+  test "typed service capability refs render as multi-select and preserve per-choice state" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version,
+      locale: "en", confirmation: true)
+    service_id = "E-#{'d' * 64}"
+    criterion = "services:service:#{service_id}:capability_refs"
+    id = append_legacy_adaptive_card!(criterion_id: criterion, multiple: false,
+      text: "Which capabilities belong to this service?",
+      options: ["Ruby on Rails + Vue.js/Capacitor", "Full cycle from design to deployment", "AI and API integration"])
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+
+    page.current_window.resize_to(1280, 900)
+    visit route
+    assert_selector "#wa-profile-discovery:not(.ws-owner-data-panel)"
+    assert_selector ".wa-discovery-review-index"
+    assert_selector "label.wa-contextual-note__label", text: I18n.t("contextual_intake.custom_or_note")
+    assert_selector ".wa-choice-toggle__input[type='checkbox']", count: 3
+    assert_no_selector ".wa-choice-toggle__input[type='radio']"
+    assert_selector ".wa-choice-special__input[type='checkbox']", count: 4
+    assert_no_selector ".wa-choice-special__input[type='radio']"
+    assert_selector "button[data-wa-choice-group-target='bulk']:not([hidden])"
+    assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
+    assert_selector "select#discovery-assessment-O-1:disabled", visible: :all
+
+    desktop_rail = page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail");
+        const actions = [...rail.querySelectorAll(".wa-choice-special:not([hidden])")];
+        return getComputedStyle(rail).overflowX === "visible" &&
+          getComputedStyle(rail).flexWrap === "nowrap" &&
+          actions.length >= 4 &&
+          actions.every(action => {
+            const style = getComputedStyle(action);
+            const icon = action.querySelector(".bi");
+            const label = action.querySelector(".rc-action-label");
+            return style.flexDirection === "column" && icon && label &&
+              icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
+          });
+      })()
+    JS
+    assert desktop_rail, "desktop special actions use one icon-above-caption rail"
+    find(".wa-choice-special:not([hidden])", match: :first).hover
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail").getBoundingClientRect();
+        const action = document.querySelector(".wa-choice-special:not([hidden])").getBoundingClientRect();
+        return action.top >= rail.top - 1 && action.bottom <= rail.bottom + 1;
+      })()
+    JS
+    label_weight = page.evaluate_script("parseInt(getComputedStyle(document.querySelector('.wa-contextual-note__label')).fontWeight, 10)")
+    assert_operator label_weight, :<=, 500
+    review_margin = page.evaluate_script("parseFloat(getComputedStyle(document.querySelector('.wa-discovery-review-index')).marginTop)")
+    assert_operator review_margin, :>=, 24
+
+    page.current_window.resize_to(320, 844)
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail");
+        const style = getComputedStyle(rail);
+        return style.overflowX === "auto" &&
+          parseFloat(style.paddingTop) >= 6 &&
+          parseFloat(style.paddingBottom) >= 10 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1;
+      })()
+    JS
+    assert_selector ".rc-mobile-dock--owner", count: 1
+
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
+      assert_selector "select#discovery-assessment-O-2:not([disabled])", visible: :all
+      find("label.wa-choice-special", text: "Not sure", exact_text: true).click
+      assert_no_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+      assert_no_checked_field "Full cycle from design to deployment", visible: :all
+      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+        fill_in "discovery-condition-O-1", with: "If the client provides assets"
+      end
+      within(".wa-choice-toggle-group:has(#discovery-O-2)") do
+        find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+        fill_in "discovery-condition-O-2", with: "If the API access is available"
+      end
+      assert_equal row.version + 1, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+
+    saved = @service.read
+    answer = saved.dig("plan", "answers", id)
+    assert_equal %w[O-1 O-2], answer.fetch("selected")
+    assert_equal({ "O-1" => "If the client provides assets", "O-2" => "If the API access is available" },
+      answer.dig("conditions", "values"))
+    assert_equal false, saved.dig("plan", "questions").find { |card| card.fetch("id") == id }.fetch("multiple"),
+      "editing must not rewrite the immutable historical card flag"
+    assert_equal row.version + 2, saved.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+
+    visit route
+    assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+    assert_checked_field "Full cycle from design to deployment", visible: :all
+    assert_field "discovery-condition-O-1", with: "If the client provides assets"
+    assert_field "discovery-condition-O-2", with: "If the API access is available"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
 end
+

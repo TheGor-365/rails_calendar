@@ -133,3 +133,25 @@
 @media (max-width: 767.98px) {
   .app-shell .wa-action-rail:has(> .rc-action:first-child:nth-last-child(2)):has(> .rc-action:last-child) > .rc-action { min-height: 56px; }
 }
+
+
+// White Atlas V2.17: keep special actions on one rail without clipping their
+// hover/focus lift. Desktop has room for the full set; narrow screens scroll
+// this rail locally with vertical breathing room inside the scrollport.
+.wa-choice-special-rail.wa-action-rail {
+  flex-wrap: nowrap;
+  overflow: visible;
+  align-items: stretch;
+  padding: .35rem .25rem .55rem;
+}
+@media (max-width: 767.98px) {
+  .wa-choice-special-rail.wa-action-rail {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: .3rem;
+    padding: .45rem .3rem .7rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ws-teal) var(--ws-teal-wash);
+  }
+}

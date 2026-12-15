@@ -1,5 +1,6 @@
 require "digest"
 require "json"
+require_relative "choice_cardinality"
 require_relative "choice_assessment"
 require_relative "choice_condition"
 
@@ -99,8 +100,9 @@ module GuidedDiscovery
       raise Invalid, "Unknown question" unless card
       special = special_choices(card, adaptive: adaptive)
       allowed = card.fetch("options").map { |o| o.fetch("id") } + special
+      multiple = adaptive ? ChoiceCardinality.multiple?(card) : card.fetch("multiple")
       unless selected.is_a?(Array) && selected.any? && selected.all? { |id| id.is_a?(String) && allowed.include?(id) } &&
-          selected.uniq == selected && (card.fetch("multiple") || selected.one?) &&
+          selected.uniq == selected && (multiple || selected.one?) &&
           (selected.one? || (selected & special).empty?) &&
           note.is_a?(String) && note.valid_encoding? && note.length <= MAX_NOTE &&
           !note.match?(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/) &&

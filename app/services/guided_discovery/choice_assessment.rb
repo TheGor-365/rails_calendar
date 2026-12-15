@@ -1,3 +1,5 @@
+require_relative "choice_cardinality"
+
 module GuidedDiscovery
   # Server-owned, versioned assessment policy. Owner self-report is neither
   # verified competence nor evidence nor a confirmed quality score.
@@ -13,13 +15,14 @@ module GuidedDiscovery
     }.freeze
 
     def self.dimension(card)
-      return nil unless card["multiple"] == true
+      return nil unless ChoiceCardinality.multiple?(card)
       criterion = card["criterion_id"]
       # Occupational identity is a self-description, not a measure of ability.
       # Do not grade unrelated scalar, commercial or unclassified decisions.
       return "confidence" if %w[identity:professions identity:specializations].include?(criterion)
       return "proficiency" if %w[hard_skills:skill_inventory methods:tools].include?(criterion)
       return "applicability" if %w[identity:activities services:outcomes services:service_inventory].include?(criterion) ||
+        ChoiceCardinality.field_for_criterion(criterion) == "capability_refs" ||
         (criterion.is_a?(String) && /\Ahard_skills:skill:[a-zA-Z0-9_-]+:methods\z/.match?(criterion))
       nil
     end

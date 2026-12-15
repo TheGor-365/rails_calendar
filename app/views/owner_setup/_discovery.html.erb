@@ -1,4 +1,4 @@
-<section class="ws-owner-data-panel wa-owner-contextual-review mb-3" id="wa-profile-discovery"
+<section class="wa-owner-contextual-review mb-3" id="wa-profile-discovery"
          aria-labelledby="wa-profile-discovery-title" data-controller="wa-contextual-navigation">
   <div class="ws-owner-data-head">
     <span class="ws-owner-data-icon"><i class="bi bi-stars" aria-hidden="true"></i></span>
@@ -119,18 +119,19 @@
           <%= hidden_field_tag :question_id, card.fetch("id") %>
           <fieldset class="border-0 p-0 m-0">
             <legend class="h6 text-break"><%= card.fetch("text") %></legend>
-            <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
+            <% multiple = @discovery_adaptive ? GuidedDiscovery::ChoiceCardinality.multiple?(card) : card.fetch("multiple") %>
+      <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
             <div class="d-grid gap-2">
               <% card.fetch("options").each do |choice| %>
                 <% key = choice.fetch("id"); checked = Array(answer["selected"]).include?(key) %>
                 <%= render "shared/wa_choice_toggle", key: key, label: choice.fetch("label"), checked: checked,
-                      multiple: card.fetch("multiple"), dimension: dimension, assessment_value: answer.dig("assessment", "values", key),
+                      multiple: multiple, dimension: dimension, assessment_value: answer.dig("assessment", "values", key),
                       conditional: GuidedDiscovery::ChoiceCondition.applicable?(card, adaptive: @discovery_adaptive), condition_value: answer.dig("conditions", "values", key) %>
               <% end %>
             </div>
             <div class="wa-action-rail wa-choice-special-rail mt-3" role="group" aria-label="<%= t("wa_profile_discovery.assessment.special_actions") %>">
-              <% if card.fetch("multiple") %>
-                <%= button_tag type: "button", class: "rc-action rc-action--quiet wa-choice-special", hidden: true,
+              <% if multiple %>
+                <%= button_tag type: "button", class: "rc-action rc-action--quiet rc-action--iconlabel wa-choice-special", hidden: true,
                       data: { wa_choice_group_target: "bulk", action: "wa-choice-group#bulk", select_label: t("wa_profile_discovery.assessment.select_all"), clear_label: t("wa_profile_discovery.assessment.clear_all") },
                       aria: { pressed: false } do %>
                   <%= rc_icon_label("check2-square", t("wa_profile_discovery.assessment.select_all")) %>
@@ -140,7 +141,7 @@
               <% special = GuidedDiscovery::Plan.special_choices(card, adaptive: @discovery_adaptive) %>
               <% icons.select { |key, _| special.include?(key) }.each do |key, icon| %>
                 <% checked = Array(answer["selected"]).include?(key) %>
-                <label class="rc-action rc-action--quiet wa-choice-special">
+                <label class="rc-action rc-action--quiet rc-action--iconlabel wa-choice-special">
                   <% if card.fetch("multiple") %>
                     <%= check_box_tag "option_ids[]", key, checked, id: "discovery-#{key}", class: "wa-choice-special__input", data: { wa_choice_kind: "sentinel" } %>
                   <% else %>
@@ -151,7 +152,7 @@
               <% end %>
             </div>
             <div class="rc-field mt-3">
-              <%= label_tag :note, t("contextual_intake.custom_or_note"), class: "rc-field-label" %>
+              <%= label_tag :note, t("contextual_intake.custom_or_note"), class: "rc-field-label wa-contextual-note__label" %>
               <div class="wa-contextual-note">
                 <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                 <%= text_area_tag :note, answer["note"], rows: 1, maxlength: GuidedDiscovery::Plan::MAX_NOTE,
@@ -177,7 +178,7 @@
         <%= link_to rc_icon_label("arrow-right-circle", t("contextual_intake.resume")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--primary" %>
       <% end %>
     <% end %>
-    <details class="ws-owner-details mt-3" data-controller="wa-accordion" <%= "open" unless @discovery_question || @discovery_inventory_group || @discovery_evidence_selected.present? %>>
+    <details class="ws-owner-details wa-discovery-review-index mt-4" data-controller="wa-accordion" <%= "open" unless @discovery_question || @discovery_inventory_group || @discovery_evidence_selected.present? %>>
       <summary data-action="click->wa-accordion#toggle"><i class="bi bi-clipboard-check" aria-hidden="true"></i><%= t("contextual_intake.all_decisions") %></summary>
       <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
         <% @discovery_questions.each do |card| %>
