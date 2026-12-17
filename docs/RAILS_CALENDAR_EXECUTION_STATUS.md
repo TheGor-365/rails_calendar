@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-17, Q-14 compact assessment UI):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` is CI_VERIFIED 5/5 (Rails push 50090052926 / PR 50090065645; Security push 50090052668 / PR 50090065558; R1B PG18 50090065534). Prior candidate bdc01e3 failed two outdated controller HTML assertions; successor corrects controller/system tests and choice/navigation Stimulus behavior. Last confirmed local SHA fc176a53, clean, JS/CSS build PASS, :3015 HTTP 200, PG :5432 available. Exact compare fc176a53..805a678: 9 ahead/0 behind, 10 paths including two Stimulus controllers, so BOTH JS and CSS builds required. NEXT: guarded local checkout of exact 805a678, build JS/CSS, verify HTTP and clean worktree, owner Desktop Q-14 visual and save/reload acceptance, then Mobile 320/390 and role projections, then S03. No migrations, DB reset, dependency install, paid AI calls or production changes for installation. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; native backup entitlement blocker, no plan change. Historical cursors below superseded.
+> **Active NEXT (2026-12-17, Q-14 Desktop acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5 (Rails push 50090052926 / PR 50090065645; Security push 50090052668 / PR 50090065558; R1B PG18 50090065534). Owner terminal confirms guarded local installation PASS on that exact SHA, detached HEAD, clean worktree, JS build 714.2 KB / 0.14s, CSS build 2.29s, :3015 HTTP 200, PostgreSQL :5432 accepting connections, Q14_LOCAL_INSTALL=PASS. NEXT: open a fresh owner Q-14 tab, inspect actual framed question, compact independent icon-radio assessments, bounded condition disclosure, equal-width special actions and full-width save; then explicit owner visual and save/reload acceptance, Mobile 320/390 and role projections, then S03. No repeat checkout/build/CI absent drift. Preserve other dirty tabs, saved answers/history and protected mobile dock. No production changes. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; native backup entitlement blocker, no plan change. Historical cursors below superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -14,12 +14,12 @@
 - [x] Exact code/test SHA CI fully green on `fc176a53fa903bcdacc3d0508ef454f8ffc471ca` (includes `da064322e2ce392dfdcf0fb65dc4331a58a7cbfc` browser assertion correction): Rails push `49627537804` / PR `49627548299`; 840 model/controller tests / 14,819 assertions, browser system, PostgreSQL 18 fresh schema and deployed-baseline upgrade all PASS; Security Audit push `49627537751` / PR `49627547978` and R1B PG18 rehearsal PR `49627548093` PASS.
 - [x] Guarded local install of base SHA `fc176a53` on :3015; owner reports JS/CSS builds exit 0, worktree CLEAN, HTTP 200, PostgreSQL :5432 accepts connections.
 - [x] Exact corrected functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI 5/5 SUCCESS; old bdc01e3 failure superseded.
-- [ ] Guarded local switch to exact 805a678 and JS/CSS builds; preserve DB, scheduler and other services.
+- [x] Guarded local switch to exact 805a678 and JS/CSS builds PASS (owner terminal 2026-12-17).
 - [ ] Owner Desktop Q-14 visual + save/reload acceptance.
 - [ ] Mobile 320/390 acceptance.
 - [ ] Role-projection acceptance.
 
-**Status boundary:** fc176a53 remains last confirmed local baseline; 805a678 is CI_VERIFIED, not yet locally installed or owner accepted.
+**Status boundary:** 805a678 is CI_VERIFIED and locally installed/build-verified; actual owner Desktop visual/functional acceptance remains OPEN.
 
 ## RELEASE_NEXT — R1A backup / restore gate (2026-12-15)
 
@@ -5214,4 +5214,11 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 - [x] Both bdc01e3 Rails jobs diagnosed: 840 tests / 14699 assertions / 2 failures, obsolete select/label assertions. No repeat of old candidate.
 - [x] Corrected exact 805a678 CI 5/5 SUCCESS; both Rails jobs including PG18 fresh/upgrade passed. Run IDs in Active NEXT.
 - [x] Compare against confirmed local fc176a53: 9 ahead, 0 behind; two Stimulus files changed, so supersede CSS-only instruction. No migrations, lockfiles or protected dock changes in delta.
-- [ ] NEXT guarded checkout/build JS+CSS on existing :3015, then owner Desktop acceptance; Mobile 320/390 and role acceptance remain open. Local path `$HOME/.local/share/rails-calendar/j0_clean_0VrJJ3As/app`; PG scratch alias as previously recorded, not remeasured. No production changes.
+- [x] Guarded checkout/build JS+CSS on existing :3015 PASS; owner terminal evidence 2026-12-17. Desktop acceptance still open.
+
+## 2026-12-17 — Q-14 local installation PASS
+
+- [x] Owner terminal: exact detached HEAD 805a6782d3787e216cd87823aca9f2473ee25a1e; clean worktree; yarn build PASS (714.2 KB, 0.14s); yarn build:css PASS (2.29s); HTTP :3015=200; PostgreSQL :5432 accepting; Q14_LOCAL_INSTALL=PASS.
+- [x] Local path `$HOME/.local/share/rails-calendar/j0_clean_0VrJJ3As/app`; installation commands did not include migration/reset/restart/provider calls. Active DB alias not independently remeasured.
+- [ ] NEXT actual owner Desktop Q-14 visual and save/reload acceptance at `/workspace/practice?question_id=Q-14&workflow=profile_discovery`, fresh tab; preserve existing dirty tabs. Mobile 320/390 and role projection afterwards, then S03. No repeat installation/build/CI absent drift.
+- [ ] RELEASE_NEXT unchanged; private logical PG18 backup and isolated restore still open.
