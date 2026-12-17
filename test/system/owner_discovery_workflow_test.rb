@@ -455,6 +455,44 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     JS
     assert prompt_and_inline, "question has breathing room and a thin frame; assessment and condition share one row; submit fills the form"
 
+    within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+      find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+      assert_selector "details[open] textarea"
+      assert page.evaluate_script(<<~JS), "desktop condition editor reaches the row end"
+        (() => {
+          const inner = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1) .wa-choice-toggle__assessment-inner");
+          const field = inner.querySelector("textarea").getBoundingClientRect();
+          return Math.abs(inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight) - field.right) <= 3;
+        })()
+      JS
+      find("details summary").click
+    end
+    [390, 320].each do |width|
+      page.current_window.resize_to(width, 844)
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary").click
+        assert_selector "details[open] textarea"
+      end
+      assert page.evaluate_script(<<~JS), "mobile metrics, custom label and condition fit at #{width}px"
+        (() => {
+          const inner = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1) .wa-choice-toggle__assessment-inner");
+          const field = inner.querySelector("textarea").getBoundingClientRect();
+          const style = getComputedStyle(inner);
+          const custom = document.querySelector("label:has(#discovery-custom) .rc-action-label");
+          const rows = [...document.querySelectorAll("#wa-discovery-quality > .ws-owner-progress-top, #wa-profile-discovery > .ws-owner-progress-top")];
+          return rows.length >= 3 && rows.every(row => row.scrollWidth <= row.clientWidth + 1 &&
+            [...row.children].every(el => getComputedStyle(el).whiteSpace === "nowrap" || el.tagName === "STRONG")) &&
+            custom && getComputedStyle(custom).whiteSpace === "nowrap" &&
+            custom.getBoundingClientRect().width <= custom.closest("label").clientWidth &&
+            Math.abs(field.width - (inner.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))) <= 3 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") { find("details summary").click }
+      assert_selector ".rc-mobile-dock--owner", count: 1
+    end
+    page.current_window.resize_to(1280, 900)
+
     # The selected icon is animated without a decorative accent outline.
     # Native radio keyboard navigation must still show an unclipped focus ring.
     find("label[for='discovery-assessment-O-1-high']").click

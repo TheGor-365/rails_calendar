@@ -767,7 +767,7 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
 }
 .wa-owner-contextual-review .wa-choice-assessment__icon .bi { font-size: .96rem; line-height: 1; }
 .wa-owner-contextual-review .wa-choice-condition {
-  flex: 0 1 250px; min-width: 0; max-width: 290px; margin: 0 !important;
+  flex: 1 1 250px; min-width: 0; max-width: 100%; margin: 0 !important;
 }
 .wa-owner-contextual-review .wa-choice-condition > summary {
   display: inline-flex; align-items: center; gap: .38rem;
@@ -782,8 +782,8 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
   transition: transform .18s var(--ws-easing);
 }
 .wa-owner-contextual-review .wa-choice-condition[open] > summary .bi-chevron-down { transform: rotate(180deg); }
-.wa-owner-contextual-review .wa-choice-condition__body { max-width: 290px; padding-top: .38rem; }
-.wa-owner-contextual-review .wa-choice-condition__body textarea { width: 100%; max-width: 290px; }
+.wa-owner-contextual-review .wa-choice-condition__body { width: 100%; max-width: 100%; padding-top: .38rem; }
+.wa-owner-contextual-review .wa-choice-condition__body textarea { width: 100%; max-width: 100%; }
 .wa-owner-contextual-review .wa-discovery-submit { display: flex; width: 100%; justify-content: center; }
 @media (max-width: 575.98px) {
   .wa-owner-contextual-review .wa-choice-toggle__assessment-inner--compact { gap: .45rem .55rem; }
@@ -798,5 +798,20 @@ textarea[data-controller~="wa-autogrow"] { resize: vertical; min-height: 6rem; m
   }
   .wa-owner-contextual-review .wa-choice-assessment__choice:has(input:checked) .wa-choice-assessment__icon .bi {
     font-size: 1.13rem;
+  }
+}
+
+// Q-14 mobile review: compact metrics and full-width condition editor.
+@media (max-width: 767.98px) {
+  #wa-profile-discovery #wa-discovery-quality > .ws-owner-progress-top,
+  #wa-profile-discovery > .ws-owner-progress-top {
+    font-size: clamp(.66rem, 2.9vw, .78rem); line-height: 1.35;
+    gap: .25rem; flex-wrap: nowrap;
+  }
+  #wa-profile-discovery #wa-discovery-quality > .ws-owner-progress-top > span,
+  #wa-profile-discovery > .ws-owner-progress-top > span { white-space: nowrap; }
+  #wa-profile-discovery #wa-discovery-quality > .ws-owner-progress-top > strong { flex: 0 0 auto; font-size: .78rem; }
+  #wa-profile-discovery .wa-choice-toggle__assessment-inner--compact > .wa-choice-condition {
+    flex: 1 0 100%; width: 100%; max-width: 100%;
   }
 }

@@ -171,3 +171,14 @@
     min-width: clamp(5.25rem, 22vw, 6.25rem);
   }
 }
+
+// Q-14 only: preserve equal-size scrollable actions and keep Custom on one line.
+@media (max-width: 767.98px) {
+  .app-shell #wa-profile-discovery .wa-choice-special-rail > .rc-action {
+    flex: 0 0 7rem; width: 7rem; min-width: 7rem; max-width: 7rem;
+    padding-inline: .35rem; font-size: .7rem;
+  }
+  .app-shell #wa-profile-discovery .wa-choice-special-rail label:has(#discovery-custom) .rc-action-label {
+    white-space: nowrap; overflow-wrap: normal;
+  }
+}
