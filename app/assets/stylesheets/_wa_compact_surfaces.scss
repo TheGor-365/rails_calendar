@@ -155,3 +155,19 @@
     scrollbar-color: var(--ws-teal) var(--ws-teal-wash);
   }
 }
+
+/* Q-14: equal-width special actions; scroll the same-size controls locally on narrow screens. */
+.wa-choice-special-rail.wa-action-rail > .rc-action {
+  flex: 1 1 0; width: 0; min-width: 0; max-width: none;
+  justify-content: center; text-align: center;
+}
+.wa-choice-special-rail.wa-action-rail > .rc-action .rc-action-label {
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
+}
+@media (max-width: 767.98px) {
+  .wa-choice-special-rail.wa-action-rail > .rc-action {
+    flex: 0 0 clamp(5.25rem, 22vw, 6.25rem);
+    width: clamp(5.25rem, 22vw, 6.25rem);
+    min-width: clamp(5.25rem, 22vw, 6.25rem);
+  }
+}

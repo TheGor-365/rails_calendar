@@ -118,7 +118,7 @@
           <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
           <%= hidden_field_tag :question_id, card.fetch("id") %>
           <fieldset class="border-0 p-0 m-0">
-            <legend class="h6 text-break"><%= card.fetch("text") %></legend>
+            <legend class="wa-discovery-question-prompt text-break"><%= card.fetch("text") %></legend>
             <% multiple = @discovery_adaptive ? GuidedDiscovery::ChoiceCardinality.multiple?(card) : card.fetch("multiple") %>
             <% dimension = @discovery_adaptive ? GuidedDiscovery::ChoiceAssessment.dimension(card) : nil %>
             <div class="d-grid gap-2">
@@ -126,7 +126,7 @@
                 <% key = choice.fetch("id"); checked = Array(answer["selected"]).include?(key) %>
                 <%= render "shared/wa_choice_toggle", key: key, label: choice.fetch("label"), checked: checked,
                       multiple: multiple, dimension: dimension, assessment_value: answer.dig("assessment", "values", key),
-                      conditional: GuidedDiscovery::ChoiceCondition.applicable?(card, adaptive: @discovery_adaptive), condition_value: answer.dig("conditions", "values", key) %>
+                      conditional: GuidedDiscovery::ChoiceCondition.applicable?(card, adaptive: @discovery_adaptive), condition_value: answer.dig("conditions", "values", key), compact_assessment: true %>
               <% end %>
             </div>
             <div class="wa-action-rail wa-choice-special-rail mt-3" role="group" aria-label="<%= t("wa_profile_discovery.assessment.special_actions") %>">
@@ -159,7 +159,7 @@
                       class: "rc-input wa-compact-input", data: { controller: "wa-autogrow", wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
               </div>
             </div>
-            <%= button_tag rc_icon_label("floppy", t("owner_setup.save_continue")), type: "submit", class: "rc-action rc-action--primary" %>
+            <%= button_tag rc_icon_label("floppy", t("owner_setup.save_continue")), type: "submit", class: "rc-action rc-action--primary wa-discovery-submit" %>
           </fieldset>
         <% end %>
       </div>

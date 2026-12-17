@@ -360,17 +360,11 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within "#contextual-decision-form" do
       find("label.wa-choice-toggle", text: "Photographer", exact_text: true).click
       find("label.wa-choice-toggle", text: "Retoucher", exact_text: true).click
-      assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
-      trigger = find("select#discovery-assessment-O-1 + button[role=combobox]:not([disabled])", text: "Not assessed")
-      assert_equal "", find("#discovery-assessment-O-1", visible: :all).value
-      trigger.click
-      assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=true]"
-      # The menu is portalled outside this form; operate the visible combobox.
-      trigger.send_keys(:end, :enter)
-      assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=false]", text: "Confident"
-      assert_equal "confident", find("#discovery-assessment-O-1", visible: :all).value
-      assert_selector "select#discovery-assessment-O-2 + button[role=combobox]", text: "Not assessed"
-      assert_equal "", find("#discovery-assessment-O-2", visible: :all).value
+      assert_selector "input#discovery-assessment-O-1-unset[type='radio']:not([disabled])", visible: :all
+      assert_checked_field "discovery-assessment-O-1-unset", visible: :all
+      find("label[for='discovery-assessment-O-1-confident']").click
+      assert_checked_field "discovery-assessment-O-1-confident", visible: :all
+      assert_checked_field "discovery-assessment-O-2-unset", visible: :all
       assert_equal row.version, @service.read.fetch("revision")
       find("button[type=submit]").click
     end
@@ -378,20 +372,14 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal row.version + 1, @service.read.fetch("revision")
     assert_equal({ "O-1" => "confident", "O-2" => nil }, @service.read.dig("plan", "answers", id, "assessment", "values"))
     visit route
-    trigger = find("select#discovery-assessment-O-1 + button[role=combobox]", text: "Confident")
-    assert_equal "confident", find("#discovery-assessment-O-1", visible: :all).value
-    assert_selector "select#discovery-assessment-O-2 + button[role=combobox]", text: "Not assessed"
-    assert_equal "", find("#discovery-assessment-O-2", visible: :all).value
-    trigger.click
-    assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=true]"
-    trigger.send_keys(:home, :arrow_down, :enter)
-    assert_selector "select#discovery-assessment-O-1 + button[aria-expanded=false]", text: "Uncertain"
-    assert_equal "uncertain", find("#discovery-assessment-O-1", visible: :all).value
+    assert_checked_field "discovery-assessment-O-1-confident", visible: :all
+    assert_checked_field "discovery-assessment-O-2-unset", visible: :all
+    find("label[for='discovery-assessment-O-1-uncertain']").click
+    assert_checked_field "discovery-assessment-O-1-uncertain", visible: :all
     find("a[href*='question_id=Q-2']", match: :first).click
     assert_selector "dialog.wa-confirm-dialog[open]", count: 1
     find("dialog.wa-confirm-dialog[open] [data-wa-page-dialog-target='keepEditing']").click
-    assert_selector "select#discovery-assessment-O-1 + button[role=combobox]", text: "Uncertain"
-    assert_equal "uncertain", find("#discovery-assessment-O-1", visible: :all).value
+    assert_checked_field "discovery-assessment-O-1-uncertain", visible: :all
     assert_equal row.version + 1, @service.read.fetch("revision")
     find("#contextual-decision-form button[type=submit]").click
     assert_current_path owner_practice_path(workflow: "profile_discovery")
@@ -443,15 +431,44 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector ".wa-choice-special__input[type='checkbox']", count: 4, visible: :all
     assert_no_selector ".wa-choice-special__input[type='radio']", visible: :all
     assert_selector "button[data-wa-choice-group-target='bulk']:not([hidden])"
-    assert_selector "select#discovery-assessment-O-1:disabled", visible: :all
+    assert_selector "input#discovery-assessment-O-1-unset:disabled", visible: :all
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+    end
+    prompt_and_inline = page.evaluate_script(<<~JS)
+      (() => {
+        const prompt = document.querySelector(".wa-discovery-question-prompt");
+        const firstChoice = document.querySelector(".wa-choice-toggle");
+        const group = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1)");
+        const assessment = group?.querySelector(".wa-choice-assessment")?.getBoundingClientRect();
+        const condition = group?.querySelector(".wa-choice-condition")?.getBoundingClientRect();
+        const submit = document.querySelector(".wa-discovery-submit")?.getBoundingClientRect();
+        const fieldset = document.querySelector("#contextual-decision-form fieldset")?.getBoundingClientRect();
+        if (!prompt || !firstChoice || !assessment || !condition || !submit || !fieldset) return false;
+        const promptStyle = getComputedStyle(prompt);
+        return promptStyle.borderTopWidth === "1px" &&
+          firstChoice.getBoundingClientRect().top - prompt.getBoundingClientRect().bottom >= 12 &&
+          Math.abs(assessment.top - condition.top) <= 2 &&
+          Math.abs(submit.width - fieldset.width) <= 2;
+      })()
+    JS
+    assert prompt_and_inline, "question has breathing room and a thin frame; assessment and condition share one row; submit fills the form"
 
     desktop_rail = page.evaluate_script(<<~JS)
       (() => {
         const rail = document.querySelector(".wa-choice-special-rail");
         const actions = [...rail.querySelectorAll(".wa-choice-special:not([hidden])")];
+        const widths = actions.map(action => action.getBoundingClientRect().width);
+        const styles = getComputedStyle(rail);
+        const gaps = parseFloat(styles.columnGap || styles.gap || "0");
+        const padding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+        const used = widths.reduce((sum, width) => sum + width, 0) + gaps * Math.max(0, widths.length - 1);
         return getComputedStyle(rail).overflowX === "visible" &&
           getComputedStyle(rail).flexWrap === "nowrap" &&
           actions.length >= 4 &&
+          Math.max(...widths) - Math.min(...widths) <= 1 &&
+          Math.abs(used - (rail.clientWidth - padding)) <= 4 &&
           actions.every(action => {
             const style = getComputedStyle(action);
             const icon = action.querySelector(".bi");
@@ -480,22 +497,28 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       (() => {
         const rail = document.querySelector(".wa-choice-special-rail");
         const style = getComputedStyle(rail);
+        const actions = [...rail.querySelectorAll(".wa-choice-special:not([hidden])")];
+        const widths = actions.map(action => action.getBoundingClientRect().width);
         return style.overflowX === "auto" &&
           parseFloat(style.paddingTop) >= 6 &&
           parseFloat(style.paddingBottom) >= 10 &&
+          Math.max(...widths) - Math.min(...widths) <= 1 &&
+          rail.scrollWidth > rail.clientWidth &&
           document.documentElement.scrollWidth <= window.innerWidth + 1;
       })()
     JS
     assert_selector ".rc-mobile-dock--owner", count: 1
 
     within "#contextual-decision-form" do
-      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
-      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
       assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
       assert_checked_field "Full cycle from design to deployment", visible: :all
-      assert_selector "label[for='discovery-assessment-O-1']", text: I18n.t("wa_profile_discovery.assessment.applicability")
-      assert_selector "select#discovery-assessment-O-1:not([disabled])", visible: :all
-      assert_selector "select#discovery-assessment-O-2:not([disabled])", visible: :all
+      find("label[for='discovery-assessment-O-1-high']").click
+      find("label[for='discovery-assessment-O-2-medium']").click
+      assert_checked_field "discovery-assessment-O-1-high", visible: :all
+      assert_checked_field "discovery-assessment-O-2-medium", visible: :all
+      assert_selector ".wa-choice-assessment__label", text: I18n.t("wa_profile_discovery.assessment.applicability")
+      assert_selector "input#discovery-assessment-O-1-high:not([disabled])", visible: :all
+      assert_selector "input#discovery-assessment-O-2-medium:not([disabled])", visible: :all
       find("label.wa-choice-special", text: "Not sure", exact_text: true).click
       assert_no_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
       assert_no_checked_field "Full cycle from design to deployment", visible: :all
@@ -519,6 +542,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal row.version + 2, saved.fetch("revision")
     answer = saved.dig("plan", "answers", id)
     assert_equal %w[O-1 O-2], answer.fetch("selected")
+    assert_equal "applicability", answer.dig("assessment", "dimension")
+    assert_equal({ "O-1" => "high", "O-2" => "medium" }, answer.dig("assessment", "values"))
     assert_equal({ "O-1" => "If the client provides assets", "O-2" => "If the API access is available" },
       answer.dig("conditions", "values"))
     assert_equal false, saved.dig("plan", "questions").find { |card| card.fetch("id") == id }.fetch("multiple"),
@@ -529,6 +554,8 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     visit route
     assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
     assert_checked_field "Full cycle from design to deployment", visible: :all
+    assert_checked_field "discovery-assessment-O-1-high", visible: :all
+    assert_checked_field "discovery-assessment-O-2-medium", visible: :all
     assert_field "discovery-condition-O-1", with: "If the client provides assets"
     assert_field "discovery-condition-O-2", with: "If the API access is available"
     assert_selector ".rc-mobile-dock--owner", count: 1
