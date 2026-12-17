@@ -115,7 +115,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     assert_no_difference "AiSpendEntry.count" do
       get workflow(question_id: id)
       assert_response :success
-      assert_select "select[name='assessments[O-1]'][disabled]"
+      assert_select "input#discovery-assessment-O-1-unset[disabled]"
       assert_select ".wa-choice-toggle", count: 2
       assert_no_difference "ProfessionalDiscoveryRevision.count" do
         patch owner_discovery_answer_path, params: args.merge(assessments: { "O-1" => "high" })
@@ -139,8 +139,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_redirected_to workflow
       end
       get workflow(question_id: id)
-      assert_select "select[name='assessments[O-1]'] option[value='advanced'][selected]"
-      assert_select "select[name='assessments[O-2]'] option[value=''][selected]"
+      assert_select "input[name='assessments[O-1]'][value='advanced'][checked]"
+      assert_select "input[name='assessments[O-2]'][value=''][checked]"
       get workflow(review: 1)
       assert_select ".wa-record-row__title", text: /#{id} · Which skills do you use/
       assert_select ".wa-record-row__meta", text: /Photography · Advanced/
@@ -165,7 +165,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       assert_equal "If assets are supplied", @service.read.dig("plan", "answers", id, "conditions", "values", "O-1")
       get workflow(question_id: id)
       assert_select "textarea[name='conditions[O-1]']:not([disabled])", text: "If assets are supplied"
-      assert_select "select[name='assessments[O-1]'] option[value='advanced'][selected]"
+      assert_select "input[name='assessments[O-1]'][value='advanced'][checked]"
       get workflow(review: 1)
       assert_select ".wa-record-row__meta", text: /Photography · Advanced · Conditional/
       assert_select ".wa-choice-saved-note", text: /If assets are supplied/
@@ -189,7 +189,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
       refute @service.read.dig("plan", "answers", id).key?("conditions")
       get workflow(question_id: id)
       assert_select "input[value=discuss][checked]"
-      assert_select "select[name='assessments[O-1]'][disabled]"
+      assert_select "input#discovery-assessment-O-1-unset[disabled]"
       assert_select "textarea", text: "Agree scope first"
       get workflow(review: 1)
       assert_select ".wa-record-row__meta", text: /Discuss with client/
@@ -216,9 +216,10 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_response :see_other
         get workflow(question_id: id)
         assert_response :success
-        assert_select "label[for='discovery-assessment-O-1']", text: I18n.t!("wa_profile_discovery.assessment.confidence", locale: lang)
-        assert_select "select[name='assessments[O-1]'][disabled] option[value='confident']", text: I18n.t!("wa_profile_discovery.assessment.levels.confident", locale: lang)
-        assert_select "select[name='assessments[O-1]'] option[value=''][selected]"
+        assert_select ".wa-choice-assessment__label", text: I18n.t!("wa_profile_discovery.assessment.confidence", locale: lang)
+        assert_select "label[for='discovery-assessment-O-1-confident']", text: I18n.t!("wa_profile_discovery.assessment.levels.confident", locale: lang)
+        assert_select "input[name='assessments[O-1]'][value='confident'][disabled]"
+        assert_select "input[name='assessments[O-1]'][value=''][disabled][checked]"
       end
       post language_path, params: { locale: "en", return_to: workflow }
       assert_no_difference "ProfessionalDiscoveryRevision.count" do
@@ -232,8 +233,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_redirected_to workflow
       end
       get workflow(question_id: id)
-      assert_select "select[name='assessments[O-1]'] option[value='confident'][selected]"
-      assert_select "select[name='assessments[O-2]'] option[value=''][selected]"
+      assert_select "input[name='assessments[O-1]'][value='confident'][checked]"
+      assert_select "input[name='assessments[O-2]'][value=''][checked]"
       get workflow(review: 1)
       assert_select ".wa-record-row__meta", text: /Photographer · Confident/
       historical = ProfessionalDiscoveryRevision.find_by!(professional_profile: @profile, version: row.version + 1)
