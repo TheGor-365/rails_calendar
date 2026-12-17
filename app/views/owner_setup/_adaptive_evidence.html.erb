@@ -1,0 +1,144 @@
+<section class="ws-owner-question-panel mt-3" id="wa-adaptive-evidence" aria-labelledby="wa-adaptive-evidence-title">
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+    <h3 id="wa-adaptive-evidence-title"><%= t("wa_profile_discovery.evidence.title") %></h3>
+  </div>
+  <% if @discovery_evidence_selected.present? %>
+    <% ids = @discovery_evidence_selected.map { |card| card.fetch("id") }; selection = ids.one? ? { evidence_question_id: ids.first } : { evidence_question_ids: ids } %>
+    <% if ids.size > 1 %>
+      <details class="ws-owner-details" data-controller="wa-accordion">
+        <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.evidence.selected_answers", count: ids.size) %></summary>
+        <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
+          <% @discovery_evidence_selected.each do |card| %>
+            <% id = card.fetch("id"); answer = @discovery_answers.fetch(id); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+            <div class="wa-record-row wa-record-row--static" data-evidence-source="<%= id %>">
+              <span class="wa-record-row__icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
+              <span class="wa-record-row__title"><%= id %> · <%= card.fetch("text") %></span>
+              <span class="wa-record-row__meta"><%= answer.fetch("selected").map { |key| labels[key] || t("wa_profile_discovery.choices.#{key}") }.join(" · ") %><% if answer["note"].present? %> · <%= answer["note"] %><% end %></span>
+            </div>
+          <% end %>
+        </div>
+      </details>
+    <% else %>
+      <% card = @discovery_evidence_selected.first; id = card.fetch("id"); answer = @discovery_answers.fetch(id); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+      <div class="mb-3 text-break" data-evidence-source="<%= id %>">
+        <h4 class="h6"><%= card.fetch("text") %></h4>
+        <p class="mb-1"><%= answer.fetch("selected").map { |key| labels[key] || t("wa_profile_discovery.choices.#{key}") }.join(" · ") %></p>
+        <% if answer["note"].present? %><p class="mb-0"><%= answer["note"] %></p><% end %>
+      </div>
+    <% end %>
+    <% if @discovery_evidence_preview %>
+      <% preview = @discovery_evidence_preview; lineage = preview["recovered_from"]; facts = preview.fetch("draft").fetch("candidates"); entities = preview.fetch("entity_proposals"); entity_labels = preview.fetch("draft").fetch("entities").to_h { |entity| [entity.fetch("id"), entity.fetch("label")] } %>
+      <% if lineage %>
+        <p class="rc-notice rc-notice--neutral"><%= t("wa_profile_discovery.evidence.recovered", revision: lineage.fetch("base_revision")) %>
+          <% if lineage["omitted_question_ids"].present? %><%= t("wa_profile_discovery.evidence.omitted", count: lineage.fetch("omitted_question_ids").size) %><% end %></p>
+      <% end %>
+      <%= form_with url: apply_owner_discovery_evidence_path, method: :post, id: "adaptive-evidence-apply-form", data: { wa_redirect_path: owner_practice_path } do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "evidence_apply_source_digest" %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "evidence_apply_base_revision" %>
+        <% if ids.one? %>
+          <%= hidden_field_tag :evidence_question_id, ids.first %>
+        <% else %>
+          <% ids.each do |source_id| %><%= hidden_field_tag "evidence_question_ids[]", source_id, id: nil %><% end %>
+        <% end %>
+        <%= hidden_field_tag :expected_digest, preview.fetch("digest"), id: "evidence_preview_digest" %>
+        <% if lineage %><%= hidden_field_tag :recovery_request_digest, lineage.fetch("request_digest") %><% end %>
+        <% if facts.empty? && entities.empty? %>
+          <p class="rc-notice rc-notice--neutral"><%= t("wa_profile_discovery.evidence.empty") %></p>
+        <% end %>
+        <% (facts + entities).each do |candidate| %>
+          <% key = candidate.fetch("id"); value = candidate["value"] %>
+          <fieldset class="border-0 p-0 mb-3" data-evidence-candidate="<%= key %>">
+            <legend class="h6 text-break">
+              <% if candidate.key?("kind") %>
+                <%= t("wa_profile_discovery.evidence.kinds.#{candidate.fetch("kind")}") %> · <%= candidate.fetch("label") %>
+              <% else %>
+                <%= t("wa_profile_discovery.adaptive.rubrics.#{candidate.fetch("criterion_id").split(":").first}") %> · <%= t("wa_profile_discovery.evidence.proposed_state", state: t("wa_profile_discovery.evidence.states.#{candidate.fetch("proposed_state")}")) %>
+              <% end %>
+            </legend>
+            <% if value.is_a?(Hash) %>
+              <p class="text-break"><%= t("wa_profile_discovery.evidence.price_minor", amount: value.fetch("amount_minor"), currency: value.fetch("currency"), unit: t("wa_profile_discovery.evidence.units.#{value.fetch("unit")}")) %></p>
+            <% elsif value.present? %>
+              <p class="text-break"><%= Array(value).map { |item| entity_labels[item] || item }.join(" · ") %></p>
+            <% end %>
+            <% if candidate["reason"].present? %><p class="text-break"><%= candidate["reason"] %></p><% end %>
+            <% if ids.size > 1 %>
+              <p class="rc-hint" data-evidence-provenance><i class="bi bi-journal-check" aria-hidden="true"></i> <%= t("wa_profile_discovery.evidence.provenance", ids: candidate.fetch("source_refs").map { |ref| ref.fetch("id") }.join(" · ")) %></p>
+            <% end %>
+            <div class="d-grid gap-2">
+              <% %w[accept reject].each do |decision| %>
+                <label class="wa-contextual-choice">
+                  <%= radio_button_tag "decisions[#{key}]", decision, false, id: "#{key}-#{decision}", required: true %>
+                  <span><%= t("wa_profile_discovery.evidence.#{decision}") %></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+        <%= button_tag rc_icon_label("floppy", t("wa_profile_discovery.evidence.apply")), type: "submit", name: "confirmation", value: "1",
+              class: "rc-action rc-action--primary", data: { wa_confirm_kind: "overwrite", turbo_confirm: t("wa_profile_discovery.evidence.apply_confirm") } %>
+      <% end %>
+    <% elsif @discovery_evidence_state == "available" %>
+      <%= form_with url: extract_owner_discovery_evidence_path, method: :post, id: "adaptive-evidence-extract-form" do %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "evidence_extract_source_digest" %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "evidence_extract_base_revision" %>
+        <% if ids.one? %>
+          <%= hidden_field_tag :evidence_question_id, ids.first %>
+        <% else %>
+          <% ids.each do |source_id| %><%= hidden_field_tag "evidence_question_ids[]", source_id, id: nil %><% end %>
+        <% end %>
+        <% if DevelopmentAiPolicy.uncapped? %><p class="rc-hint"><%= t("wa_profile_discovery.generation_consent") %></p><% end %>
+        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.evidence.extract")), type: "submit", name: "paid_consent", value: "1",
+              class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data("wa_profile_discovery.generation_consent") %>
+      <% end %>
+    <% elsif @discovery_evidence_options.present? %>
+      <div class="d-grid gap-2">
+        <% @discovery_evidence_options.each do |option| %>
+          <% lineage = option.fetch("recovered_from") %>
+          <%= link_to owner_practice_path(workflow: "profile_discovery", review: 1, **selection, evidence_request_digest: lineage.fetch("request_digest")), class: "wa-record-row" do %>
+            <span class="wa-record-row__icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= t("activity_journal.discovery_revision", version: lineage.fetch("base_revision")) %></span>
+            <span class="wa-record-row__meta"><%= option.fetch("draft").fetch("candidates").size + option.fetch("entity_proposals").size %></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </div>
+    <% elsif @discovery_evidence_state == "reviewed" %>
+      <span class="ws-owner-tag"><%= t("wa_profile_discovery.evidence.reviewed") %></span>
+    <% elsif %w[reviewed_overlap pending_overlap].include?(@discovery_evidence_state) %>
+      <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.evidence.overlap") %></p>
+    <% else %>
+      <% status = @discovery_evidence_state %>
+      <% known = %w[invalid_result reserved uncertain blocked cancelled historical reconciliation_required stale provider_off] %>
+      <div class="rc-notice rc-notice--neutral" role="status" data-evidence-status="<%= known.include?(status) ? status : "unavailable" %>">
+        <p class="mb-0"><%= t("wa_profile_discovery.evidence.status.#{known.include?(status) ? status : "unavailable"}") %></p>
+        <% if @discovery_evidence_failure %>
+          <p class="mb-0 mt-1"><%= t("wa_profile_discovery.evidence.charged", amount: format("$%.8f", @discovery_evidence_failure.fetch(:charged_ticks).to_f / AiSpendLedger::USD_TICKS)) %></p>
+          <p class="mb-0 mt-1" data-evidence-reason="<%= @discovery_evidence_failure.fetch(:reason_code) %>"><%= t("wa_profile_discovery.evidence.reasons.#{@discovery_evidence_failure.fetch(:reason_code)}") %></p>
+        <% end %>
+      </div>
+    <% end %>
+    <div class="mt-3">
+      <%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+    </div>
+  <% else %>
+    <%= form_with url: owner_practice_path, method: :get, id: "adaptive-evidence-select-form" do %>
+      <%= hidden_field_tag :workflow, "profile_discovery" %>
+      <%= hidden_field_tag :review, "1" %>
+      <%= hidden_field_tag :evidence_select, "1" %>
+      <fieldset class="border-0 p-0 mb-3">
+        <legend class="h6"><%= t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) %></legend>
+        <div class="d-grid gap-2">
+          <% @discovery_evidence_cards.each do |card| %>
+            <% id = card.fetch("id"); answer = @discovery_answers.fetch(id); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+            <label class="wa-contextual-choice">
+              <%= check_box_tag "evidence_question_ids[]", id, false, id: "extract-source-#{id}" %>
+              <span class="text-break"><%= card.fetch("text") %><small class="d-block"><%= answer.fetch("selected").map { |key| labels[key] || t("wa_profile_discovery.choices.#{key}") }.join(" · ") %><% if answer["note"].present? %> · <%= answer["note"] %><% end %></small></span>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+      <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.evidence.review_selection")), type: "submit", class: "rc-action rc-action--primary" %>
+    <% end %>
+  <% end %>
+</section>

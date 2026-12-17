@@ -1,0 +1,14 @@
+<div class="container my-4 my-sm-5">
+  <%= render "shared/wa_banner", icon: "people", path: t("workspace_contacts.title"), title: t("workspace_contacts.title") %>
+  <section class="surface-panel p-3 p-sm-4 mt-3">
+    <% if @contacts.empty? %><p class="rc-hint"><%= t("workspace_contacts.empty") %></p><% end %>
+    <ul class="rc-record-list">
+      <% @contacts.each do |contact| %>
+        <li class="rc-record">
+          <%= link_to rc_icon_label("person-badge", owner_signed_in? ? contact.client_user.email : contact.workspace.name),
+                workspace_contact_path(contact), class: "rc-text-link" %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+</div>

@@ -1,0 +1,5 @@
+ru:
+  workspace_contacts:
+    title: "Контакты"
+    empty: "Контактов пока нет"
+    invitations: "Приглашения"

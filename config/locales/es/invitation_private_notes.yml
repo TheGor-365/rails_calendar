@@ -1,0 +1,14 @@
+es:
+  invitation_workspace:
+    private_note_label: "Nota privada · solo para ti"
+    private_note_placeholder: "Tu alternativa o nota"
+    private_note_save: "Guardar nota"
+    private_note_discard: "Descartar edición"
+    private_note_unsaved: "Sin guardar"
+    private_note_saved: "Guardada"
+    private_note_empty: "Opcional"
+    private_note_read_only: "Solo lectura"
+    private_note_leave: "Guarda o descarta las notas privadas antes de continuar."
+    private_note_conflict: "La nota cambió en otra ventana. Conserva el texto o descarta y recarga."
+    private_note_error: "No se guardó la nota. El texto sigue en el campo."
+    private_note_unavailable: "Notas privadas no disponibles. Recarga para reintentar."

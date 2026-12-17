@@ -6,6 +6,7 @@
     <div>
       <p class="eyebrow"><%= t("intake_context.current_eyebrow") %></p>
       <h2 id="intake-current-title"><%= t("intake_context.current_title") %></h2>
+      <% if local_assigns[:show_project_type] %><span class="rc-status-pill rc-status-pill--muted"><i class="bi bi-grid-1x2" aria-hidden="true"></i><%= rc_intake_type(intake.project_type) %></span><% end %>
       <p class="rc-hint"><%= t("intake_context.current_help") %></p>
     </div>
   </div>

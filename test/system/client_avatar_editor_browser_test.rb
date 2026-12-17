@@ -7,6 +7,7 @@ class ClientAvatarEditorBrowserTest < ApplicationSystemTestCase
   PASSWORD = "client-avatar-browser-local-test".freeze
 
   test "verified client edits and uploads square avatar from the pencil popover" do
+    use_desktop_viewport!
     client = User.create!(email: "client-avatar-browser@example.test", role: "client",
                           password: PASSWORD, email_verified_at: Time.current,
                           signup_consent_at: Time.current, signup_policy_version: "avatar-pilot")

@@ -7,7 +7,7 @@ class IntakeAiQuota < ApplicationRecord
   def self.reserve_call!
     quota = create_or_find_by!(usage_day: Date.current)
     quota.with_lock do
-      return false if quota.call_count >= MAX_CALLS_PER_UTC_DAY
+      return false if quota.call_count >= MAX_CALLS_PER_UTC_DAY && !DevelopmentAiPolicy.uncapped?
 
       quota.update!(call_count: quota.call_count + 1)
     end

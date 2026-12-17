@@ -1,8 +1,8 @@
 es:
   quiz:
-    eyebrow: "AI WORKSPACE / CUESTIONARIO SIN CONEXIÓN"
-    step: "Prueba ficticia del propietario · Paso %{step} de %{total} · Borrador local"
-    hint: "Selecciona opciones para un proyecto ficticio. No es un pedido real."
+    eyebrow: "AI WORKSPACE / DETALLES DE LA SOLICITUD"
+    step: "Paso %{step} de %{total}"
+    hint: "Aclara los detalles conocidos del proyecto."
     private: "Borrador privado"
     question_aria: "Pregunta del cuestionario"
     select_multi: "Selecciona todas las opciones aplicables"
@@ -20,7 +20,7 @@ es:
     save_notice: "Las cuatro acciones guardan esta respuesta antes de navegar. Atrás, actualizar o cerrar la pestaña no guarda cambios automáticamente."
     review_eyebrow: "AI WORKSPACE / REVISIÓN DEL BORRADOR"
     review_title: "Revisa tus respuestas"
-    review_sub: "%{title} · %{type} · Prueba ficticia del propietario"
+    review_sub: "%{title} · %{type}"
     review_hint: "Es un borrador, no un pedido enviado ni una especificación creada por IA."
     saved_locally: "Guardado localmente"
     review_aria: "Revisión de respuestas guardadas"

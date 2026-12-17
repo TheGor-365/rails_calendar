@@ -1,0 +1,74 @@
+<div class="container wa-owner-intake wa-owner-contextual-review my-4 my-sm-5" id="owner-contextual-requirements">
+  <% actions = capture do %>
+    <%= link_to rc_icon_label("arrow-left", t("e23_requirements.back")), project_intake_path(@intake), class: "rc-action rc-action--quiet" %>
+  <% end %>
+  <%= render "shared/wa_banner", variant: :standard, icon: "list-check", path: [t("e23_requirements.eyebrow"), t("e23_requirements.title")].join(" / "), title: t("e23_requirements.title"), actions: actions %>
+  <% if @review_error %>
+    <div class="rc-notice rc-notice--error mb-3" role="alert" data-owner-review-error>
+      <p class="mb-0"><%= @review_error %></p>
+      <% if @unbound_review_note.present? %>
+        <p class="mt-2 mb-0 text-break"><%= t("contextual_owner_review.unsaved_note") %>: <%= @unbound_review_note %></p>
+      <% end %>
+    </div>
+  <% end %>
+  <section class="surface-panel wa-owner-intake__panel mb-3" id="owner-requirement-review">
+    <div class="wa-owner-intake__section-heading">
+      <span class="wa-owner-intake__icon"><i class="bi bi-journal-code" aria-hidden="true"></i></span>
+      <div>
+        <h2><%= @current_set ? t("e23_requirements.set_title", version: @set.version) : t("e23_requirements.title") %></h2>
+        <p class="rc-hint"><%= t("e23_requirements.no_approval") %></p>
+      </div>
+    </div>
+    <% if @current_set %>
+      <div class="wa-scope__progress" role="status" data-owner-review-set-version="<%= @set.version %>">
+        <span><%= t("contextual_owner_review.progress") %></span>
+        <strong><%= @set.requirements.count { |row| row["owner_review"].present? } %> / <%= @set.requirements.length %></strong>
+      </div>
+      <% total = @set.requirements.length; saved = @set.requirements.count { |row| row["owner_review"].present? } %>
+      <% if total.positive? %>
+        <div class="ws-owner-progress-track" role="progressbar" aria-label="<%= t("contextual_owner_review.progress") %>" aria-valuemin="0" aria-valuemax="<%= total %>" aria-valuenow="<%= saved %>" style="grid-template-columns: repeat(<%= total %>, minmax(0,1fr))">
+          <% @set.requirements.each do |row| %><span class="ws-owner-progress-segment <%= "is-complete" if row["owner_review"] %>"></span><% end %>
+        </div>
+      <% end %>
+      <nav class="wa-card-steps" aria-label="<%= t("contextual_owner_review.all_requirements") %>">
+        <% @set.requirements.each_with_index do |row, i| %>
+          <% annotation = row["owner_review"]; state = annotation ? (%w[needs_clarification custom].include?(annotation["disposition"]) ? "unresolved" : "saved") : "pending" %>
+          <%= link_to owner_requirements_path(@intake, requirement_id: row.fetch("id"), anchor: "owner-requirement-review"), class: "ws-owner-step wa-card-step", aria: { current: ("step" if @active_requirement == row) }, data: { card_state: state } do %>
+            <span class="ws-owner-step-number"><%= i + 1 %></span><span><strong><%= row.fetch("id") %></strong><small><%= t("contextual_intake.card_states.#{state}") %></small></span><i class="bi bi-<%= annotation ? (state == "unresolved" ? "question-circle" : "check2") : "circle" %>" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </nav>
+      <% if @active_requirement %>
+        <%= render "contextual_review_form", item: @active_requirement %>
+      <% end %>
+      <div class="wa-record-list d-grid gap-2 mt-3" aria-label="<%= t("contextual_owner_review.all_requirements") %>">
+        <% @set.requirements.each do |item| %>
+          <% annotation = item["owner_review"] %>
+          <%= link_to owner_requirements_path(@intake, requirement_id: item.fetch("id"), anchor: "owner-requirement-review"),
+                class: "wa-record-row", data: { owner_review_row: item.fetch("id") },
+                aria: { current: ("true" if @active_requirement == item) } do %>
+            <span class="wa-record-row__icon"><i class="bi bi-<%= annotation ? "check2" : "clipboard-check" %>" aria-hidden="true"></i></span>
+            <span class="wa-record-row__title"><%= item.fetch("id") %> · <%= item.fetch("statement") %></span>
+            <span class="wa-record-row__meta"><%= annotation ? t("contextual_owner_review.dispositions.#{annotation.fetch("disposition")}") : t("contextual_owner_review.not_reviewed") %></span>
+            <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+          <% end %>
+        <% end %>
+      </div>
+      <div class="wa-record-section__footer">
+        <%= link_to rc_icon_label("download", t("contextual_intake.export_requirements")), export_owner_artifact_path(kind: "requirements", id: @set.id), class: "rc-action rc-action--quiet", download: true %>
+      </div>
+    <% else %>
+      <% if @engineering.fetch("source_state") == "stale" %>
+        <p class="rc-notice rc-notice--error" role="alert"><%= t("contextual_intake.stale") %></p>
+      <% end %>
+      <%= button_to rc_icon_label("floppy", t("contextual_intake.save_requirements")), owner_requirements_path(@intake), method: :post,
+        params: { receipt_digest: @engineering.fetch("receipt_digest") }, class: "rc-action rc-action--primary" %>
+    <% end %>
+  </section>
+  <% unless @current_set %>
+    <%= render "shared/submitted_contextual_decisions", review: @submitted_context %>
+  <% end %>
+  <% if @requirement_history.present? %>
+    <%= render "contextual_history", history: @requirement_history %>
+  <% end %>
+</div>

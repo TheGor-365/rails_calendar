@@ -1,0 +1,8 @@
+<span class="wa-account-identity">
+  <i class="bi bi-envelope" aria-hidden="true"></i>
+  <span class="wa-account-identity__address" tabindex="0"><%= user.email %></span>
+  <% if verified %>
+    <i class="bi bi-check-circle-fill wa-verified" title="<%= t('account_hub.verified') %>" aria-hidden="true"></i>
+    <span class="visually-hidden"><%= t("account_hub.verified") %></span>
+  <% end %>
+</span>

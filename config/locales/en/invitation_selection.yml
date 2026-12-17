@@ -1,0 +1,93 @@
+en:
+  invitation_selection:
+    modes:
+      direct: "Direct"
+      ai_assisted: "AI-assisted · review"
+      evaluate_first: "Evaluate first"
+    operations:
+      repair: "Fix a bug"
+      forms: "Forms / CRUD"
+      features: "New feature"
+      integration: "API / integration"
+      tests: "Tests"
+      audit: "Audit / assessment"
+      data_import: "Import / clean data"
+      data_report: "Reports / analysis"
+      automation: "Automation"
+      interface: "Interface"
+      responsive: "Responsive layout"
+      new_site: "New site"
+      content: "Content"
+    scopes:
+      single: "One bounded task"
+      several: "Several related tasks"
+      project: "Project / staged work"
+      unknown: "Not yet known"
+    situations:
+      existing: "Existing system"
+      new: "New project"
+      review: "Assessment first"
+      unknown: "Not yet known"
+    groups:
+      backend: "Backend development"
+      frontend: "Frontend & interfaces"
+      data: "Data & databases"
+      quality: "Testing & quality"
+      integration: "APIs & integrations"
+      site: "Websites & commerce"
+      automation: "Automation & AI"
+      services: "Published services"
+    focus_label: "Main area of work"
+    focus_options:
+      repair:
+        behavior: "Business logic"
+        errors: "Runtime errors"
+        performance: "Performance"
+      forms:
+        validation: "Validation"
+        persistence: "Data persistence"
+        workflow: "Form workflow"
+      features:
+        business_logic: "Business logic"
+        user_flow: "User flow"
+        admin: "Administration"
+      integration:
+        api: "API endpoints"
+        webhooks: "Webhooks"
+        external_service: "External service"
+      tests:
+        unit: "Unit tests"
+        integration: "Integration tests"
+        system: "System tests"
+      audit:
+        code: "Code review"
+        performance: "Performance review"
+        dependencies: "Dependencies"
+      data_import:
+        mapping: "Field mapping"
+        cleaning: "Data cleaning"
+        import: "Data import"
+      data_report:
+        aggregation: "Aggregation"
+        visualization: "Visualization"
+        export: "Report export"
+      automation:
+        workflow: "Workflow"
+        scheduled_jobs: "Scheduled jobs"
+        notifications: "Notifications"
+      interface:
+        layout: "Layout"
+        components: "UI components"
+        navigation: "Navigation"
+      responsive:
+        mobile: "Mobile layout"
+        tablet: "Tablet layout"
+        cross_viewport: "Multiple screen sizes"
+      new_site:
+        landing: "Landing page"
+        business: "Business website"
+        catalog: "Catalogue website"
+      content:
+        copy: "Text content"
+        media: "Media content"
+        structure: "Content structure"

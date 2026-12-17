@@ -6,7 +6,7 @@ require_relative "../support/owner_service_catalogue_test_data"
 class OwnerServiceMediaBrowserTest < ApplicationSystemTestCase
   include OwnerServiceCatalogueTestData
 
-  test "owner reaches catalog from cabinet and uploads a private image in White Atlas" do
+  test "owner reaches catalog from Requests and uploads a private image in White Atlas" do
     owner = make_test_owner("media-browser-owner@example.test")
     workspace, _profile, _snapshot, capabilities = approved_profile_for(owner)
     offering = OwnerServices::Catalogue.new(workspace: workspace).create_draft!(
@@ -19,9 +19,13 @@ class OwnerServiceMediaBrowserTest < ApplicationSystemTestCase
     click_button "Sign in"
     assert_current_path workspace_path
 
-    visit owner_cabinet_path
-    assert_selector ".ws-account-tool[href='#{owner_services_path}']"
-    click_link "My services"
+    visit admin_project_intakes_path
+    assert_selector ".wa-requests__more > summary"
+    find(".wa-requests__more > summary").click
+    assert_selector ".wa-requests__more-panel a[href='#{owner_services_path}']"
+    within ".wa-requests__more-panel" do
+      click_link "My services"
+    end
     assert_current_path owner_services_path
 
     visit owner_service_path(offering)
@@ -53,6 +57,22 @@ class OwnerServiceMediaBrowserTest < ApplicationSystemTestCase
       bounds = page.evaluate_script("({page: document.documentElement.scrollWidth, viewport: innerWidth})")
       assert_operator bounds["page"], :<=, bounds["viewport"] + 1
     end
+
+    page.driver.browser.manage.window.resize_to(1400, 900)
+    media = offering.reload.media_items.first
+    visit owner_service_path(offering)
+    selector = "form[action='#{archive_owner_service_media_path(offering, media)}'] button"
+    find(selector).click
+    assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='archive']"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#cancelDiscard']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_nil media.reload.archived_at
+    find(selector).click
+    assert_selector "dialog.wa-confirm-dialog[open]"
+    find("dialog.wa-confirm-dialog [data-action='wa-page-dialog#confirmDiscard']").click
+    assert_no_selector ".wa-services__media-item"
+    assert media.reload.archived_at
+    assert media.file.attached?
   ensure
     page.driver.browser.manage.window.resize_to(1400, 900)
   end

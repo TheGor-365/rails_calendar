@@ -1,0 +1,8 @@
+<div class="wa-card-rail">
+  <% if count > 1 %>
+    <div class="wa-card-rail__caption d-md-none"><span><%= label %></span><span><%= t("wa_compact.card_count", count: count) %></span></div>
+  <% end %>
+  <section class="<%= grid_class %><%= ' wa-card-rail__track' if count > 1 %>" aria-label="<%= label %>" <% if count > 1 %>tabindex="0"<% end %>>
+    <%= cards %>
+  </section>
+</div>

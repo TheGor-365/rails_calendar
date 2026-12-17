@@ -1,0 +1,67 @@
+<section class="ws-owner-question-panel mt-3" id="wa-quality-drilldown" aria-labelledby="wa-quality-drilldown-title">
+  <% rubric = @discovery_quality.fetch("rubrics").fetch(@discovery_quality_rubric) %>
+  <div class="ws-owner-data-head">
+    <span class="ws-owner-data-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+    <h3 id="wa-quality-drilldown-title"><%= t("wa_profile_discovery.adaptive.rubrics.#{@discovery_quality_rubric}") %></h3>
+  </div>
+  <div class="ws-owner-progress-top mb-2">
+    <span><%= t("wa_profile_discovery.quality_details.confirmed_count", earned: rubric.fetch("earned"), possible: rubric.fetch("possible")) %></span>
+    <strong class="ws-owner-progress-value"><%= rubric.fetch("percent").nil? ? "—" : number_to_percentage(rubric.fetch("percent"), precision: 1, strip_insignificant_zeros: true) %></strong>
+  </div>
+  <div class="d-grid gap-2">
+    <% @discovery_quality_checks.each do |check| %>
+      <% id = check.fetch("id"); status = check.fetch("status"); parts = id.split(":"); entity = parts.size == 4 ? @discovery_quality_entities[parts[2]] : nil %>
+      <% sources = check.fetch("source_ids"); confirmed = sources.filter_map { |source_id| @discovery_quality_cards[source_id] if @discovery_answers.key?(source_id) } %>
+      <% related = Array(@discovery_quality_questions[id]).reject { |card| sources.include?(card.fetch("id")) } %>
+      <% critical = @discovery_quality.fetch("critical_gaps").include?(id) %>
+      <details class="ws-owner-details" data-controller="wa-accordion" data-quality-criterion="<%= id %>" data-quality-status="<%= status %>" data-quality-critical="<%= critical %>">
+        <summary data-action="click->wa-accordion#toggle">
+          <i class="bi bi-<%= status == "satisfied" ? "check-circle" : status == "not_applicable" ? "dash-circle" : critical ? "exclamation-circle" : "circle" %>" aria-hidden="true"></i>
+          <span class="text-break"><%= t("wa_profile_discovery.quality_details.fields.#{check.fetch("field")}") %><% if entity %> · <%= entity.fetch("label") %><% end %></span>
+          <span class="ms-auto"><%= t("wa_profile_discovery.quality_details.statuses.#{status}") %></span>
+        </summary>
+        <div class="d-grid gap-2 mt-2" data-wa-accordion-target="content">
+          <% if critical %><p class="rc-hint mb-0"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> <%= t("wa_profile_discovery.quality_details.critical") %></p><% end %>
+          <% if sources.any? %><p class="rc-hint mb-0" data-quality-source-count="<%= sources.size %>"><%= t("wa_profile_discovery.quality_details.sources", count: sources.size) %></p><% end %>
+          <% if confirmed.any? %>
+            <div class="wa-record-list">
+              <% confirmed.each do |card| %>
+                <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: card.fetch("id")), class: "wa-record-row", data: { quality_source_question: card.fetch("id") } do %>
+                  <span class="wa-record-row__icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
+                  <span class="wa-record-row__title"><%= card.fetch("text") %></span>
+                  <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+                <% end %>
+              <% end %>
+            </div>
+          <% end %>
+          <% if related.any? %>
+            <p class="rc-hint mb-0"><%= t("wa_profile_discovery.quality_details.related") %></p>
+            <div class="wa-record-list">
+              <% related.each do |card| %>
+                <% saved = @discovery_answers.key?(card.fetch("id")) %>
+                <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: card.fetch("id")), class: "wa-record-row", data: { quality_related_question: card.fetch("id") } do %>
+                  <span class="wa-record-row__icon"><i class="bi bi-<%= saved ? "journal" : "circle" %>" aria-hidden="true"></i></span>
+                  <span class="wa-record-row__title"><%= card.fetch("text") %></span>
+                  <span class="wa-record-row__meta"><%= t("wa_profile_discovery.quality_details.#{saved ? "saved" : "unanswered"}") %></span>
+                  <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+                <% end %>
+              <% end %>
+            </div>
+          <% end %>
+          <% if sources.empty? && related.empty? %><p class="rc-hint mb-0"><%= t("wa_profile_discovery.quality_details.no_sources") %></p><% end %>
+        </div>
+      </details>
+    <% end %>
+  </div>
+  <% if @discovery_quality_pages > 1 %>
+    <div class="ws-owner-progress-top mt-3"><span><%= t("wa_profile_discovery.quality_details.page", page: @discovery_quality_page, total: @discovery_quality_pages) %></span></div>
+    <div class="wa-action-rail">
+      <% if @discovery_quality_page > 1 %><%= link_to rc_icon_label("chevron-left", t("wa_profile_discovery.quality_details.previous")), owner_practice_path(workflow: "profile_discovery", quality_rubric: @discovery_quality_rubric, quality_page: @discovery_quality_page - 1), class: "rc-action rc-action--quiet" %><% end %>
+      <% if @discovery_quality_page < @discovery_quality_pages %><%= link_to rc_icon_label("chevron-right", t("wa_profile_discovery.quality_details.next")), owner_practice_path(workflow: "profile_discovery", quality_rubric: @discovery_quality_rubric, quality_page: @discovery_quality_page + 1), class: "rc-action rc-action--quiet" %><% end %>
+    </div>
+  <% end %>
+  <div class="wa-action-rail mt-3">
+    <%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.quality_details.back")), owner_practice_path(workflow: "profile_discovery"), class: "rc-action rc-action--quiet" %>
+    <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+  </div>
+</section>

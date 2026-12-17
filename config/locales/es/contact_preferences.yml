@@ -1,0 +1,6 @@
+es:
+  contact_preferences:
+    title: "Preferencias de invitaciones"
+    description: "Pausa las futuras invitaciones dirigidas a este contacto. Las solicitudes e invitaciones existentes siguen disponibles. Los enlaces anónimos no se bloquean."
+    pause: "Pausar invitaciones"
+    resume: "Reanudar invitaciones"

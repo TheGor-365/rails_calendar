@@ -1,0 +1,24 @@
+<%# Public projection: never pass owner seed, private AI or contact data. %>
+<section class="surface-panel wa-e2-entry__proposal">
+  <p class="wa-e2-entry__eyebrow"><i class="bi bi-briefcase" aria-hidden="true"></i> <%= t("e2_presentation.proposal") %></p>
+  <h2 <%= 'data-wa-invitation-issue-target=previewTitle' if live %>><%= title %></h2>
+  <span class="wa-e2-entry__category"><i class="bi bi-tag" aria-hidden="true"></i>
+    <span <%= 'data-wa-invitation-issue-target=previewCategory' if live %>><%= category %></span>
+  </span>
+  <% if local_assigns[:presentation].present? && !live %>
+    <%= render "shared/client_document_presentation", presentation: presentation, number: document_number, source: text %>
+  <% else %>
+  <div class="wa-e2-entry__summary" <%= "hidden" if text.blank? %> <%= 'data-wa-invitation-issue-target=previewSummary' if live %>>
+    <h3><i class="bi bi-chat-left-text" aria-hidden="true"></i> <%= t("e2_presentation.starting_point") %></h3>
+    <p style="white-space:pre-wrap" <%= 'data-wa-invitation-issue-target=previewText' if live %>><%= text %></p>
+  </div>
+  <% end %>
+  <div class="wa-e2-entry__services" <%= "hidden" if services.empty? %> <%= 'data-wa-invitation-issue-target=previewServiceSection' if live %>>
+    <h3><i class="bi bi-grid-1x2" aria-hidden="true"></i> <%= t("e2_presentation.related_services") %></h3>
+    <ul <%= 'data-wa-invitation-issue-target=previewServices' if live %>>
+      <% services.each do |service| %>
+        <li><i class="bi bi-check2-circle" aria-hidden="true"></i><span><%= service %></span></li>
+      <% end %>
+    </ul>
+  </div>
+</section>

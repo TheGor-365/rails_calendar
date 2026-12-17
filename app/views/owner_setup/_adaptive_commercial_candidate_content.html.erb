@@ -1,0 +1,28 @@
+<div class="text-break" data-commercial-candidate-content>
+  <h4 class="h6"><%= candidate["label"] || candidate.fetch("question") %></h4>
+  <% if kind == "services" %>
+    <dl>
+      <% GuidedDiscovery::OpportunityContext::TEXT_FIELDS.each do |field| %>
+        <dt><%= t("wa_profile_discovery.commercial.fields.#{field}") %></dt><dd><%= candidate.fetch(field) %></dd>
+      <% end %>
+      <% GuidedDiscovery::OpportunityContext::LIST_FIELDS.each do |field| %>
+        <% if candidate.fetch(field).any? %>
+          <dt><%= t("wa_profile_discovery.commercial.fields.#{field}") %></dt>
+          <dd><ul class="mb-1"><% candidate.fetch(field).each do |item| %><li><%= item %></li><% end %></ul></dd>
+        <% end %>
+      <% end %>
+    </dl>
+    <% refs = candidate.fetch("source_refs").map { |ref| ref.fetch("id") }.uniq %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.quality_details.sources", count: refs.size) %></p>
+    <% refs.each do |id| %>
+      <% card = @discovery_questions.find { |question| question.fetch("id") == id } %>
+      <% if card && @discovery_answers.key?(id) %><%= link_to rc_icon_label("journal-check", card.fetch("text")), owner_practice_path(workflow: "profile_discovery", question_id: id), class: "d-block text-break" %><% end %>
+    <% end %>
+  <% elsif kind == "cases" %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.states.#{candidate.fetch("state")}") %></p>
+    <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+  <% elsif kind == "faq" %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.typed_answer") %></p>
+    <% candidate.fetch("answer_facts").each do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+  <% end %>
+</div>

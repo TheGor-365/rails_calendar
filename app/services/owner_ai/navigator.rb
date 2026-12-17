@@ -166,6 +166,9 @@ module OwnerAi
           Page.new(key: key, path: routes.public_send(opts.fetch(:path), **args),
                    label: I18n.t("owner_ai_assistant.destinations.#{key}", default: key.humanize),
                    aliases: opts.fetch(:aliases))
+        end + OperationRegistry::WORKFLOWS.map do |key, definition|
+          Page.new(key: key, path: OperationRegistry.workflow_path(definition),
+                   label: I18n.t(definition.fetch(:label)), aliases: definition.fetch(:aliases))
         end
       end
 

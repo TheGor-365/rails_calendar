@@ -87,29 +87,36 @@ module OwnerServices
 
     def publish!(offering:, version_id:, digest:, confirmed:, owner:)
       raise PolicyError, "Owner confirmation is required" unless confirmed
-      offering.with_lock do
-        ensure_approved_profile!
-        approved = offering.approved_version
-        raise Conflict, "Offering approval changed" unless
-          approved&.id.to_s == version_id.to_s && approved&.digest == digest &&
-          approved.approved? && approved.professional_context_snapshot_id == snapshot.id &&
-          eligible_capabilities.exists?(id: approved.professional_capability_id)
+      workspace.with_lock do
+        raise PolicyError, "Foreign service" unless offering.workspace_id == workspace.id
+        profile&.lock!
+        offering.with_lock do
+          ensure_approved_profile!
+          approved = offering.approved_version
+          raise Conflict, "Offering approval changed" unless
+            approved&.id.to_s == version_id.to_s && approved&.digest == digest &&
+            approved.approved? && approved.professional_context_snapshot_id == snapshot.id &&
+            eligible_capabilities.exists?(id: approved.professional_capability_id)
 
-        raise Conflict, "Already enabled" if offering.published_version_id == approved.id
-        offering.update!(published_version: approved)
-        offering.publications.create!(
-          event: "publish", service_offering_version: approved, owner_user: owner
-        )
-        approved
+          raise Conflict, "Already enabled" if offering.published_version_id == approved.id
+          offering.update!(published_version: approved)
+          offering.publications.create!(
+            event: "publish", service_offering_version: approved, owner_user: owner
+          )
+          approved
+        end
       end
     end
 
     def unpublish!(offering:, owner:, confirmed:)
       raise PolicyError, "Owner confirmation is required" unless confirmed
-      offering.with_lock do
-        raise Conflict, "Service is not enabled" unless offering.published_version
-        offering.update!(published_version: nil)
-        offering.publications.create!(event: "unpublish", owner_user: owner)
+      workspace.with_lock do
+        raise PolicyError, "Foreign service" unless offering.workspace_id == workspace.id
+        offering.with_lock do
+          raise Conflict, "Service is not enabled" unless offering.published_version
+          offering.update!(published_version: nil)
+          offering.publications.create!(event: "unpublish", owner_user: owner)
+        end
       end
     end
 

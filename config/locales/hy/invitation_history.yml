@@ -1,0 +1,10 @@
+hy:
+  invitation_workspace:
+    history_all_drafts: "Բոլոր սևագրերը"
+    history_empty: "Պահված սևագրեր դեռ չկան։"
+    history_created: "Ստեղծվել է"
+    history_updated: "Թարմացվել է"
+    history_previous: "Նախորդ էջ"
+    history_next: "Հաջորդ էջ"
+    history_drafts: "Սևագրերի պատմություն"
+    history_sent: "Ուղարկված հրավերներ"

@@ -24,14 +24,22 @@ class AccountCabinetsTest < ActionDispatch::IntegrationTest
     assert_select "#owner-cabinet h1", text: I18n.t("account_hub.owner_title")
     assert_select ".ws-account-tool[href=?]", owner_setup_path(step: "A")
     assert_select ".ws-account-tool[href=?]", owner_capabilities_path
-    assert_select ".ws-account-tool[href=?]", owner_services_path
     assert_select ".ws-account-tool[href=?]", owner_ai_activity_path
-    assert_select ".ws-account-tool[href=?]", workspace_path
+    assert_select ".ws-account-tool", count: 3
+    assert_select ".ws-account-tool[href=?]", owner_services_path, count: 0
+    assert_select ".ws-account-tool[href=?]", workspace_path, count: 0
+    assert_select ".wa-cabinet-rail a", count: 3
     assert_select "a[href=?]", owner_cabinet_path
     assert_no_match(/cabinet-client@example.test/, response.body)
     get workspace_path
     assert_response :success
-    assert_select "a[href=?]", owner_setup_path
+    assert_select "a[data-wa-page-dialog][href=?]", owner_practice_path(workflow: "profile_discovery")
+
+    # Service management remains discoverable under the canonical Requests
+    # area after removing duplicate app links from the cabinet.
+    get admin_project_intakes_path
+    assert_response :success
+    assert_select "header[data-wa-banner] .wa-banner__actions a[href=?]", owner_services_path, count: 1
   end
 
   test "client cabinet remains private and shows verified identity without owner context" do
@@ -40,7 +48,10 @@ class AccountCabinetsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#client-cabinet h1", text: I18n.t("nav.client_home")
     assert_select ".ws-client-panel h2", text: I18n.t("client.panel_title")
-    assert_select ".ws-client-heading .rc-muted", text: I18n.t("client.description")
+    assert_select ".ws-client-heading .rc-muted", count: 0
+    assert_select ".wa-account-identity__address", text: @client.email, count: 1
+    assert_select ".wa-account-identity .wa-verified", count: 1
+    assert_select ".ws-client-heading .ws-account-chip", count: 0
     assert_select "header.app-header .rc-nav-group a[href=?]", client_home_path, count: 1
     assert_select "header.app-header .rc-nav-group a[href=?]", client_cabinet_path, count: 0
     assert_no_match(/cabinet-owner@example.test/, response.body)
