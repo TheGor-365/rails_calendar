@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-17, Q-14 Desktop functional acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5; guarded local install and JS/CSS builds PASS (previous checkpoint). Owner Desktop screenshot on :3015 confirms new framed/spaced prompt, compact icon-radio group with unset selected, bounded open condition beside assessment group, equal-width five special actions, full-width save, preserved selected first option and comment, 20/20 saved, 0 remaining, notification badge 39. Desktop visual observation PASS; owner requests continuation, no new visual objection. Save/reload and independent per-choice interaction not yet manually proved. NEXT: owner selects two genuine applicable choices, sets distinct assessments and conditions as appropriate, explicitly saves, reopens Q-14 and verifies persistence; then Mobile 320/390 and role projections, then S03. No repeat checkout/build/CI or static visual screenshot absent drift. Preserve other dirty tabs, saved history and protected mobile dock. No production changes. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; native backup entitlement blocker, no plan change. Historical cursors below superseded.
+> **Active NEXT (2026-12-17, Q-14 icon polish and mobile acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5 and guarded local JS/CSS install PASS. Owner confirms save/reopen sequence on :3015; four choices restored, distinct per-choice applicability, one nonempty individual condition and common comment preserved; badge 39→40 observed, causal/canonical event count not independently measured. Desktop functional scenario PASS; two simultaneous nonempty conditions not manually observed (existing automated regression covers them). Owner reports clipped decorative selected-icon outline and requests live icons without selection border. NEXT: complete PREGEN, scoped compact assessment icon polish (semantic active glyph/tint, brief motion, unclipped accessible keyboard focus, reduced motion), exact CI and targeted Desktop visual recheck; then Mobile 320/390, role projections, S03. Do not repeat closed save/reload or installation absent regression/drift. Preserve saved answers/history, other dirty tabs and protected mobile dock. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; no production changes or plan change. Historical cursors below superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -16,11 +16,12 @@
 - [x] Exact corrected functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI 5/5 SUCCESS; old bdc01e3 failure superseded.
 - [x] Guarded local switch to exact 805a678 and JS/CSS builds PASS (owner terminal 2026-12-17).
 - [x] Owner Desktop Q-14 visual observation (2026-12-17 screenshot).
-- [ ] Owner Desktop Q-14 functional save/reload acceptance.
+- [x] Owner Desktop Q-14 functional save/reload acceptance (2026-12-17, owner-confirmed sequence; four choices, distinct ratings, one condition and common comment).
+- [ ] Targeted icon visual polish: remove clipped decorative selected border, animate glyph, retain accessible focus and reduced motion; exact CI and owner recheck.
 - [ ] Mobile 320/390 acceptance.
 - [ ] Role-projection acceptance.
 
-**Status boundary:** 805a678 CI_VERIFIED and locally installed/build-verified; Desktop screenshot visual observation PASS; manual save/reload, mobile and role acceptance OPEN.
+**Status boundary:** 805a678 CI_VERIFIED and locally installed/build-verified; Desktop functional scenario PASS; targeted icon visual polish, mobile and role acceptance OPEN.
 
 ## RELEASE_NEXT — R1A backup / restore gate (2026-12-15)
 
@@ -5228,3 +5229,10 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 
 - [x] Actual owner screenshot on :3015 after exact 805a678 local install: framed question, compact icon assessment, bounded condition, five equal-width actions and full-width save visible. Selected first answer/comment visible; 20/20 saved, 0 remaining, badge 39. No new visual objection; owner requests continuation. Screenshot not committed (privacy).
 - [ ] NEXT Desktop independent per-choice assessment/condition interaction and explicit save/reopen verification. Do not repeat static visual review absent drift. Mobile 320/390 and role projection remain open; then S03. No DB mutation by agent, paid calls or production changes. RELEASE_NEXT unchanged.
+
+
+## 2026-12-17 — Q-14 Desktop functional evidence and icon defect
+
+- [x] Owner confirmed all three manual steps completed and supplied before/after screenshots on :3015: four selections, distinct applicability ratings, individual condition for full-cycle delivery and common comment restored after explicit save/reopen. Badge 39→40 observed; no independent DB/event audit. Two simultaneous nonempty conditions not manually observed; automated regression remains existing proof. No raw screenshot committed.
+- [ ] Owner visual correction: clipped decorative selected-icon outline must be removed; use semantic glyph/color and brief motion, preserve visible unclipped keyboard focus and reduced-motion behavior. Complete PREGEN before implementation. No change to answer semantics, persistence, mobile dock or production.
+- [ ] NEXT targeted visual fix and exact CI/browser evidence, then Mobile 320/390, role projections and S03. Do not repeat completed Desktop functional scenario absent regression. RELEASE_NEXT unchanged.
