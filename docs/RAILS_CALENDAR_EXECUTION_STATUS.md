@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-17, Q-14 Desktop acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5 (Rails push 50090052926 / PR 50090065645; Security push 50090052668 / PR 50090065558; R1B PG18 50090065534). Owner terminal confirms guarded local installation PASS on that exact SHA, detached HEAD, clean worktree, JS build 714.2 KB / 0.14s, CSS build 2.29s, :3015 HTTP 200, PostgreSQL :5432 accepting connections, Q14_LOCAL_INSTALL=PASS. NEXT: open a fresh owner Q-14 tab, inspect actual framed question, compact independent icon-radio assessments, bounded condition disclosure, equal-width special actions and full-width save; then explicit owner visual and save/reload acceptance, Mobile 320/390 and role projections, then S03. No repeat checkout/build/CI absent drift. Preserve other dirty tabs, saved answers/history and protected mobile dock. No production changes. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; native backup entitlement blocker, no plan change. Historical cursors below superseded.
+> **Active NEXT (2026-12-17, Q-14 Desktop functional acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5; guarded local install and JS/CSS builds PASS (previous checkpoint). Owner Desktop screenshot on :3015 confirms new framed/spaced prompt, compact icon-radio group with unset selected, bounded open condition beside assessment group, equal-width five special actions, full-width save, preserved selected first option and comment, 20/20 saved, 0 remaining, notification badge 39. Desktop visual observation PASS; owner requests continuation, no new visual objection. Save/reload and independent per-choice interaction not yet manually proved. NEXT: owner selects two genuine applicable choices, sets distinct assessments and conditions as appropriate, explicitly saves, reopens Q-14 and verifies persistence; then Mobile 320/390 and role projections, then S03. No repeat checkout/build/CI or static visual screenshot absent drift. Preserve other dirty tabs, saved history and protected mobile dock. No production changes. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; native backup entitlement blocker, no plan change. Historical cursors below superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -15,11 +15,12 @@
 - [x] Guarded local install of base SHA `fc176a53` on :3015; owner reports JS/CSS builds exit 0, worktree CLEAN, HTTP 200, PostgreSQL :5432 accepts connections.
 - [x] Exact corrected functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI 5/5 SUCCESS; old bdc01e3 failure superseded.
 - [x] Guarded local switch to exact 805a678 and JS/CSS builds PASS (owner terminal 2026-12-17).
-- [ ] Owner Desktop Q-14 visual + save/reload acceptance.
+- [x] Owner Desktop Q-14 visual observation (2026-12-17 screenshot).
+- [ ] Owner Desktop Q-14 functional save/reload acceptance.
 - [ ] Mobile 320/390 acceptance.
 - [ ] Role-projection acceptance.
 
-**Status boundary:** 805a678 is CI_VERIFIED and locally installed/build-verified; actual owner Desktop visual/functional acceptance remains OPEN.
+**Status boundary:** 805a678 CI_VERIFIED and locally installed/build-verified; Desktop screenshot visual observation PASS; manual save/reload, mobile and role acceptance OPEN.
 
 ## RELEASE_NEXT — R1A backup / restore gate (2026-12-15)
 
@@ -5222,3 +5223,8 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 - [x] Local path `$HOME/.local/share/rails-calendar/j0_clean_0VrJJ3As/app`; installation commands did not include migration/reset/restart/provider calls. Active DB alias not independently remeasured.
 - [ ] NEXT actual owner Desktop Q-14 visual and save/reload acceptance at `/workspace/practice?question_id=Q-14&workflow=profile_discovery`, fresh tab; preserve existing dirty tabs. Mobile 320/390 and role projection afterwards, then S03. No repeat installation/build/CI absent drift.
 - [ ] RELEASE_NEXT unchanged; private logical PG18 backup and isolated restore still open.
+
+## 2026-12-17 — Q-14 Desktop visual evidence
+
+- [x] Actual owner screenshot on :3015 after exact 805a678 local install: framed question, compact icon assessment, bounded condition, five equal-width actions and full-width save visible. Selected first answer/comment visible; 20/20 saved, 0 remaining, badge 39. No new visual objection; owner requests continuation. Screenshot not committed (privacy).
+- [ ] NEXT Desktop independent per-choice assessment/condition interaction and explicit save/reopen verification. Do not repeat static visual review absent drift. Mobile 320/390 and role projection remain open; then S03. No DB mutation by agent, paid calls or production changes. RELEASE_NEXT unchanged.
