@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-15, Q-14 typed cardinality):** Code/test SHA `fc176a53fa903bcdacc3d0508ef454f8ffc471ca` includes browser-test correction `da064322e2ce392dfdcf0fb65dc4331a58a7cbfc` (the correction moves the applicability-label assertion until after a competency is selected). PR #81 remains open Draft, not merged/deployed; current PR head `4d1febf31c2b08a64c5d9be0c6a3aecc64ec5d9d` is a docs-only successor to the code SHA. Exact code/test SHA CI is fully green: Rails push `49627537804` and PR `49627548299` (840 model/controller tests, 14,819 assertions, 0 failures/errors; browser system suite PASS; PostgreSQL 18 fresh schema and deployed-baseline upgrade PASS); Security Audit push `49627537751` and PR `49627547978` (Brakeman, JavaScript audit and RubyGems audit PASS); R1B PG18 compatibility rehearsal PR `49627548093` PASS. Local checkout remains last reported clean detached `15cfd632` at `~/.local/share/rails-calendar/j0_clean_0VrJJ3As/app`; no local switch yet. Compare `15cfd632 → fc176a53`: 15 commits ahead/0 behind, 13 changed paths; no migration/schema, Gemfile/lock, package manifest, JS, worker/queue or mobile-dock changes. Only SCSS changed; run the existing `yarn build:css` script after the guarded code-only switch. Preserve existing `:3015` runtime and PG16 scratch DB `rc_j2_scratch_20261207205540_9616`; do not migrate, reset, install dependencies, stop/restart :3015 or touch other ports. NEXT: guarded switch to `fc176a53`, CSS build and non-mutating HTTP check; then owner Desktop Q-14 screenshot and manual acceptance of multi-select, special answers, per-choice assessment/conditions and save/reload. Mobile 320/390 and role projections remain blocked until Desktop acceptance. No paid provider call, DB write, PR merge or production mutation.
+> **Active NEXT (2026-12-17, Q-14 compact assessment UI):** Functional candidate `bdc01e3e32c984fe1e0b1d9635fbb879a78e52d3` is committed to the existing PR #81 draft feature branch (not merged/deployed). Base code SHA `fc176a53fa903bcdacc3d0508ef454f8ffc471ca` had exact CI 5/5 SUCCESS and owner local install/build confirmed: JavaScript and CSS builds exit 0, clean worktree, :3015 HTTP 200, PostgreSQL :5432 accepting connections. Candidate changes are limited to ERB/SCSS and browser regression tests; no model/service/schema/Gemfile/JS/worker/dock changes. Exact candidate CI is RUNNING: push Rails CI #50086538185, PR Rails CI #50086556547, R1B PG18 rehearsal #50086557102; Security Audit push #50086538208 and PR #50086556764 SUCCESS. Candidate is not yet CI_VERIFIED or installed locally. NEXT: wait for exact candidate CI 5/5; then guarded code-only switch to `bdc01e3`, run `yarn build:css` only, non-mutating :3015 HTTP check, owner Desktop Q-14 screenshot/acceptance. Mobile 320/390 and role projections remain after Desktop acceptance. No migration, DB reset/write, dependency install, JS rebuild, paid AI call, PR merge or production mutation. R1A remains separate: Rack 3.2.9 confirmed; PostgreSQL 18 online; native backup 165 MB from 12 Dec expires 11 Jan 2027; no schedule/PITR off; restore of that backup unverified. Hobby schedule restriction remains; no tariff change.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -12,12 +12,14 @@
 - [x] White Atlas code adjustments committed: parent surface, contextual-note typography, desktop action rail, narrow-screen rail behavior, review spacing.
 - [x] Regression tests committed for typed/legacy cardinality, source projection, adaptive answer and browser workflow.
 - [x] Exact code/test SHA CI fully green on `fc176a53fa903bcdacc3d0508ef454f8ffc471ca` (includes `da064322e2ce392dfdcf0fb65dc4331a58a7cbfc` browser assertion correction): Rails push `49627537804` / PR `49627548299`; 840 model/controller tests / 14,819 assertions, browser system, PostgreSQL 18 fresh schema and deployed-baseline upgrade all PASS; Security Audit push `49627537751` / PR `49627547978` and R1B PG18 rehearsal PR `49627548093` PASS.
-- [ ] Guarded local code update on :3015; do not touch local DB/schema or restart any other port.
+- [x] Guarded local install of base SHA `fc176a53` on :3015; owner reports JS/CSS builds exit 0, worktree CLEAN, HTTP 200, PostgreSQL :5432 accepts connections.
+- [ ] Exact candidate SHA `bdc01e3e32c984fe1e0b1d9635fbb879a78e52d3` CI 5/5; Rails CI push/PR and R1B PG18 are running, Security Audit push/PR PASS.
+- [ ] Guarded code-only switch to candidate `bdc01e3` on :3015; run CSS build only (`yarn build:css`), no migrations/DB writes/dependency install/JS build/server restart.
 - [ ] Owner Desktop Q-14 visual + save/reload acceptance.
 - [ ] Mobile 320/390 acceptance.
 - [ ] Role-projection acceptance.
 
-**Status boundary:** `CI_VERIFIED` on exact code/test SHA `fc176a53fa903bcdacc3d0508ef454f8ffc471ca`; `LOCAL_QA` and owner acceptance remain open. The canonical MVP roadmap is retained; completed items are checked off here rather than deleted from the roadmap.
+**Status boundary:** base SHA `fc176a53` is `CI_VERIFIED` and locally installed/build-verified. Candidate `bdc01e3` is `CODE_COMMITTED / CI_RUNNING`; local candidate install and owner browser acceptance remain open. The canonical MVP roadmap is retained; completed items are checked off here rather than deleted from the roadmap.
 
 ## RELEASE_NEXT — R1A backup / restore gate (2026-12-15)
 
@@ -5196,3 +5198,13 @@ Screenshots on local 0307d92: operator created legacy internal intake #3 and use
 - [x] R1A Rack correction is already present at release HEAD `b77f6d8` (Rack 3.2.9 in Gemfile and lock); exact Rails/Security/PG18 synthetic-upgrade workflows pass. Do not repeat Rack update.
 - [x] Railway read-only state: PostgreSQL 18.0.7 Online; one native snapshot from 2026-12-12; schedules empty; PITR off; no public TCP proxy. Native backup creation was refused under current workspace entitlement; no change was made.
 - [ ] R1A private logical PG18 dump + isolated restore and integrity verification remain open; no production volume swap or deployment until explicit approval.
+
+## 2026-12-17 — Q-14 compact assessment UI candidate
+
+- Code commit: `bdc01e3e32c984fe1e0b1d9635fbb879a78e52d3`, PR #81 Draft feature branch. Files: owner discovery question partial, shared choice toggle partial (compact mode opt-in only for owner discovery), scoped White Atlas SCSS, owner discovery browser system tests.
+- UI contract: framed/spaced prompt; one icon-radio assessment group per selected choice with explicit unset; condition disclosure beside assessment and bounded width; equal-width full desktop special-action rail with local horizontal scrolling on narrow screens; full-width save action.
+- Semantic contract unchanged: criterion-owned multi-select, applicability per selected option, independent conditional values, owner self-report provenance, explicit submit; shared surfaces keep legacy select mode unless compact mode is requested.
+- Protected mobile dock/layout, routes, models, database, migrations, AI/provider, release settings and production were not changed.
+- Exact candidate CI at checkpoint: Rails CI push #50086538185 and PR #50086556547 running; R1B PG18 rehearsal #50086557102 running; Security Audit push #50086538208 and PR #50086556764 SUCCESS.
+- Local baseline before candidate: owner confirmed SHA `fc176a53`, clean worktree, JS/CSS build exit 0, :3015 HTTP 200, PostgreSQL :5432 accepting connections. Candidate SHA not yet installed locally; browser acceptance remains OPEN.
+- NEXT: exact candidate CI 5/5 → guarded code-only local switch + CSS build → Desktop Q-14 screenshot/acceptance → Mobile 320/390 → role-projection acceptance → proceed with S03. No DB writes or paid calls until scoped approval.
