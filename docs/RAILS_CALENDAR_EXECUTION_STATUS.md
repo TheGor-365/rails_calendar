@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-17, Q-14 icon polish and mobile acceptance):** Exact functional SHA `805a6782d3787e216cd87823aca9f2473ee25a1e` CI_VERIFIED 5/5 and guarded local JS/CSS install PASS. Owner confirms save/reopen sequence on :3015; four choices restored, distinct per-choice applicability, one nonempty individual condition and common comment preserved; badge 39→40 observed, causal/canonical event count not independently measured. Desktop functional scenario PASS; two simultaneous nonempty conditions not manually observed (existing automated regression covers them). Owner reports clipped decorative selected-icon outline and requests live icons without selection border. NEXT: Mobile 390/320 acceptance and targeted desktop condition width on installed e7967b4f (CI 5/5 and guarded local install PASS); then Mobile 320/390, keyboard/reduced-motion, role projections, S03. PREGEN and implementation evidence recorded below; no restart of completed source/reference reading absent relevant drift. Do not repeat closed save/reload or installation absent regression/drift. Preserve saved answers/history, other dirty tabs and protected mobile dock. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof; no production changes or plan change. Historical cursors below superseded.
+> **Active NEXT (2026-12-18, Q-14 mobile question navigation):** Owner rejects mobile navigation after responsive install: Previous, Next and Review must fit in one compact row at 390/320px; question index may occupy a separate row. Existing routes, dirty-navigation guard, localized accessible names, saved answers and protected mobile dock must be retained. Runtime :3015 confirmed by owner terminal, clean detached exact functional SHA `e7967b4f286aaa51677dbc2bf0293c43e9fc24b6`, path suffix `.local/share/rails-calendar/j0_clean_0VrJJ3As/app`. Development branch `feat/rc0551f-c21c-live-owner-ai-chat-2026-11-18` confirmed at `a87cd36e894a7f7c91902a69a18d4afe2fd5d555` via ls-remote. Old main checkout is unrelated to active runtime and has modified Gemfile.lock; do not touch. Prior CI 5/5, installation, desktop save/reopen and static icon acceptance CLOSED; do not repeat absent drift. NEXT: scoped PREGEN for owner discovery navigation, code/tests, exact CI, guarded local install, owner mobile 390/320 acceptance, targeted desktop condition width, keyboard/reduced-motion, role projections, S03. RELEASE_NEXT unchanged: private logical PG18 backup/checksum/isolated restore and integrity proof. Production untouched. Historical cursors superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -17,7 +17,7 @@
 - [x] Guarded local switch to exact 805a678 and JS/CSS builds PASS (owner terminal 2026-12-17).
 - [x] Owner Desktop Q-14 visual observation (2026-12-17 screenshot).
 - [x] Owner Desktop Q-14 functional save/reload acceptance (2026-12-17, owner-confirmed sequence; four choices, distinct ratings, one condition and common comment).
-- [ ] Targeted icon visual polish: remove clipped decorative selected border, animate glyph, retain accessible focus and reduced motion; exact CI and owner recheck.
+- [x] Targeted icon visual polish, exact CI and desktop static owner recheck completed on 7ebdfd54; keyboard/reduced-motion acceptance remains open.
 - [x] PREGEN evidence: all 14 sanitized White Atlas reference images inspected at ac954d20; canonical White Atlas V2.0–V2.17 and root AGENTS reviewed across consecutive turns; AI context/actions contract reviewed through V2.17. Reference images are design evidence only.
 - [x] Target diagnosis at ac954d20: `_rc_content_patterns.scss` compact assessment `:focus-within` external outline intersects animated `overflow:hidden` inner region; shared `_wa_choice_toggle.html.erb`, `wa_choice_group_controller.js` and existing capability system-test scenario inspected. Preserve native radio, localized labels, explicit save, independent values, disclosure and protected dock.
 - [x] Exact documentation checkpoint ac954d20 CI 5/5 SUCCESS (Rails push 50122880227 / PR 50122888040; Security push 50122880406 / PR 50122888052; R1B PG18 PR 50122888042).
@@ -5342,3 +5342,14 @@ Previous local 7ebdfd54 remains last confirmed installed. No local or manual vis
 - [ ] Targeted Mobile 390/320 acceptance of compact metrics, remaining/saved counters, full-width open condition and single-line Custom label; verify protected dock and no document horizontal overflow. Targeted desktop condition width, keyboard/reduced-motion and role gates remain. Then S03. Do not repeat completed source review, CI or local installation absent drift.
 
 Production untouched; RELEASE_NEXT unchanged. Manual rendering acceptance remains open.
+
+
+## 2026-12-18 — Q-14 mobile navigation owner feedback / runtime reconciliation
+
+- [x] Owner feedback captured: Previous, Next and Review must fit; compact buttons, separate question index acceptable. Mobile overall acceptance remains OPEN.
+- [x] Active runtime exact SHA e7967b4f, clean detached HEAD and :3015 listener confirmed by owner terminal; development branch and remote checkpoint a87cd36e confirmed by ls-remote. Old main with modified Gemfile.lock preserved untouched. No further runtime discovery or repeat installation needed absent drift.
+- [x] Target source identified: `app/views/owner_setup/_discovery.html.erb` current `wa-action-rail` navigation includes previous/next, index and review. Other client/invitation surfaces outside this slice.
+- [ ] Scoped PREGEN per AGENTS, compact owner question navigation, regression tests, exact CI and guarded installation. No implementation or new CI claimed.
+- [ ] Owner acceptance 390/320, desktop condition width, keyboard/reduced-motion, role projections; then S03.
+
+RELEASE_NEXT unchanged; no production, DB or provider changes.
