@@ -41,11 +41,17 @@ export default class extends Controller {
   sync(clearDeselected) {
     this.choices("concrete").forEach(input => {
       const row = input.closest("[data-wa-choice-row]")
-      const select = row?.querySelector("select[data-wa-choice-assessment]")
-      if (select) {
-        if (clearDeselected && !input.checked) select.value = ""
-        select.disabled = !input.checked
-        select.dispatchEvent(new Event("rc-select:sync"))
+      const assessment = row?.querySelector("[data-wa-choice-assessment]")
+      if (assessment?.matches("select")) {
+        if (clearDeselected && !input.checked) assessment.value = ""
+        assessment.disabled = !input.checked
+        assessment.dispatchEvent(new Event("rc-select:sync"))
+      } else if (assessment) {
+        const radios = [...assessment.querySelectorAll('input[type="radio"]')]
+        if (clearDeselected && !input.checked) {
+          radios.forEach(radio => { radio.checked = radio.value === "" })
+        }
+        radios.forEach(radio => { radio.disabled = !input.checked })
       }
       const condition = row?.querySelector("textarea[data-wa-choice-condition]")
       if (condition) {
