@@ -45,13 +45,16 @@ export default class extends Controller {
 
   snapshot(form = this.form) {
     const values = Array.from(new FormData(form)).filter(([key]) =>
-      ["option_id", "option_ids[]", "note"].includes(key) || /^decisions\[[FP]-[0-9a-f]{64}\]$/.test(key))
+      ["option_id", "option_ids[]", "note"].includes(key) ||
+      /^assessments\[(O-[1-5])\]$/.test(key) ||
+      /^decisions\[[FP]-[0-9a-f]{64}\]$/.test(key))
     const selected = new Set(values.filter(([key]) => ["option_id", "option_ids[]"].includes(key)).map(([, value]) => value))
     // Disabled is a dynamic presentation property; compare selected controls
     // against cloned server defaults, not the live disabled state copied by cloneNode.
-    form.querySelectorAll("select[data-wa-choice-assessment]").forEach(control => {
+    // Keep legacy selects and compact icon-radio groups in the same snapshot contract.
+    form.querySelectorAll("select[data-wa-choice-assessment], [data-wa-choice-assessment] input[type=radio]:checked").forEach(control => {
       const id = control.name.match(/^assessments\[(O-[1-5])\]$/)?.[1]
-      if (selected.has(id)) values.push([control.name, control.value])
+      if (selected.has(id) && !values.some(([key]) => key === control.name)) values.push([control.name, control.value])
     })
     form.querySelectorAll("textarea[data-wa-choice-condition]").forEach(control => {
       const id = control.name.match(/^conditions\[(O-[1-5])\]$/)?.[1]
