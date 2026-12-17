@@ -455,6 +455,37 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     JS
     assert prompt_and_inline, "question has breathing room and a thin frame; assessment and condition share one row; submit fills the form"
 
+    # The selected icon is animated without a decorative accent outline.
+    # Native radio keyboard navigation must still show an unclipped focus ring.
+    find("label[for='discovery-assessment-O-1-high']").click
+    assert_checked_field "discovery-assessment-O-1-high", visible: :all
+    assert page.evaluate_script(<<~JS), "pointer selection has no external focus outline or accent border"
+      (() => {
+        const selected = document.querySelector("label[for='discovery-assessment-O-1-high']");
+        const other = document.querySelector("label[for='discovery-assessment-O-1-medium']");
+        const style = getComputedStyle(selected);
+        const icon = getComputedStyle(selected.querySelector(".wa-choice-assessment__icon"));
+        return style.outlineStyle === "none" &&
+          style.borderColor === getComputedStyle(other).borderColor &&
+          icon.transitionProperty.includes("transform");
+      })()
+    JS
+    page.driver.browser.action.send_keys(:arrow_left).perform
+    assert_checked_field "discovery-assessment-O-1-medium", visible: :all
+    assert page.evaluate_script(<<~JS), "keyboard focus remains visible within the disclosure clip"
+      (() => {
+        const input = document.querySelector("#discovery-assessment-O-1-medium");
+        const label = input.closest("label");
+        const style = getComputedStyle(label);
+        return document.activeElement === input && input.matches(":focus-visible") &&
+          style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 2 &&
+          parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth);
+      })()
+    JS
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    find("label[for='discovery-assessment-O-1-unset']").click
+    assert_checked_field "discovery-assessment-O-1-unset", visible: :all
+
     desktop_rail = page.evaluate_script(<<~JS)
       (() => {
         const rail = document.querySelector(".wa-choice-special-rail");
