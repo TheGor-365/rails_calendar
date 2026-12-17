@@ -263,11 +263,11 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     within "#contextual-decision-form" do
       find("label.wa-choice-toggle", text: "Photography", exact_text: true).click
       assert_checked_field "Photography", visible: :all
-      assert_selector "select[name='assessments[O-1]']:not([disabled])", visible: :all
+      assert_selector "input[type='radio'][name='assessments[O-1]']:not([disabled])", visible: :all
       find("label.wa-choice-special", text: "Discuss with client", exact_text: true).click
       assert_checked_field "Discuss with client", visible: :all
       assert_no_checked_field "Photography", visible: :all
-      assert_selector "select[name='assessments[O-1]'][disabled]", visible: :all
+      assert_selector "input[type='radio'][name='assessments[O-1]'][disabled]", visible: :all
       find("button[data-wa-choice-group-target='bulk']").click
       assert_checked_field "Photography", visible: :all
       assert_checked_field "Retouching", visible: :all
@@ -524,6 +524,10 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_no_checked_field "Full cycle from design to deployment", visible: :all
       find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
       find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      # Deselecting an option clears its assessment; a reselected option starts unset.
+      # The owner explicitly chooses the levels again before saving.
+      find("label[for='discovery-assessment-O-1-high']").click
+      find("label[for='discovery-assessment-O-2-medium']").click
       within(".wa-choice-toggle-group:has(#discovery-O-1)") do
         find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
         fill_in "discovery-condition-O-1", with: "If the client provides assets"
