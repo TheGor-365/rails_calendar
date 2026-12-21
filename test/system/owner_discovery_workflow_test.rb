@@ -163,6 +163,30 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  def assert_banner_path_geometry(width)
+    assert_selector "header[data-wa-banner] .wa-banner__path > .wa-banner__path-label"
+    assert page.evaluate_script(<<~JS), "banner icon remains left of the first text line at #{width}px"
+      (() => {
+        const path = document.querySelector("header[data-wa-banner] .wa-banner__path");
+        const icon = path?.querySelector(":scope > .bi");
+        const label = path?.querySelector(":scope > .wa-banner__path-label");
+        if (!icon || !label) return false;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const firstLine = range.getClientRects()[0];
+        const glyph = icon.getBoundingClientRect();
+        if (!firstLine) return false;
+        return getComputedStyle(path).flexWrap === "nowrap" &&
+          getComputedStyle(icon).flexShrink === "0" &&
+          glyph.width > 0 && firstLine.left >= glyph.right + 5 &&
+          firstLine.bottom > glyph.top && firstLine.top < glyph.bottom &&
+          label.getBoundingClientRect().right <= path.getBoundingClientRect().right + 1 &&
+          path.scrollWidth <= path.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1;
+      })()
+    JS
+  end
+
   test "mobile action rails keep all peer actions in one row with dominant icons and local overflow" do
     visit owner_practice_path(workflow: "profile_discovery")
     assert_selector "#contextual-decision-form"
@@ -197,6 +221,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
         })()
       JS
       assert result, "action rail geometry at #{width}px"
+      assert_banner_path_geometry(width)
       assert_selector ".rc-mobile-dock--owner", count: 1
     end
     # A real focus target at the end of the narrow native scroll rail.
@@ -213,6 +238,7 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     [768, 1280, 1440].each do |width|
       page.current_window.resize_to(width, 900)
       assert_selector "header .wa-action-rail > a", count: 4
+      assert_banner_path_geometry(width)
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
     end
     assert_equal 1, @service.read.fetch("revision")
