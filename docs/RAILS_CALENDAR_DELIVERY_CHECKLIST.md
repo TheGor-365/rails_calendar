@@ -1,6 +1,6 @@
 # Rails Calendar — living delivery checklist
 
-> **Active NEXT (2026-12-21, Q-14 local build PASS):** Exact functional candidate `4747acc31435fde8533021f17cca0576c5464380` CI 5/5 PASS; local detached HEAD switched with rollback branch, Ruby 3.4.13, frozen bundle install/check (92 gems), JS/CSS builds PASS, clean worktree, no migration/schema diff. Runtime launch context inspected: isolated j2_bundle initially missing two patched gems; frozen install and bundle check now PASS in actual process environment. NEXT: controlled restart on candidate, verify runtime and owner mobile 390/320 acceptance, targeted desktop condition width, keyboard/reduced-motion and role projections; then S03. Do not repeat closed install/build absent drift. PREGEN 2.0 active. RELEASE_NEXT: separate dependency propagation and private PG18 backup/restore remain OPEN; no production action. Historical cursors superseded.
+> **Active NEXT (2026-12-21, Q-14 runtime smoke PASS):** Functional candidate `4747acc31435fde8533021f17cca0576c5464380` CI 5/5 PASS; guarded checkout, Ruby 3.4.13, frozen bundle install/check in isolated j2_bundle, JS/CSS build and controlled restart CLOSED. Owner terminal confirms new PID 2464035 listening on 127.0.0.1:3015, GET / HTTP 200 with successful ActiveRecord query and view rendering, clean worktree. GET /up is not a defined route (404), not a boot failure. NEXT: owner browser acceptance Q-14 mobile 390/320, targeted desktop condition width, keyboard/reduced-motion and role projections; then S03. Do not repeat closed gates absent drift. PREGEN 2.0 active. RELEASE_NEXT: separate dependency propagation and private PG18 backup/restore remain OPEN; no production action. Historical cursors superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -3431,10 +3431,16 @@ Functional runtime remains e7967b4f. No code, DB, provider or production changes
 - [x] Owner terminal: fetch recovered, rollback branch created, detached checkout `4747acc31435fde8533021f17cca0576c5464380`, no migration/schema diff.
 - [x] Ruby 3.4.13, Bundler 2.6.9; RubyGems DNS recovered; frozen bundle install and bundle check PASS (92 gems, crass 1.0.10, action_text-trix 2.1.21).
 - [x] npm run build and npm run build:css PASS; git status clean.
-- [ ] Controlled restart and actual runtime verification; owner browser acceptance remains OPEN. No production or database mutation reported.
+- [x] Controlled restart and root-route runtime verification PASS; owner browser acceptance remains OPEN. No production or database mutation reported.
 
 ## 2026-12-21 — isolated runtime bundle ready
 
 - [x] Owner terminal evidence: existing :3015 PID 338759 uses Ruby 3.4.13 and isolated sibling j2_bundle. First restart guard failed before stopping process because patched gems were missing in that bundle.
 - [x] Frozen install into actual runtime bundle and bundle check PASS; 92 gems, crass 1.0.10 and action_text-trix 2.1.21; clean worktree. Do not repeat installation absent drift.
-- [ ] Controlled restart and health check; browser acceptance remains OPEN. No production or DB mutation reported.
+- [x] Controlled restart and root-route runtime smoke PASS; see latest checkpoint. Browser acceptance remains OPEN. No production or DB mutation reported.
+
+## 2026-12-21 — Q-14 controlled restart and runtime smoke PASS
+
+- [x] Owner terminal evidence: old PID 338759 stopped, new PID 2464035 listening on 127.0.0.1:3015. Exact checkout 4747acc31435fde8533021f17cca0576c5464380; clean worktree.
+- [x] GET / returned HTTP 200, PagesController#home completed with successful ActiveRecord query and rendered templates. GET /up returned routing 404 because route is absent; prior probe timeout was a false negative, not a boot failure. Use root-route smoke for this local runtime, not /up.
+- [ ] Owner Q-14 browser acceptance at 390/320, desktop condition width, keyboard/reduced-motion and role projections; then S03. No production action or DB mutation reported.
