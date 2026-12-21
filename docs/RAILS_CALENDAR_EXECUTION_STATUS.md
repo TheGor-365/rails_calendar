@@ -1,6 +1,6 @@
 # Rails Calendar — execution status / single entrypoint for next chat
 
-> **Active NEXT (2026-12-21, Q-14 / PREGEN 2.0):** Exact functional/security candidate `4747acc31435fde8533021f17cca0576c5464380` CI 5/5 PASS; dependency remediation CLOSED on development candidate (action_text-trix 2.1.21, crass 1.0.10). NEXT: guarded local switch from detached `e7967b4f286aaa51677dbc2bf0293c43e9fc24b6` at :3015 (`.local/share/rails-calendar/j0_clean_0VrJJ3As/app`), bundle install and JS/CSS build, owner mobile 390/320 acceptance, targeted desktop condition width, keyboard/reduced-motion and role projections; then S03. Prior installation, desktop save/reopen and static icon acceptance CLOSED; no repeat absent drift. PREGEN 2.0 owner-approved; see AGENTS.md. RELEASE_NEXT: private PG18 logical backup and isolated restore remain OPEN (failed dump; owner deferred until release preparation); carry forward dependency remediation into separately reviewed release candidate. No production action. Historical cursors superseded.
+> **Active NEXT (2026-12-21, Q-14 local build PASS):** Exact functional candidate `4747acc31435fde8533021f17cca0576c5464380` CI 5/5 PASS; local detached HEAD switched with rollback branch, Ruby 3.4.13, frozen bundle install/check (92 gems), JS/CSS builds PASS, clean worktree, no migration/schema diff. NEXT: inspect existing :3015 process launch context, controlled restart on candidate, verify runtime and owner mobile 390/320 acceptance, targeted desktop condition width, keyboard/reduced-motion and role projections; then S03. Do not repeat closed install/build absent drift. PREGEN 2.0 active. RELEASE_NEXT: separate dependency propagation and private PG18 backup/restore remain OPEN; no production action. Historical cursors superseded.
 
 ## Q-14 — criterion-owned cardinality / 2026-12-15
 
@@ -5379,12 +5379,20 @@ Functional runtime remains e7967b4f. No code, DB, provider or production changes
 - [x] Root cause confirmed from exact failed job 156935893811: current bundled action_text-trix 2.1.19 (six advisories requiring >=2.1.20) and crass 1.0.8 (GHSA-cpc4-vxpc-8mf7, GHSA-r354-rvfx-wqvc requiring >=1.0.10). Source evidence: https://rubysec.com/advisories/GHSA-gvfx-pgvh-w672/, https://rubysec.com/advisories/GHSA-r354-rvfx-wqvc/. Published action_text-trix 2.1.21 confirmed at RubyGems basecamp profile; crass 1.0.10 confirmed in RubyGems listing. Both satisfy existing actiontext ~>2.1.15 and Loofah ~>1.0.2 constraints.
 - [x] Bounded candidate lockfile correction prepared: action_text-trix 2.1.19 -> 2.1.21; crass 1.0.8 -> 1.0.10. Gemfile, Rails 8.1.4.1, Rack 3.2.9, Ruby 3.4.13, Bundler, JS, UI, schema, provider/role logic and existing audit rules unchanged. No ignore/exclusion. Ruby/Bundler unavailable in editor workspace; two lock entries edited from published/compatible metadata, not claimed as locally Bundler-generated. CI bundler-cache install, full regression and current advisory scan are required to validate the candidate.
 - [x] Exact corrected HEAD CI/security PASS (see latest checkpoint).
-- [ ] Guarded local installation remains OPEN. Browser acceptance and S03 still follow Q-14 gate.
+- [x] Guarded local installation and build PASS; browser acceptance and S03 still follow Q-14 gate.
 - [ ] Separate PR82 release track: propagate independently reviewed dependency remediation before release, do not merge divergent branches wholesale; PG18 private backup/restore deferred by owner, no valid backup/restore proof or release authorization. No Railway operation performed this turn.
 
 ## 2026-12-21 — PREGEN 2.0 and exact security candidate CI closure
 
 - [x] Owner explicitly approved differentiated PREGEN 2.0; normative precedence in AGENTS.md; substantive design/security/acceptance/release gates retained.
 - [x] Exact candidate `4747acc31435fde8533021f17cca0576c5464380`: Rails push 50848959154 / PR 50848965013, Security push 50848959445 / PR 50848964816, PG18 rehearsal PR 50848964680 all PASS. Development dependency audit gate CLOSED; no repeat absent drift.
-- [ ] Guarded local installation, build and owner mobile 390/320 acceptance; targeted desktop condition width, keyboard/reduced-motion and role projections, then S03. Local runtime not changed or independently reverified this turn.
+- [x] Guarded local checkout, dependency installation and JS/CSS build PASS (owner terminal evidence; see latest checkpoint).
+- [ ] Controlled runtime restart and owner mobile 390/320 acceptance; targeted desktop condition width, keyboard/reduced-motion and role projections, then S03. Running process not yet verified.
 - [ ] RELEASE_NEXT: separate dependency propagation and private PG18 backup/restore proof remain open. No production mutation.
+
+## 2026-12-21 — Q-14 local installation/build PASS
+
+- [x] Owner terminal: fetch recovered, rollback branch created, detached checkout `4747acc31435fde8533021f17cca0576c5464380`, no migration/schema diff.
+- [x] Ruby 3.4.13, Bundler 2.6.9; RubyGems DNS recovered; frozen bundle install and bundle check PASS (92 gems, crass 1.0.10, action_text-trix 2.1.21).
+- [x] npm run build and npm run build:css PASS; git status clean.
+- [ ] Controlled restart and actual runtime verification; owner browser acceptance remains OPEN. No production or database mutation reported.
