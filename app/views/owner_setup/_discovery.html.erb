@@ -95,20 +95,24 @@
     <% end %>
     <% if @discovery_question %>
       <% card = @discovery_question; index = @discovery_questions.index(card); answer = @discovery_attempt || @discovery_answers.fetch(card.fetch("id"), {}) %>
-      <nav class="wa-action-rail mb-3" aria-label="<%= t("owner_setup.step_navigation") %>">
+      <% step_label = t("contextual_intake.step_of", step: index + 1, total: total) %>
+      <div class="d-md-none mb-2"><span class="ws-owner-tag"><%= step_label %></span></div>
+      <nav class="wa-action-rail wa-discovery-question-nav mb-3" aria-label="<%= t("owner_setup.step_navigation") %>">
         <% [[-1, "chevron-left", "previous_question"], [1, "chevron-right", "next_question"]].each do |offset, icon, key| %>
-          <% target = index + offset %>
+          <% target = index + offset; label = t("contextual_intake.#{key}"); compact_label = t("wa_profile_discovery.navigation.#{key}") %>
           <% if target.between?(0, total - 1) %>
             <%= link_to owner_practice_path(workflow: "profile_discovery", question_id: @discovery_questions.fetch(target).fetch("id")),
-                  class: "rc-action rc-action--quiet", aria: { label: t("contextual_intake.#{key}") } do %>
-              <%= rc_icon_label(icon, t("contextual_intake.#{key}")) %>
+                  class: "rc-action rc-action--quiet", aria: { label: label } do %>
+              <%= rc_responsive_icon_label(icon, label, compact_label) %>
             <% end %>
           <% else %>
-            <button type="button" disabled class="rc-action rc-action--quiet" aria-label="<%= t("contextual_intake.#{key}") %>"><%= rc_icon_label(icon, t("contextual_intake.#{key}")) %></button>
+            <button type="button" disabled class="rc-action rc-action--quiet" aria-label="<%= label %>"><%= rc_responsive_icon_label(icon, label, compact_label) %></button>
           <% end %>
-          <% if offset == -1 %><span class="ws-owner-tag"><%= t("contextual_intake.step_of", step: index + 1, total: total) %></span><% end %>
+          <% if offset == -1 %><span class="ws-owner-tag d-none d-md-inline-flex"><%= step_label %></span><% end %>
         <% end %>
-        <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+        <% review_label = t("contextual_intake.review_decisions") %>
+        <%= link_to rc_responsive_icon_label("clipboard-check", review_label, t("wa_profile_discovery.navigation.review_decisions")),
+              owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet", aria: { label: review_label } %>
       </nav>
       <div class="ws-owner-question-panel">
         <%= form_with url: owner_discovery_answer_path, method: :patch, id: "contextual-decision-form",

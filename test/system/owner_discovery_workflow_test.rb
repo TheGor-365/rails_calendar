@@ -179,11 +179,17 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
             const filledPair = !pair || (Math.abs(rects[0].width - rects[1].width) < 2 &&
               Math.abs(rects[0].left - rail.getBoundingClientRect().left - parseFloat(getComputedStyle(rail).paddingLeft)) < 3 &&
               Math.abs(rail.getBoundingClientRect().right - rects[1].right - parseFloat(getComputedStyle(rail).paddingRight)) < 3);
-            return filledPair && getComputedStyle(rail).flexWrap === "nowrap" &&
+            const questionNav = rail.classList.contains("wa-discovery-question-nav");
+            const visibleStep = rail.querySelector(".ws-owner-tag")?.getClientRects().length;
+            const fitsQuestionNav = !questionNav || (actions.length === 3 && !visibleStep &&
+              rail.scrollWidth <= rail.clientWidth + 1 &&
+              rects.every(r => r.left >= rail.getBoundingClientRect().left - 1 &&
+                r.right <= rail.getBoundingClientRect().right + 1 && Math.abs(r.width - rects[0].width) < 2));
+            return filledPair && fitsQuestionNav && getComputedStyle(rail).flexWrap === "nowrap" &&
               getComputedStyle(rail).overflowX === "auto" &&
               rects.every(r => Math.abs(r.top - rects[0].top) < 2 && r.height >= 44 && r.width >= 44) &&
               actions.every(a => {
-                const icon = a.querySelector(".bi"), label = a.querySelector(".rc-action-label");
+                const icon = a.querySelector(".bi"), label = [...a.querySelectorAll(".rc-action-label")].find(l => l.getClientRects().length);
                 return icon && label && parseFloat(getComputedStyle(icon).fontSize) > parseFloat(getComputedStyle(label).fontSize) &&
                   icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
               });
@@ -211,6 +217,37 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     end
     assert_equal 1, @service.read.fetch("revision")
     assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "compact question navigation retains native boundaries and accessible names without writes" do
+    page.current_window.resize_to(320, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    within ".wa-discovery-question-nav" do
+      assert_selector ".rc-action", count: 3
+      assert_selector "button[disabled][aria-label='#{I18n.t("contextual_intake.previous_question")}']"
+      assert_selector "a[aria-label='#{I18n.t("contextual_intake.review_decisions")}']"
+      assert_selector ".rc-action-label--compact", count: 3
+      assert_no_selector ".rc-action-label--full"
+      find("a[href*='question_id=Q-2']").click
+    end
+    assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    within ".wa-discovery-question-nav" do
+      assert_selector "button[disabled][aria-label='#{I18n.t("contextual_intake.next_question")}']"
+      find("a[href*='question_id=Q-1']").click
+    end
+    assert_selector "input[name=question_id][value='Q-1']", visible: :all
+    within ".wa-discovery-question-nav" do
+      find("a[href*='review=1']").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery", review: 1)
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    %i[ru en hy es].each do |locale|
+      %w[previous_question next_question review_decisions].each do |key|
+        assert I18n.exists?("wa_profile_discovery.navigation.#{key}", locale), "#{locale}: #{key}"
+      end
+    end
   end
 
   test "native toggle and bulk actions stay local until explicit save" do

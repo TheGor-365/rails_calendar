@@ -1,5 +1,9 @@
 ru:
   wa_profile_discovery:
+    navigation:
+      previous_question: "Назад"
+      next_question: "Далее"
+      review_decisions: "Проверка"
     assessment:
       proficiency: "Уровень владения"
       applicability: "Применимость"
@@ -330,6 +334,10 @@ ru:
     navigation_error: "Не удалось открыть раздел."
 en:
   wa_profile_discovery:
+    navigation:
+      previous_question: "Back"
+      next_question: "Next"
+      review_decisions: "Review"
     assessment:
       proficiency: "Proficiency"
       applicability: "Applicability"
@@ -660,6 +668,10 @@ en:
     navigation_error: "Could not open the section."
 hy:
   wa_profile_discovery:
+    navigation:
+      previous_question: "Նախորդ"
+      next_question: "Հաջորդ"
+      review_decisions: "Ստուգել"
     assessment:
       proficiency: "Տիրապետման մակարդակ"
       applicability: "Կիրառելիություն"
@@ -990,6 +1002,10 @@ hy:
     navigation_error: "Չհաջողվեց բացել բաժինը։"
 es:
   wa_profile_discovery:
+    navigation:
+      previous_question: "Atrás"
+      next_question: "Siguiente"
+      review_decisions: "Revisar"
     assessment:
       proficiency: "Dominio"
       applicability: "Aplicabilidad"

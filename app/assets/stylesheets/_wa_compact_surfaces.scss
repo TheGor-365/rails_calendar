@@ -182,3 +182,15 @@
     white-space: nowrap; overflow-wrap: normal;
   }
 }
+
+// Q-14: the three question navigation actions fit together; the step index
+// is above the rail on mobile and remains inline on desktop.
+@media (max-width: 767.98px) {
+  .app-shell .wa-discovery-question-nav.wa-action-rail > .rc-action {
+    flex: 1 1 0; width: 0; min-width: 44px; max-width: none;
+    padding-inline: .2rem;
+  }
+  .wa-discovery-question-nav.wa-action-rail { gap: .35rem; }
+  .wa-discovery-question-nav .rc-action-label--full { display: none; }
+  .wa-discovery-question-nav .rc-action-label--compact { display: inline; }
+}
