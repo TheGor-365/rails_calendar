@@ -9,6 +9,7 @@
   <nav class="wa-detail-shell__links" aria-label="<%= t("intake_context.jump_label") %>">
     <% sections.each_with_index do |(anchor, icon, title), index| %>
       <a href="#<%= anchor %>" class="wa-detail-shell__link"
+         data-turbo="false"
          data-wa-section-nav-target="link"
          data-action="click->wa-section-nav#activate"
          aria-current="<%= index.zero? ? 'location' : 'false' %>">

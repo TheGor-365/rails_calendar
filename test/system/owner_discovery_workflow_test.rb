@@ -1,0 +1,702 @@
+require "application_system_test_case"
+require_relative "../support/owner_service_catalogue_test_data"
+
+class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
+  include OwnerServiceCatalogueTestData
+
+  setup do
+    use_desktop_viewport!
+    @owner = make_test_owner("guided-profile-browser@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @service = OwnerIntelligence::ProfessionalDiscovery.new(owner: @owner, profile: @profile)
+    @service.append_round!(source_digest: @service.read.fetch("source_digest"), base_revision: 0, locale: "en", proposal: {
+      "questions" => [
+        { "text" => "Which photography assignments do you accept?", "options" => ["Product catalog photos", "Portrait sessions"], "multiple" => true, "source_ids" => [] },
+        { "text" => "Where do you deliver photography assignments?", "options" => ["Studio", "Client location"], "multiple" => false, "source_ids" => [] }
+      ]
+    })
+    visit sign_in_path
+    fill_in "Email address", with: @owner.email
+    fill_in "Password", with: OwnerServiceCatalogueTestData::PASSWORD
+    click_button "Sign in"
+    assert_current_path workspace_path
+  end
+
+  def append_legacy_adaptive_card!(criterion_id:, multiple:, text:, options:)
+    current = @service.read
+    payload = current.fetch("plan").deep_dup
+    id = "Q-#{payload.fetch("next_id")}"
+    card = {
+      "id" => id, "criterion_id" => criterion_id, "attempt_key" => "f" * 64,
+      "text" => text, "multiple" => multiple,
+      "options" => options.each_with_index.map { |label, index| { "id" => "O-#{index + 1}", "label" => label } },
+      "source_ids" => [], "answer_sources" => {}
+    }
+    payload.fetch("questions") << card
+    payload["attempted_keys"] = (payload.fetch("attempted_keys") + [card.fetch("attempt_key")]).uniq
+    payload["next_id"] = payload.fetch("next_id") + 1
+    version = current.fetch("revision") + 1
+    source_digest = current.fetch("source_digest")
+    digest = GuidedDiscovery::Plan.digest([@profile.id, @owner.id, version, source_digest, payload])
+    @profile.professional_discovery_revisions.create!(
+      author: @owner, version: version, source_digest: source_digest, payload: payload, digest: digest
+    )
+    id
+  end
+
+  test "saved answer advances in the existing modal and keeps local step history" do
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      assert_selector "#owner-practice"
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#wa-profile-discovery #contextual-decision-form"
+      find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+      assert_checked_field "Product catalog photos", visible: :all
+      find("#contextual-decision-form button[type=submit]").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+      assert_selector "[role=progressbar][aria-valuenow='1']"
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[href*='question_id=Q-1']", match: :first).click
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_selector "input[name=question_id][value='Q-1']", visible: :all
+    end
+    assert_selector ".wa-page-dialog__trail button", count: 1
+    assert_equal 1, @service.read.dig("progress", "answered")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "historical snapshot in existing modal stays read only and returns to current draft" do
+    row = @service.save_answer!(source_digest: @service.read.fetch("source_digest"), base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "Private historical answer")
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      assert_selector "#contextual-decision-form"
+      assert_selector "header h1", text: "Profile completion", visible: :all
+      find("a[href*='history=1']").click
+      assert_selector "header h1", text: "Revision history", visible: :all
+      find("a[data-discovery-history-revision='#{row.id}']").click
+      assert_selector "#wa-discovery-historical-revision[data-revision-id='#{row.id}']"
+      assert_text "Private historical answer"
+      assert_no_selector "#wa-discovery-history form"
+      find("#wa-discovery-history a[href='#{owner_practice_path(workflow: "profile_discovery")}']").click
+      assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    end
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal 2, @service.read.fetch("revision")
+  end
+
+  test "adaptive transition opens branded confirmation, rejects cancel and stale form, and applies once" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    review = owner_practice_path(workflow: "profile_discovery", review: 1)
+    button = "#adaptive-discovery-start-form button[name=confirmation][value='1']"
+    dialog = "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']"
+    approve = "#{dialog} [data-action='wa-page-dialog#confirmDiscard']"
+    visit review
+    find(button).click
+    assert_selector dialog, count: 1
+    assert_selector "#{dialog} h2", text: "Confirm changes"
+    assert_selector "#{dialog} [data-wa-page-dialog-target='keepEditing']:focus"
+    assert_selector "#{approve}.rc-action--primary", text: "Apply"
+    find("#{dialog} [data-wa-page-dialog-target='keepEditing']").click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+
+    find(button).click
+    assert_selector dialog
+    page.execute_script("document.querySelector('#adaptive-discovery-start-form input[name=base_revision]').value = '999'")
+    find(approve).click
+    assert_no_selector dialog
+    assert_selector button
+    assert_equal baseline.fetch("revision"), @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+
+    page.current_window.resize_to(390, 844)
+    visit review
+    find(button).click
+    assert_selector dialog
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    find(approve).click
+    assert_selector "#wa-discovery-quality"
+    assert_no_selector "#adaptive-discovery-start-form"
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    current = @service.read
+    assert_equal baseline.fetch("revision") + 1, current.fetch("revision")
+    assert_equal GuidedDiscovery::AdaptivePlan::VERSION, current.dig("plan", "version")
+    assert_equal baseline.dig("plan", "answers"), current.dig("plan", "answers")
+    assert_empty current.dig("plan", "reviews")
+    assert_equal 0, @profile.ai_spend_entries.count
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#wa-discovery-quality"
+    assert_equal current.fetch("revision"), @service.read.fetch("revision")
+  end
+
+  test "adaptive transition uses the existing profile modal without another workspace" do
+    source = @service.read.fetch("source_digest")
+    @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    baseline = @service.read
+    visit owner_cabinet_path
+    find("header[data-wa-banner='account'] a[data-wa-page-dialog][href='#{owner_practice_path}']").click
+    within_frame(find("iframe[data-wa-embedded-page]")) do
+      find("a[data-wa-navigation-action='profile_fill']").click
+      find("#adaptive-discovery-start-form button[name=confirmation][value='1']").click
+      assert_selector "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='overwrite']", count: 1
+      find("dialog.wa-confirm-dialog[open] [data-action='wa-page-dialog#confirmDiscard']").click
+      assert_selector "#wa-discovery-quality"
+      assert_no_selector "dialog.wa-confirm-dialog[open]"
+    end
+    assert_current_path owner_cabinet_path
+    assert_selector "dialog.wa-page-dialog[open]", count: 1
+    assert_equal baseline.fetch("revision") + 1, @service.read.fetch("revision")
+    assert_equal baseline.dig("plan", "answers"), @service.read.dig("plan", "answers")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  def assert_banner_path_geometry(width)
+    assert_selector "header[data-wa-banner] .wa-banner__path > .wa-banner__path-label"
+    assert page.evaluate_script(<<~JS), "banner icon remains left of the first text line at #{width}px"
+      (() => {
+        const path = document.querySelector("header[data-wa-banner] .wa-banner__path");
+        const icon = path?.querySelector(":scope > .bi");
+        const label = path?.querySelector(":scope > .wa-banner__path-label");
+        if (!icon || !label) return false;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const firstLine = range.getClientRects()[0];
+        const glyph = icon.getBoundingClientRect();
+        if (!firstLine) return false;
+        return getComputedStyle(path).flexWrap === "nowrap" &&
+          getComputedStyle(icon).flexShrink === "0" &&
+          glyph.width > 0 && firstLine.left >= glyph.right + 5 &&
+          firstLine.bottom > glyph.top && firstLine.top < glyph.bottom &&
+          label.getBoundingClientRect().right <= path.getBoundingClientRect().right + 1 &&
+          path.scrollWidth <= path.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1;
+      })()
+    JS
+  end
+
+  test "mobile action rails keep all peer actions in one row with dominant icons and local overflow" do
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form"
+    [320, 390, 400, 430].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector "header .wa-action-rail > a", count: 4
+      result = page.evaluate_script(<<~JS)
+        (() => {
+          const rails = [...document.querySelectorAll("#owner-practice .wa-action-rail")];
+          return rails.every(rail => {
+            const actions = [...rail.querySelectorAll(".rc-action")];
+            const rects = actions.map(a => a.getBoundingClientRect());
+            const pair = rail.children.length === 2 && actions.length === 2;
+            const filledPair = !pair || (Math.abs(rects[0].width - rects[1].width) < 2 &&
+              Math.abs(rects[0].left - rail.getBoundingClientRect().left - parseFloat(getComputedStyle(rail).paddingLeft)) < 3 &&
+              Math.abs(rail.getBoundingClientRect().right - rects[1].right - parseFloat(getComputedStyle(rail).paddingRight)) < 3);
+            const questionNav = rail.classList.contains("wa-discovery-question-nav");
+            const visibleStep = rail.querySelector(".ws-owner-tag")?.getClientRects().length;
+            const fitsQuestionNav = !questionNav || (actions.length === 3 && !visibleStep &&
+              rail.scrollWidth <= rail.clientWidth + 1 &&
+              rects.every(r => r.left >= rail.getBoundingClientRect().left - 1 &&
+                r.right <= rail.getBoundingClientRect().right + 1 && Math.abs(r.width - rects[0].width) < 2));
+            return filledPair && fitsQuestionNav && getComputedStyle(rail).flexWrap === "nowrap" &&
+              getComputedStyle(rail).overflowX === "auto" &&
+              rects.every(r => Math.abs(r.top - rects[0].top) < 2 && r.height >= 44 && r.width >= 44) &&
+              actions.every(a => {
+                const icon = a.querySelector(".bi"), label = [...a.querySelectorAll(".rc-action-label")].find(l => l.getClientRects().length);
+                return icon && label && parseFloat(getComputedStyle(icon).fontSize) > parseFloat(getComputedStyle(label).fontSize) &&
+                  icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
+              });
+          }) && document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      assert result, "action rail geometry at #{width}px"
+      assert_banner_path_geometry(width)
+      assert_selector ".rc-mobile-dock--owner", count: 1
+    end
+    # A real focus target at the end of the narrow native scroll rail.
+    page.current_window.resize_to(320, 844)
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector("header .wa-action-rail");
+        const last = rail.querySelector("a:last-child");
+        last.focus();
+        const edge = rail.getBoundingClientRect(), item = last.getBoundingClientRect();
+        return document.activeElement === last && item.right <= edge.right + 1 && item.left >= edge.left - 1;
+      })()
+    JS
+    [768, 1280, 1440].each do |width|
+      page.current_window.resize_to(width, 900)
+      assert_selector "header .wa-action-rail > a", count: 4
+      assert_banner_path_geometry(width)
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    end
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "compact question navigation retains native boundaries and accessible names without writes" do
+    page.current_window.resize_to(320, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    within ".wa-discovery-question-nav" do
+      assert_selector ".rc-action", count: 3
+      assert_selector "button[disabled][aria-label='#{I18n.t("contextual_intake.previous_question")}']"
+      assert_selector "a[aria-label='#{I18n.t("contextual_intake.review_decisions")}']"
+      assert_selector ".rc-action-label--compact", count: 3
+      assert_no_selector ".rc-action-label--full"
+      find("a[href*='question_id=Q-2']").click
+    end
+    assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    within ".wa-discovery-question-nav" do
+      assert_selector "button[disabled][aria-label='#{I18n.t("contextual_intake.next_question")}']"
+      find("a[href*='question_id=Q-1']").click
+    end
+    assert_selector "input[name=question_id][value='Q-1']", visible: :all
+    within ".wa-discovery-question-nav" do
+      find("a[href*='review=1']").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery", review: 1)
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    %i[ru en hy es].each do |locale|
+      %w[previous_question next_question review_decisions].each do |key|
+        assert I18n.exists?("wa_profile_discovery.navigation.#{key}", locale), "#{locale}: #{key}"
+      end
+    end
+  end
+
+  test "native toggle and bulk actions stay local until explicit save" do
+    page.current_window.resize_to(390, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector ".wa-choice-toggle", count: 2
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='mixed']"
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_checked_field "Portrait sessions", visible: :all
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='true']"
+      find("label.wa-choice-special", text: "Not sure").click
+      assert_no_checked_field "Product catalog photos", visible: :all
+      assert_no_checked_field "Portrait sessions", visible: :all
+      assert_checked_field "Not sure", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Product catalog photos", visible: :all
+      assert_checked_field "Portrait sessions", visible: :all
+      assert_no_checked_field "Not sure", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_no_checked_field "Product catalog photos", visible: :all
+      assert_no_checked_field "Portrait sessions", visible: :all
+      assert_selector "button[data-wa-choice-group-target='bulk'][aria-pressed='false']"
+    end
+    assert_equal 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    assert_selector ".rc-mobile-dock--owner", count: 1
+  end
+
+  test "adaptive discussion stays unresolved and survives explicit save and reopen" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Photography", "Retouching"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+    page.current_window.resize_to(390, 844)
+    visit route
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Photography", exact_text: true).click
+      assert_checked_field "Photography", visible: :all
+      assert_selector "input[type='radio'][name='assessments[O-1]']:not([disabled])", visible: :all
+      find("label.wa-choice-special", text: "Discuss with client", exact_text: true).click
+      assert_checked_field "Discuss with client", visible: :all
+      assert_no_checked_field "Photography", visible: :all
+      assert_selector "input[type='radio'][name='assessments[O-1]'][disabled]", visible: :all
+      find("button[data-wa-choice-group-target='bulk']").click
+      assert_checked_field "Photography", visible: :all
+      assert_checked_field "Retouching", visible: :all
+      assert_no_checked_field "Discuss with client", visible: :all
+      find("label.wa-choice-special", text: "Discuss with client", exact_text: true).click
+      assert_checked_field "Discuss with client", visible: :all
+      assert_no_checked_field "Retouching", visible: :all
+      fill_in "note", with: "Agree scope first"
+      assert_equal row.version, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal ["discuss"], @service.read.dig("plan", "answers", id, "selected")
+    refute @service.read.dig("plan", "answers", id).key?("assessment")
+    assert_equal 0, @profile.ai_spend_entries.count
+    visit route
+    assert_checked_field "Discuss with client", visible: :all
+    assert_field "note", with: "Agree scope first"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
+  test "adaptive per-choice condition is saved explicitly and guarded on edit" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "hard_skills:skill_inventory" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which skills do you use?", "options" => ["Photography", "Retouching"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+    page.current_window.resize_to(390, 844)
+    visit route
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Photography", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Retouching", exact_text: true).click
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary", text: "Condition", exact_text: true).click
+        assert_selector "details[open]"
+        fill_in "discovery-condition-O-1", with: "If the client provides assets"
+      end
+      assert_equal row.version, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal({ "O-1" => "If the client provides assets" }, @service.read.dig("plan", "answers", id, "conditions", "values"))
+    visit route
+    assert_checked_field "Photography", visible: :all
+    assert_checked_field "Retouching", visible: :all
+    assert_field "discovery-condition-O-1", with: "If the client provides assets"
+    fill_in "discovery-condition-O-1", with: ""
+    find("a[href*='question_id=Q-2']", match: :first).click
+    assert_selector "dialog.wa-confirm-dialog[open]", count: 1
+    find("dialog.wa-confirm-dialog[open] [data-wa-page-dialog-target='keepEditing']").click
+    assert_no_selector "dialog.wa-confirm-dialog[open]"
+    assert_field "discovery-condition-O-1", with: ""
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    find("#contextual-decision-form button[type=submit]").click
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    refute @service.read.dig("plan", "answers", id).key?("conditions")
+    assert_equal row.version + 2, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
+  test "mobile confidence is unset until chosen and saves without provider or dock changes" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    binding = { source_digest: source, base_revision: row.version }
+    target = @service.adaptive_context!(**binding).dig("projection", "planning", "targets").find { |item| item["criterion_id"] == "identity:professions" }
+    assert target
+    row = @service.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which professions describe your work?", "options" => ["Photographer", "Retoucher"], "multiple" => true, "source_ids" => [] }
+    ] })
+    id = row.payload.fetch("questions").last.fetch("id")
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+    page.current_window.resize_to(390, 844)
+    visit route
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Photographer", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Retoucher", exact_text: true).click
+      assert_selector "input#discovery-assessment-O-1-unset[type='radio']:not([disabled])", visible: :all
+      assert_checked_field "discovery-assessment-O-1-unset", visible: :all
+      find("label[for='discovery-assessment-O-1-confident']").click
+      assert_checked_field "discovery-assessment-O-1-confident", visible: :all
+      assert_checked_field "discovery-assessment-O-2-unset", visible: :all
+      assert_equal row.version, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal({ "O-1" => "confident", "O-2" => nil }, @service.read.dig("plan", "answers", id, "assessment", "values"))
+    visit route
+    assert_checked_field "discovery-assessment-O-1-confident", visible: :all
+    assert_checked_field "discovery-assessment-O-2-unset", visible: :all
+    find("label[for='discovery-assessment-O-1-uncertain']").click
+    assert_checked_field "discovery-assessment-O-1-uncertain", visible: :all
+    find("a[href*='question_id=Q-2']", match: :first).click
+    assert_selector "dialog.wa-confirm-dialog[open]", count: 1
+    find("dialog.wa-confirm-dialog[open] [data-wa-page-dialog-target='keepEditing']").click
+    assert_checked_field "discovery-assessment-O-1-uncertain", visible: :all
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    find("#contextual-decision-form button[type=submit]").click
+    assert_current_path owner_practice_path(workflow: "profile_discovery")
+    assert_equal row.version + 2, @service.read.fetch("revision")
+    assert_equal "uncertain", @service.read.dig("plan", "answers", id, "assessment", "values", "O-1")
+    assert_equal 0, @profile.ai_spend_entries.count
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
+  test "direct mobile workflow retains one card and fits narrow width" do
+    page.current_window.resize_to(390, 844)
+    visit owner_practice_path(workflow: "profile_discovery")
+    assert_selector "#contextual-decision-form", count: 1
+    assert_selector "#wa-profile-discovery textarea[rows='1']"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    find("label.wa-choice-toggle", text: "Product catalog photos", exact_text: true).click
+    assert_checked_field "Product catalog photos", visible: :all
+    find("#contextual-decision-form button[type=submit]").click
+    assert_selector "input[name=question_id][value='Q-2']", visible: :all
+    assert_selector "[role=progressbar][aria-valuenow='1']"
+  end
+
+  test "typed service capability refs render as multi-select and preserve per-choice state" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1,
+      question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version,
+      locale: "en", confirmation: true)
+    service_id = "E-#{'d' * 64}"
+    criterion = "services:service:#{service_id}:capability_refs"
+    id = append_legacy_adaptive_card!(criterion_id: criterion, multiple: false,
+      text: "Which capabilities belong to this service?",
+      options: ["Ruby on Rails + Vue.js/Capacitor", "Full cycle from design to deployment", "AI and API integration"])
+    route = owner_practice_path(workflow: "profile_discovery", question_id: id)
+
+    page.current_window.resize_to(1280, 900)
+    visit route
+    assert_selector "#wa-profile-discovery:not(.ws-owner-data-panel)"
+    assert_selector ".wa-discovery-review-index"
+    assert_selector "label.wa-contextual-note__label", text: I18n.t("contextual_intake.custom_or_note")
+    assert_selector "label.wa-choice-toggle", count: 3
+    assert_selector ".wa-choice-toggle__input[type='checkbox']", count: 3, visible: :all
+    assert_no_selector ".wa-choice-toggle__input[type='radio']", visible: :all
+    assert_selector "label.wa-choice-special", count: 4
+    assert_selector ".wa-choice-special__input[type='checkbox']", count: 4, visible: :all
+    assert_no_selector ".wa-choice-special__input[type='radio']", visible: :all
+    assert_selector "button[data-wa-choice-group-target='bulk']:not([hidden])"
+    assert_selector "input#discovery-assessment-O-1-unset:disabled", visible: :all
+    within "#contextual-decision-form" do
+      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+    end
+    prompt_and_inline = page.evaluate_script(<<~JS)
+      (() => {
+        const prompt = document.querySelector(".wa-discovery-question-prompt");
+        const firstChoice = document.querySelector(".wa-choice-toggle");
+        const group = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1)");
+        const assessment = group?.querySelector(".wa-choice-assessment")?.getBoundingClientRect();
+        const condition = group?.querySelector(".wa-choice-condition")?.getBoundingClientRect();
+        const submit = document.querySelector(".wa-discovery-submit")?.getBoundingClientRect();
+        const fieldset = document.querySelector("#contextual-decision-form fieldset")?.getBoundingClientRect();
+        if (!prompt || !firstChoice || !assessment || !condition || !submit || !fieldset) return false;
+        const promptStyle = getComputedStyle(prompt);
+        return promptStyle.borderTopWidth === "1px" &&
+          firstChoice.getBoundingClientRect().top - prompt.getBoundingClientRect().bottom >= 12 &&
+          Math.abs(assessment.top - condition.top) <= 2 &&
+          Math.abs(submit.width - fieldset.width) <= 2;
+      })()
+    JS
+    assert prompt_and_inline, "question has breathing room and a thin frame; assessment and condition share one row; submit fills the form"
+
+    within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+      find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+      assert_selector "details[open] textarea"
+      assert page.evaluate_script(<<~JS), "desktop condition editor reaches the row end"
+        (() => {
+          const inner = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1) .wa-choice-toggle__assessment-inner");
+          const field = inner.querySelector("textarea").getBoundingClientRect();
+          return Math.abs(inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight) - field.right) <= 3;
+        })()
+      JS
+      find("details summary").click
+    end
+    [390, 320].each do |width|
+      page.current_window.resize_to(width, 844)
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary").click
+        assert_selector "details[open] textarea"
+      end
+      assert page.evaluate_script(<<~JS), "mobile metrics, custom label and condition fit at #{width}px"
+        (() => {
+          const inner = document.querySelector(".wa-choice-toggle-group:has(#discovery-O-1) .wa-choice-toggle__assessment-inner");
+          const field = inner.querySelector("textarea").getBoundingClientRect();
+          const style = getComputedStyle(inner);
+          const custom = document.querySelector("label:has(#discovery-custom) .rc-action-label");
+          const rows = [...document.querySelectorAll("#wa-discovery-quality > .ws-owner-progress-top, #wa-profile-discovery > .ws-owner-progress-top")];
+          return rows.length >= 3 && rows.every(row => row.scrollWidth <= row.clientWidth + 1 &&
+            [...row.children].every(el => getComputedStyle(el).whiteSpace === "nowrap" || el.tagName === "STRONG")) &&
+            custom && getComputedStyle(custom).whiteSpace === "nowrap" &&
+            custom.getBoundingClientRect().width <= custom.closest("label").clientWidth &&
+            Math.abs(field.width - (inner.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))) <= 3 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") { find("details summary").click }
+      assert_selector ".rc-mobile-dock--owner", count: 1
+    end
+    page.current_window.resize_to(1280, 900)
+
+    # The selected icon is animated without a decorative accent outline.
+    # Native radio keyboard navigation must still show an unclipped focus ring.
+    find("label[for='discovery-assessment-O-1-high']").click
+    assert_checked_field "discovery-assessment-O-1-high", visible: :all
+    assert page.evaluate_script(<<~JS), "pointer selection has no external focus outline or accent border"
+      (() => {
+        const selected = document.querySelector("label[for='discovery-assessment-O-1-high']");
+        const other = document.querySelector("label[for='discovery-assessment-O-1-medium']");
+        const style = getComputedStyle(selected);
+        const icon = getComputedStyle(selected.querySelector(".wa-choice-assessment__icon"));
+        return style.outlineStyle === "none" &&
+          style.borderColor === getComputedStyle(other).borderColor &&
+          icon.transitionProperty.includes("transform");
+      })()
+    JS
+    page.driver.browser.action.send_keys(:arrow_left).perform
+    assert_checked_field "discovery-assessment-O-1-medium", visible: :all
+    assert page.evaluate_script(<<~JS), "keyboard focus remains visible within the disclosure clip"
+      (() => {
+        const input = document.querySelector("#discovery-assessment-O-1-medium");
+        const label = input.closest("label");
+        const style = getComputedStyle(label);
+        return document.activeElement === input && input.matches(":focus-visible") &&
+          style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 2 &&
+          parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth);
+      })()
+    JS
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    find("label[for='discovery-assessment-O-1-unset']").click
+    assert_checked_field "discovery-assessment-O-1-unset", visible: :all
+
+    desktop_rail = page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail");
+        const actions = [...rail.querySelectorAll(".wa-choice-special:not([hidden])")];
+        const widths = actions.map(action => action.getBoundingClientRect().width);
+        const styles = getComputedStyle(rail);
+        const gaps = parseFloat(styles.columnGap || styles.gap || "0");
+        const padding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+        const used = widths.reduce((sum, width) => sum + width, 0) + gaps * Math.max(0, widths.length - 1);
+        return getComputedStyle(rail).overflowX === "visible" &&
+          getComputedStyle(rail).flexWrap === "nowrap" &&
+          actions.length >= 4 &&
+          Math.max(...widths) - Math.min(...widths) <= 1 &&
+          Math.abs(used - (rail.clientWidth - padding)) <= 4 &&
+          actions.every(action => {
+            const style = getComputedStyle(action);
+            const icon = action.querySelector(".bi");
+            const label = action.querySelector(".rc-action-label");
+            return style.flexDirection === "column" && icon && label &&
+              icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top + 1;
+          });
+      })()
+    JS
+    assert desktop_rail, "desktop special actions use one icon-above-caption rail"
+    find(".wa-choice-special:not([hidden])", match: :first).hover
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail").getBoundingClientRect();
+        const action = document.querySelector(".wa-choice-special:not([hidden])").getBoundingClientRect();
+        return action.top >= rail.top - 1 && action.bottom <= rail.bottom + 1;
+      })()
+    JS
+    label_weight = page.evaluate_script("parseInt(getComputedStyle(document.querySelector('.wa-contextual-note__label')).fontWeight, 10)")
+    assert_operator label_weight, :<=, 500
+    review_margin = page.evaluate_script("parseFloat(getComputedStyle(document.querySelector('.wa-discovery-review-index')).marginTop)")
+    assert_operator review_margin, :>=, 24
+
+    page.current_window.resize_to(320, 844)
+    assert page.evaluate_script(<<~JS)
+      (() => {
+        const rail = document.querySelector(".wa-choice-special-rail");
+        const style = getComputedStyle(rail);
+        const actions = [...rail.querySelectorAll(".wa-choice-special:not([hidden])")];
+        const widths = actions.map(action => action.getBoundingClientRect().width);
+        return style.overflowX === "auto" &&
+          parseFloat(style.paddingTop) >= 6 &&
+          parseFloat(style.paddingBottom) >= 10 &&
+          Math.max(...widths) - Math.min(...widths) <= 1 &&
+          rail.scrollWidth > rail.clientWidth &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1;
+      })()
+    JS
+    assert_selector ".rc-mobile-dock--owner", count: 1
+
+    within "#contextual-decision-form" do
+      assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+      assert_checked_field "Full cycle from design to deployment", visible: :all
+      find("label[for='discovery-assessment-O-1-high']").click
+      find("label[for='discovery-assessment-O-2-medium']").click
+      assert_checked_field "discovery-assessment-O-1-high", visible: :all
+      assert_checked_field "discovery-assessment-O-2-medium", visible: :all
+      assert_selector ".wa-choice-assessment__label", text: I18n.t("wa_profile_discovery.assessment.applicability")
+      assert_selector "input#discovery-assessment-O-1-high:not([disabled])", visible: :all
+      assert_selector "input#discovery-assessment-O-2-medium:not([disabled])", visible: :all
+      find("label.wa-choice-special", text: "Not sure", exact_text: true).click
+      assert_no_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+      assert_no_checked_field "Full cycle from design to deployment", visible: :all
+      find("label.wa-choice-toggle", text: "Ruby on Rails + Vue.js/Capacitor", exact_text: true).click
+      find("label.wa-choice-toggle", text: "Full cycle from design to deployment", exact_text: true).click
+      # Deselecting an option clears its assessment; a reselected option starts unset.
+      # The owner explicitly chooses the levels again before saving.
+      find("label[for='discovery-assessment-O-1-high']").click
+      find("label[for='discovery-assessment-O-2-medium']").click
+      within(".wa-choice-toggle-group:has(#discovery-O-1)") do
+        find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+        fill_in "discovery-condition-O-1", with: "If the client provides assets"
+      end
+      within(".wa-choice-toggle-group:has(#discovery-O-2)") do
+        find("details summary", text: I18n.t("wa_profile_discovery.assessment.condition"), exact_text: true).click
+        fill_in "discovery-condition-O-2", with: "If the API access is available"
+      end
+      assert_equal row.version + 1, @service.read.fetch("revision")
+      find("button[type=submit]").click
+    end
+
+    assert_no_text I18n.t("wa_profile_discovery.invalid_answer")
+    assert_no_selector "#contextual-decision-form"
+    saved = @service.read
+    assert_equal row.version + 2, saved.fetch("revision")
+    answer = saved.dig("plan", "answers", id)
+    assert_equal %w[O-1 O-2], answer.fetch("selected")
+    assert_equal "applicability", answer.dig("assessment", "dimension")
+    assert_equal({ "O-1" => "high", "O-2" => "medium" }, answer.dig("assessment", "values"))
+    assert_equal({ "O-1" => "If the client provides assets", "O-2" => "If the API access is available" },
+      answer.dig("conditions", "values"))
+    assert_equal false, saved.dig("plan", "questions").find { |card| card.fetch("id") == id }.fetch("multiple"),
+      "editing must not rewrite the immutable historical card flag"
+    assert_equal row.version + 2, saved.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+
+    visit route
+    assert_checked_field "Ruby on Rails + Vue.js/Capacitor", visible: :all
+    assert_checked_field "Full cycle from design to deployment", visible: :all
+    assert_checked_field "discovery-assessment-O-1-high", visible: :all
+    assert_checked_field "discovery-assessment-O-2-medium", visible: :all
+    assert_field "discovery-condition-O-1", with: "If the client provides assets"
+    assert_field "discovery-condition-O-2", with: "If the API access is available"
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+  end
+
+end
+

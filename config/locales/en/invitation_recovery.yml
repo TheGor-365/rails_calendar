@@ -1,0 +1,16 @@
+en:
+  invitation_workspace:
+    recovery_title: "Recovered editing session"
+    recovery_available: "Unsaved edits are saved separately on the server. Restore or discard them."
+    recovery_stale: "The task or catalog changed. These edits cannot be restored; you may discard the checkpoint."
+    recovery_read_error: "Could not check recovery. Retry before editing."
+    recovery_idle: "Recovery ready"
+    recovery_pending: "Saving working changes…"
+    recovery_saved: "Working changes saved for recovery"
+    recovery_conflict: "The task or another tab changed. Your local edits remain; cancel to reload."
+    recovery_write_error: "Recovery not confirmed. Your local edits remain; cancel to reload."
+    recovery_restore: "Restore editing"
+    recovery_discard: "Discard recovery"
+    recovery_retry: "Check recovery again"
+    recovery_discard_warning: "Discard the recovery copy? The saved task will not change."
+    recovery_keep: "Keep recovery"

@@ -1,8 +1,8 @@
 en:
   quiz:
-    eyebrow: "AI SERVICE WORKSPACE / OFFLINE QUIZ MVP"
-    step: "Synthetic owner-only demo · Step %{step} of %{total} · Local draft"
-    hint: "Choose options for this fictional project. This is not a public client order."
+    eyebrow: "AI WORKSPACE / REQUEST DETAILS"
+    step: "Step %{step} of %{total}"
+    hint: "Clarify the known project details."
     private: "Private draft"
     question_aria: "Quiz question"
     select_multi: "Select all that apply"
@@ -20,7 +20,7 @@ en:
     save_notice: "All four actions save this answer before navigating. Browser Back, refresh, tab closing, or external links do not save edits automatically."
     review_eyebrow: "AI SERVICE WORKSPACE / QUIZ DRAFT REVIEW"
     review_title: "Review your selections"
-    review_sub: "%{title} · %{type} · Synthetic owner-only demo"
+    review_sub: "%{title} · %{type}"
     review_hint: "This is a saved draft, not a submitted client order or an AI-generated specification."
     saved_locally: "Saved locally"
     review_aria: "Review of saved selections"

@@ -4,10 +4,14 @@ class ProjectIntakesController < ApplicationController
   before_action :require_intake_access!, only: %i[show reply acknowledge]
 
   def new
+    return redirect_to owner_invitation_composer_path if owner_invitation_entry?
+
     @intake = ProjectIntake.new
   end
 
   def create
+    return redirect_to owner_invitation_composer_path, status: :see_other if owner_invitation_entry?
+
     @intake = ProjectIntake.new(intake_params)
     if params[:demo_consent] == "1"
       @intake.demo_consent_at = Time.current
@@ -86,6 +90,11 @@ class ProjectIntakesController < ApplicationController
 
   private
 
+  # Commercial owner creation uses the invitation composer, not the legacy standalone form.
+  def owner_invitation_entry?
+    owner_signed_in? && ClientRequestPilot.enabled?(request: request)
+  end
+
   def intake_params
     params.require(:project_intake).permit(:title, :project_type, :goal)
   end
@@ -101,6 +110,14 @@ class ProjectIntakesController < ApplicationController
   end
 
   def require_intake_access!
+    return head :not_found unless ProjectIntake.submitted_for_owner.exists?(id: @intake.id)
+
+    if owner_signed_in?
+      return if @intake.workspace_id.present? &&
+                @intake.workspace_id == current_user.owner_workspace&.id
+      return if @intake.workspace_id.nil? && User.where(role: "owner").count == 1
+      return head :not_found
+    end
     return if admin_signed_in?
     return if ENV["RC_INTAKE_PUBLIC_DEMO"] == "true" && session[:project_intake_id] == @intake.id
 
@@ -108,6 +125,15 @@ class ProjectIntakesController < ApplicationController
   end
 
   def prepare_show
+    if owner_signed_in? && @intake.client_request_invitation&.document_bound?
+      response.headers["Cache-Control"] = "private, no-store"
+      response.headers["X-Robots-Tag"] = "noindex, nofollow"
+      begin
+        @submitted_context = Intake::ContextualDiscovery.submitted_for_owner(intake: @intake, owner: current_user)
+      rescue Intake::ContextualDiscovery::Invalid, InvitationDraftRevision::IntegrityError, ActiveRecord::RecordNotFound
+        @contextual_receipt_unavailable = true
+      end
+    end
     @message_total = @intake.intake_messages.count
     @messages = @intake.intake_messages.order(id: :desc).limit(20).reverse
     @latest_client_message = @intake.intake_messages.where(role: "client").order(id: :desc).first

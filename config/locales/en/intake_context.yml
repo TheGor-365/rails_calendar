@@ -4,7 +4,7 @@ en:
     current_title: "Request right now"
     current_help: "Stored facts only, not inferred AI results or contractual promises."
     latest_client: "Latest client message"
-    latest_demo: "Latest fictional demo turn"
+    latest_demo: "Latest record"
     saved_source: "Persisted client-authored record"
     no_client_message: "No client-authored messages yet."
     record_facts: "Current request facts"

@@ -1,5 +1,6 @@
 class ProfessionalProfile < ApplicationRecord
   belongs_to :workspace
+  has_many :professional_discovery_revisions, dependent: :restrict_with_exception
   has_many :owner_interview_answers, dependent: :restrict_with_exception
   has_many :professional_context_snapshots, dependent: :restrict_with_exception
   has_many :professional_capabilities, dependent: :restrict_with_exception

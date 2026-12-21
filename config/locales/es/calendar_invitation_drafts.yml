@@ -1,0 +1,7 @@
+es:
+  calendar_actions:
+    kinds:
+      invitation_draft: "Tarea guardada"
+    states:
+      invitation_draft_created: "Tarea creada"
+      invitation_draft_updated: "Última actualización"

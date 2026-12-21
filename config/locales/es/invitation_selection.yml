@@ -1,0 +1,93 @@
+es:
+  invitation_selection:
+    modes:
+      direct: "Directo"
+      ai_assisted: "Con IA · revisión"
+      evaluate_first: "Evaluar primero"
+    operations:
+      repair: "Corregir error"
+      forms: "Formularios / CRUD"
+      features: "Nueva función"
+      integration: "API / integración"
+      tests: "Pruebas"
+      audit: "Auditoría / evaluación"
+      data_import: "Importar / limpiar datos"
+      data_report: "Informes / análisis"
+      automation: "Automatización"
+      interface: "Interfaz"
+      responsive: "Diseño adaptable"
+      new_site: "Nuevo sitio"
+      content: "Contenido"
+    scopes:
+      single: "Una tarea acotada"
+      several: "Varias tareas relacionadas"
+      project: "Proyecto por etapas"
+      unknown: "Por determinar"
+    situations:
+      existing: "Sistema existente"
+      new: "Nuevo proyecto"
+      review: "Evaluación previa"
+      unknown: "Por determinar"
+    groups:
+      backend: "Desarrollo backend"
+      frontend: "Frontend e interfaces"
+      data: "Datos y bases de datos"
+      quality: "Pruebas y calidad"
+      integration: "API e integraciones"
+      site: "Sitios y comercio"
+      automation: "Automatización e IA"
+      services: "Servicios publicados"
+    focus_label: "Área principal de trabajo"
+    focus_options:
+      repair:
+        behavior: "Lógica de negocio"
+        errors: "Errores de ejecución"
+        performance: "Rendimiento"
+      forms:
+        validation: "Validación"
+        persistence: "Persistencia de datos"
+        workflow: "Flujo del formulario"
+      features:
+        business_logic: "Lógica de negocio"
+        user_flow: "Flujo de usuario"
+        admin: "Administración"
+      integration:
+        api: "Endpoints de API"
+        webhooks: "Webhooks"
+        external_service: "Servicio externo"
+      tests:
+        unit: "Pruebas unitarias"
+        integration: "Pruebas de integración"
+        system: "Pruebas de sistema"
+      audit:
+        code: "Revisión de código"
+        performance: "Análisis de rendimiento"
+        dependencies: "Dependencias"
+      data_import:
+        mapping: "Mapeo de campos"
+        cleaning: "Limpieza de datos"
+        import: "Importación de datos"
+      data_report:
+        aggregation: "Agregación"
+        visualization: "Visualización"
+        export: "Exportación de informes"
+      automation:
+        workflow: "Flujo de trabajo"
+        scheduled_jobs: "Tareas programadas"
+        notifications: "Notificaciones"
+      interface:
+        layout: "Composición"
+        components: "Componentes de interfaz"
+        navigation: "Navegación"
+      responsive:
+        mobile: "Diseño móvil"
+        tablet: "Diseño para tabletas"
+        cross_viewport: "Varios tamaños de pantalla"
+      new_site:
+        landing: "Página de destino"
+        business: "Sitio empresarial"
+        catalog: "Sitio de catálogo"
+      content:
+        copy: "Contenido textual"
+        media: "Contenido multimedia"
+        structure: "Estructura de contenido"

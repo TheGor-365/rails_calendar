@@ -1,0 +1,16 @@
+es:
+  invitation_workspace:
+    recovery_title: "Recuperación de edición"
+    recovery_available: "Los cambios sin guardar están guardados por separado en el servidor. Recupérelos o descártelos."
+    recovery_stale: "La tarea o el catálogo cambió. No se pueden restaurar estos cambios; puede descartar la copia."
+    recovery_read_error: "No se pudo comprobar la recuperación. Vuelva a comprobarla antes de editar."
+    recovery_idle: "Recuperación lista"
+    recovery_pending: "Guardando cambios de trabajo…"
+    recovery_saved: "Cambios de trabajo guardados para recuperación"
+    recovery_conflict: "La tarea u otra pestaña cambió. Sus cambios siguen en pantalla; cancele para recargar."
+    recovery_write_error: "No se confirmó la recuperación. Sus cambios siguen en pantalla; cancele para recargar."
+    recovery_restore: "Recuperar edición"
+    recovery_discard: "Descartar recuperación"
+    recovery_retry: "Comprobar recuperación"
+    recovery_discard_warning: "¿Descartar la copia de recuperación? La tarea guardada no cambiará."
+    recovery_keep: "Conservar copia"

@@ -36,8 +36,8 @@ class OwnerIntakeUnreadTest < ActionDispatch::IntegrationTest
 
     get admin_project_intakes_path
     assert_response :success
-    assert_select ".wa-inbox-record--unread", count: 2
-    assert_select ".wa-inbox-record__new", text: "New", count: 2
+    assert_select ".wa-requests__record--unread", count: 2
+    assert_select ".wa-requests__new", text: "New", count: 2
     assert_equal 0, OwnerIntakeReadState.count, "inbox list view must not mark any request as read"
 
     get project_intake_path(@request_a)
@@ -49,7 +49,7 @@ class OwnerIntakeUnreadTest < ActionDispatch::IntegrationTest
 
     get admin_project_intakes_path
     assert_response :success
-    assert_select ".wa-inbox-record--unread", count: 1
+    assert_select ".wa-requests__record--unread", count: 1
     assert_equal 1, OwnerIntakeReadState.count
 
     get project_intake_path(@request_b)
@@ -57,8 +57,10 @@ class OwnerIntakeUnreadTest < ActionDispatch::IntegrationTest
     assert_equal @b_first.id,
       OwnerIntakeReadState.find_by!(owner_user: @owner, project_intake: @request_b).last_seen_client_message_id
     assert_equal 0, OwnerIntakeInbox.unread_for(owner: @owner).count
-    assert_select "header.app-header a.wa-inbox-nav .wa-unread-count", count: 0
-    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile .wa-unread-count", count: 0
+    assert_select "header.app-header a.wa-inbox-nav .wa-unread-count:not([hidden])", count: 0
+    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile .wa-unread-count:not([hidden])", count: 0
+    assert_select "header.app-header a.wa-inbox-nav [data-wa-badge='owner_requests'][hidden].d-none", text: "0", count: 1
+    assert_select "nav.rc-mobile-dock--owner a.wa-inbox-mobile [data-wa-badge='owner_requests'][hidden].d-none", text: "0", count: 1
   end
 
   test "a newer client message restores the unread badge and stale tabs cannot rewind a cursor" do
@@ -106,7 +108,7 @@ class OwnerIntakeUnreadTest < ActionDispatch::IntegrationTest
     }
     get admin_project_intakes_path
     assert_response :success
-    assert_select ".wa-inbox-record--unread", count: 0
+    assert_select ".wa-requests__record--unread", count: 0
     assert_select "header.app-header .wa-unread-count", count: 0
     get project_intake_path(@request_a)
     assert_response :success

@@ -1,0 +1,12 @@
+es:
+  addressed_invitation:
+    recipient: "Correo del destinatario"
+    recipient_hint: "Introduce el correo conocido del cliente verificado o déjalo vacío para crear un enlace."
+    send: "Enviar invitación"
+    delivered: "Invitación entregada a la cuenta del cliente"
+    unavailable: "No se pudo enviar la invitación. Comprueba la dirección."
+    inbox: "Solicitudes"
+    incoming: "Invitaciones recibidas"
+    empty: "No hay invitaciones recibidas"
+    open: "Abrir invitación"
+    goal_pending: "Aclara el resultado esperado con el especialista."

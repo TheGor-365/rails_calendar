@@ -1,0 +1,10 @@
+en:
+  artifact_library:
+    kinds:
+      invitation_draft: "Saved tasks"
+    draft_slice: "Latest 100 saved tasks, in addition to the existing artifact list. Open draft history for all tasks."
+  activity_journal:
+    events:
+      invitation_draft: "Saved task activity"
+    draft_snapshot: "Saved task snapshots"
+    draft_snapshot_hint: "Recorded creation and selection saves, plus historical creation and latest-update snapshots where no matching event exists. Up to 150 recent records; search applies to this slice, not a complete edit log."

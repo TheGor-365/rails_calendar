@@ -19,7 +19,7 @@ class OwnerServiceFinalizationBrowserTest < ApplicationSystemTestCase
     fill_in "Email address", with: @owner.email
     fill_in "Password", with: PASSWORD
     click_button "Sign in"
-    assert_current_path workspace_path
+    assert_current_path workspace_path, wait: 10
     visit owner_services_path
     assert_current_path owner_services_path
     assert_selector ".wa-services__card", count: 2

@@ -34,6 +34,41 @@ class AiSpendLedgerTest < ActiveSupport::TestCase
     assert_equal 5, AiSpendEntry.where(project_intake: @intake).count
   end
 
+  test "explicit development policy skips monetary ceilings but preserves ledger and replay protection" do
+    DevelopmentAiPolicy.stub(:uncapped?, true) do
+      21.times do |i|
+        entry, fresh = AiSpendLedger.reserve!(
+          project_intake: @intake, operation: "intake_question",
+          model: "grok-4.3", request_digest: digest_for(i)
+        )
+        assert fresh
+        assert_equal 1_000_000_000, entry.reserved_ticks
+        AiSpendLedger.settle!(entry: entry, response: { "usage" => { "cost_in_usd_ticks" => 1_000_000_000 } }, result: {})
+      end
+      assert_equal 21_000_000_000, AiSpendLedger.spend_summary.fetch(:billed_ticks)
+      entry, fresh = AiSpendLedger.reserve!(
+        project_intake: @intake, operation: "intake_question",
+        model: "grok-4.3", request_digest: digest_for(0)
+      )
+      refute fresh
+      assert_equal "settled", entry.status
+      held, = AiSpendLedger.reserve!(
+        project_intake: @intake, operation: "intake_question",
+        model: "grok-4.3", request_digest: digest_for(22)
+      )
+      AiSpendLedger.uncertain!(entry: held)
+      assert_raises(AiSpendLedger::ReplayBlocked) do
+        AiSpendLedger.reserve!(project_intake: @intake, operation: "intake_question",
+          model: "grok-4.3", request_digest: digest_for(22))
+      end
+      assert_equal 22, AiSpendEntry.where(project_intake: @intake).count
+    end
+    assert_raises(AiSpendLedger::LimitReached) do
+      AiSpendLedger.reserve!(project_intake: @intake, operation: "intake_question",
+        model: "grok-4.3", request_digest: digest_for(23))
+    end
+  end
+
   test "replays successful identical requests without a second provider call" do
     entry, fresh = AiSpendLedger.reserve!(
       project_intake: @intake, operation: "website_spec_draft",

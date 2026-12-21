@@ -1,0 +1,7 @@
+<% if annotation %>
+  <p class="mb-1 text-break"><strong><%= t("contextual_owner_review.dispositions.#{annotation.fetch("disposition")}") %></strong></p>
+  <% if annotation["note"].present? %><p class="wa-owner-intake__prose mb-1"><%= annotation.fetch("note") %></p><% end %>
+  <p class="rc-hint mb-0"><%= t("contextual_owner_review.annotation_version", version: annotation.fetch("requirement_version")) %></p>
+<% else %>
+  <p class="rc-hint mb-0"><%= t("contextual_owner_review.not_reviewed") %></p>
+<% end %>

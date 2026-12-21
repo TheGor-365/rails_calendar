@@ -1,31 +1,25 @@
-<div class="container my-4 my-sm-5">
-  <header class="rc-page-hero mb-4">
-    <div class="rc-page-hero__content">
-    <p class="eyebrow"><%= t("intake.admin_index_eyebrow") %></p>
-    <div class="rc-page-hero__heading"><span class="rc-page-hero__symbol" aria-hidden="true"><i class="bi bi-inboxes"></i></span><h1 class="page-title"><%= t("intake.admin_index_title") %></h1></div>
-    <p class="rc-muted"><%= t("intake.admin_index_hint") %></p>
-    <%= link_to rc_icon_label("clipboard2-plus", t("intake.start_intake")), new_project_intake_path, class: "rc-action rc-action--primary" %>
-    </div>
-  </header>
-  <ul class="rc-record-list">
-    <% @intakes.each do |intake| %>
-      <li class="rc-record wa-inbox-record<%= ' wa-inbox-record--unread' if @unread_intake_ids.include?(intake.id) %>">
-        <h2 class="h5 wa-inbox-record__heading">
-          <%= link_to rc_icon_label("arrow-up-right", intake.title), project_intake_path(intake), class: "rc-text-link" %>
-          <% if @unread_intake_ids.include?(intake.id) %>
-            <span class="wa-inbox-record__new"><span class="wa-unread-dot" aria-hidden="true"></span><%= t("intake.unread_new") %></span>
-          <% end %>
-        </h2>
-        <p class="rc-muted"><%= rc_intake_type(intake.project_type) %> · <%= rc_intake_status(intake.status) %><% if intake.client_user_id.present? %> · <%= t("client_requests.origin_client") %><% end %> · <%= rc_local_datetime(intake.created_at, format: :rc_date_time) + " UTC" %></p>
-      </li>
-    <% end %>
-  </ul>
-  <% if @intakes.empty? %>
-    <div class="rc-empty-state" role="status">
-      <span class="rc-empty-state__icon" aria-hidden="true"><i class="bi bi-inbox"></i></span>
-      <h2><%= t("intake.admin_index_empty") %></h2>
-      <p><%= t("intake.admin_index_empty_hint") %></p>
-      <%= link_to rc_icon_label("clipboard2-plus", t("intake.admin_index_create")), new_project_intake_path, class: "rc-action rc-action--soft" %>
-    </div>
+<div class="container my-4 my-sm-5 wa-requests" data-controller="wa-requests" data-wa-requests-key-value="rc-owner-requests-view-v1">
+  <% banner_actions = capture do %>
+    <% if owner_signed_in? %>
+        <%= link_to rc_icon_label("send-plus", t("requests_hub.new_outgoing")), (ClientRequestPilot.enabled?(request: request) ? owner_invitation_composer_path : owner_invitations_path), class: "rc-action rc-action--quiet" %>
+        <details class="wa-requests__more">
+          <summary class="rc-action rc-action--quiet">
+            <%= rc_icon_label("sliders", t("requests_hub.more_actions")) %>
+            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="wa-requests__more-panel">
+            <% unless ClientRequestPilot.enabled?(request: request) %>
+              <%= link_to rc_icon_label("clipboard2-plus", t("requests_hub.new_request")), new_project_intake_path, class: "rc-action rc-action--quiet" %>
+            <% end %>
+            <%= link_to rc_icon_label("briefcase", t("owner_services.title")), owner_services_path, class: "rc-action rc-action--quiet" %>
+          </div>
+        </details>
+      <% end %>
   <% end %>
+  <%= render "shared/wa_banner", icon: "inboxes", path: t("requests_hub.eyebrow"), title: t("requests_hub.title"), extra_class: "rc-page-hero mb-4", actions: banner_actions %>
+
+  <% if @invitation_drafts %>
+    <%= render "owner_invitation_drafts/records", drafts: @invitation_drafts, count: @invitation_draft_count, show_all: true %>
+  <% end %>
+  <div <%= 'data-wa-live-requests=owner' if owner_signed_in? %> data-action="wa:requests-refreshed->wa-requests#restoreSelection"><%= render "lists", incoming_total_count: @incoming_total_count, outgoing_total_count: @outgoing_total_count, unread_incoming_count: @unread_incoming_count, outgoing_attention_count: @outgoing_attention_count, intakes: @intakes, unread_intake_ids: @unread_intake_ids, outgoing_invitations: @outgoing_invitations %></div>
 </div>

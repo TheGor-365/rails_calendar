@@ -31,7 +31,7 @@ export default class extends Controller {
 
   enhance() {
     this.element.querySelectorAll("select:not([multiple])").forEach((select) => {
-      if (select.dataset.rcSelectEnhanced || select.size > 1) return
+      if (select.dataset.rcSelectEnhanced || select.hasAttribute("data-rc-select-native") || select.size > 1) return
       this.enhanceSelect(select)
     })
   }
@@ -118,6 +118,7 @@ export default class extends Controller {
     trigger.addEventListener("click", entry.onTriggerClick)
     trigger.addEventListener("keydown", entry.onTriggerKeyDown)
     select.addEventListener("change", entry.onSelectChange)
+    select.addEventListener("rc-select:sync", entry.onSelectChange)
     select.addEventListener("invalid", entry.onSelectInvalid)
     select.form?.addEventListener("reset", entry.onReset)
     label?.addEventListener("click", entry.onLabelClick)
@@ -372,6 +373,7 @@ export default class extends Controller {
       trigger.removeEventListener("click", entry.onTriggerClick)
       trigger.removeEventListener("keydown", entry.onTriggerKeyDown)
       select.removeEventListener("change", entry.onSelectChange)
+      select.removeEventListener("rc-select:sync", entry.onSelectChange)
       select.removeEventListener("invalid", entry.onSelectInvalid)
       select.form?.removeEventListener("reset", entry.onReset)
       label?.removeEventListener("click", entry.onLabelClick)

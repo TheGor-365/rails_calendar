@@ -7,6 +7,14 @@ class IntakeAiQuotaTest < ActiveSupport::TestCase
     assert_equal 12, IntakeAiQuota.find_by!(usage_day: Date.current).call_count
   end
 
+  test "development policy counts attempts beyond the ceiling without resetting history" do
+    DevelopmentAiPolicy.stub(:uncapped?, true) do
+      14.times { assert IntakeAiQuota.reserve_call! }
+    end
+    assert_equal 14, IntakeAiQuota.find_by!(usage_day: Date.current).call_count
+    assert_not IntakeAiQuota.reserve_call!
+  end
+
   test "fallback questionnaire and draft need no model secret or usage" do
     intake = ProjectIntake.create!(
       title: "Synthetic website",

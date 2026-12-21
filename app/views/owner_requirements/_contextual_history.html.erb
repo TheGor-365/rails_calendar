@@ -1,0 +1,46 @@
+<section class="surface-panel wa-owner-intake__panel mb-3">
+  <details class="wa-context__original" data-controller="wa-accordion" data-owner-review-history>
+    <summary data-action="click->wa-accordion#toggle"><span class="d-inline-flex gap-2 align-items-center"><i class="bi bi-clock-history" aria-hidden="true"></i><%= t("e23_requirements.history_title") %></span></summary>
+    <div data-wa-accordion-target="content" class="mt-3">
+      <p class="rc-hint"><%= t("contextual_owner_review.history_limit") %></p>
+      <div class="d-grid gap-2">
+        <% history.each do |entry| %>
+          <details class="wa-context__original" data-controller="wa-accordion" data-owner-review-history-version="<%= entry.fetch(:version) %>">
+            <summary data-action="click->wa-accordion#toggle">
+              <span class="d-inline-flex flex-wrap gap-2 align-items-center">
+                <strong>v<%= entry.fetch(:version) %></strong>
+                <time datetime="<%= entry.fetch(:created_at) %>"><%= l(Time.iso8601(entry.fetch(:created_at)).in_time_zone, format: :short) %></time>
+                <% if entry[:changes] %><span class="rc-hint"><%= t("e24_requirements.diff_summary", count: entry[:changes].length) %></span><% end %>
+              </span>
+            </summary>
+            <div data-wa-accordion-target="content" class="mt-2">
+              <% if entry[:changes].nil? %>
+                <p class="rc-hint mb-0"><%= t("contextual_owner_review.history_unavailable") %></p>
+              <% elsif entry[:changes].empty? %>
+                <p class="rc-hint mb-0"><%= t("e24_requirements.no_changes") %></p>
+              <% else %>
+                <% entry[:changes].each do |change| %>
+                  <article class="border rounded-3 p-3 mb-2" data-owner-review-change="<%= change.fetch(:id) %>">
+                    <h4 class="h6 mb-2"><%= change.fetch(:id) %> · <%= t("e24_requirements.kinds.#{change.fetch(:kind)}") %></h4>
+                    <% if change.fetch(:fields).include?("owner_review") %>
+                      <div class="row g-2">
+                        <div class="col-12 col-md-6">
+                          <p class="rc-hint mb-1"><%= t("e24_requirements.before") %></p>
+                          <%= render "contextual_annotation", annotation: change.dig(:before, "owner_review") %>
+                        </div>
+                        <div class="col-12 col-md-6">
+                          <p class="rc-hint mb-1"><%= t("e24_requirements.after") %></p>
+                          <%= render "contextual_annotation", annotation: change.dig(:after, "owner_review") %>
+                        </div>
+                      </div>
+                    <% end %>
+                  </article>
+                <% end %>
+              <% end %>
+            </div>
+          </details>
+        <% end %>
+      </div>
+    </div>
+  </details>
+</section>

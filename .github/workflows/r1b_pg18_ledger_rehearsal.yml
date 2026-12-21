@@ -1,0 +1,56 @@
+name: R1B PG18 ledger compatibility rehearsal
+on:
+  push:
+    paths:
+      - '.github/workflows/r1b_pg18_ledger_rehearsal.yml'
+      - 'test/scripts/r1b_pg18_ledger_rehearsal.sh'
+      - 'db/migrate/20261114003000_create_owner_intelligence_foundation.rb'
+  pull_request:
+    paths:
+      - '.github/workflows/r1b_pg18_ledger_rehearsal.yml'
+      - 'test/scripts/r1b_pg18_ledger_rehearsal.sh'
+      - 'db/migrate/20261114003000_create_owner_intelligence_foundation.rb'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  r1b-pg18-ledger:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rc_r1b_pg18_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    env:
+      RAILS_ENV: test
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: rc_r1b_pg18_test
+      RC_LOCAL_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rc_r1b_pg18_test
+    steps:
+      - name: Checkout exact deployed R1A
+        uses: actions/checkout@v4
+        with:
+          ref: c968094b0d084e89ca3d569313f9c7fcb99becb5
+          path: r1a
+      - name: Checkout candidate migration and test
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.13'
+          bundler-cache: false
+      - name: Rehearse exact R1B migration on synthetic R1A database
+        run: |
+          bash -n candidate/test/scripts/r1b_pg18_ledger_rehearsal.sh
+          bash candidate/test/scripts/r1b_pg18_ledger_rehearsal.sh r1a candidate

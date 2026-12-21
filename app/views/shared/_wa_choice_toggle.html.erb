@@ -1,0 +1,76 @@
+<%# Native control, one accessible row; the assessment remains a separate form field. %>
+<% input_id = local_assigns.fetch(:input_id, "discovery-#{key}") %>
+<% input_name = local_assigns.fetch(:input_name, multiple ? "option_ids[]" : :option_id) %>
+<% compact_assessment = local_assigns.fetch(:compact_assessment, false) %>
+<div class="wa-choice-toggle-group" data-wa-choice-row>
+  <label class="wa-contextual-choice wa-choice-toggle">
+    <% if multiple %>
+      <%= check_box_tag input_name, key, checked, id: input_id, class: "wa-choice-toggle__input",
+            data: { wa_choice_kind: "concrete" } %>
+    <% else %>
+      <%= radio_button_tag input_name, key, checked, id: input_id, required: true,
+            class: "wa-choice-toggle__input", data: { wa_choice_kind: "concrete" } %>
+    <% end %>
+    <span class="wa-choice-toggle__track" aria-hidden="true"></span>
+    <span class="wa-choice-toggle__label"><%= label %></span>
+    <i class="bi bi-check2 wa-choice-toggle__check" aria-hidden="true"></i>
+  </label>
+  <% conditional = local_assigns.fetch(:conditional, false); condition_value = local_assigns[:condition_value] %>
+  <% if dimension || conditional %>
+    <div class="wa-choice-toggle__assessment">
+      <div class="wa-choice-toggle__assessment-inner <%= "wa-choice-toggle__assessment-inner--compact" if compact_assessment %>">
+        <% if dimension %>
+        <% field_id = "discovery-assessment-#{key}"; scale = GuidedDiscovery::ChoiceAssessment::SCALES.fetch(dimension) %>
+        <% if compact_assessment %>
+          <% assessment_icons = {
+            "low" => "dash-circle", "medium" => "circle-half", "high" => "check-circle-fill",
+            "learning" => "book", "basic" => "bookmark", "independent" => "check-circle",
+            "advanced" => "star", "specialist" => "award",
+            "uncertain" => "question-circle", "somewhat_confident" => "circle-half", "confident" => "check-circle-fill"
+          } %>
+          <div class="wa-choice-assessment" role="radiogroup" aria-label="<%= t("wa_profile_discovery.assessment.#{dimension}") %>" data-wa-choice-assessment="true">
+            <span class="wa-choice-assessment__label">
+              <i class="bi bi-speedometer2" aria-hidden="true"></i>
+              <span><%= t("wa_profile_discovery.assessment.#{dimension}") %></span>
+            </span>
+            <div class="wa-choice-assessment__choices">
+              <% [["unset", t("wa_profile_discovery.assessment.unset")], *scale.map { |level| [level, t("wa_profile_discovery.assessment.levels.#{level}")] }].each do |value, title| %>
+                <% radio_value = value == "unset" ? "" : value %>
+                <% option_id = "#{field_id}-#{value}" %>
+                <% icon = value == "unset" ? "circle" : assessment_icons.fetch(value, "circle") %>
+                <label class="wa-choice-assessment__choice" for="<%= option_id %>" title="<%= title %>">
+                  <%= radio_button_tag "assessments[#{key}]", radio_value,
+                        (value == "unset" ? assessment_value.blank? : assessment_value == value),
+                        id: option_id, class: "wa-choice-assessment__input", disabled: !checked,
+                        aria: { label: title } %>
+                  <span class="wa-choice-assessment__icon" aria-hidden="true"><i class="bi bi-<%= icon %>"></i></span>
+                  <span class="visually-hidden"><%= title %></span>
+                </label>
+              <% end %>
+            </div>
+          </div>
+        <% else %>
+          <%= label_tag field_id, t("wa_profile_discovery.assessment.#{dimension}"), class: "rc-field-label" %>
+          <%= select_tag "assessments[#{key}]", options_for_select(
+                [[t("wa_profile_discovery.assessment.unset"), ""]] + scale.map { |level| [t("wa_profile_discovery.assessment.levels.#{level}"), level] }, assessment_value.to_s),
+                id: field_id, class: "rc-input", disabled: !checked, data: { wa_choice_assessment: true },
+                aria: { label: "#{label}: #{t("wa_profile_discovery.assessment.#{dimension}")}" } %>
+        <% end %>
+        <% end %>
+        <% if conditional %>
+          <% condition_id = "discovery-condition-#{key}" %>
+          <details class="ws-owner-details wa-choice-condition" data-controller="wa-accordion" <%= "open" if condition_value.present? %>>
+            <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><span><%= t("wa_profile_discovery.assessment.condition") %></span></summary>
+            <div class="wa-choice-condition__body" data-wa-accordion-target="content">
+              <%= label_tag condition_id, "#{label}: #{t("wa_profile_discovery.assessment.condition")}", class: "visually-hidden" %>
+              <%= text_area_tag "conditions[#{key}]", condition_value, id: condition_id, rows: 1,
+                    maxlength: GuidedDiscovery::ChoiceCondition::MAX_LENGTH, disabled: !checked,
+                    class: "rc-input wa-compact-input", data: { wa_choice_condition: true, controller: "wa-autogrow",
+                      wa_autogrow_smooth_value: true, action: "input->wa-autogrow#resize" } %>
+            </div>
+          </details>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</div>

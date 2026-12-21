@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { confirmationPending, requestConfirmation } from "../lib/wa_confirmation"
 
 // Local, no-network feedback for the synthetic quiz. The persisted answer is
 // always controlled by IntakeQuizzesController and revisioned server-side.
@@ -8,6 +9,8 @@ export default class extends Controller {
 
   connect() {
     this.submitting = false
+    this.visitGeneration = 0
+    this.resumeVisit = null
     this.original = this.snapshot()
     this.onVisit = this.beforeVisit.bind(this)
     this.onUnload = this.beforeUnload.bind(this)
@@ -17,6 +20,8 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.visitGeneration += 1
+    this.resumeVisit = null
     document.removeEventListener("turbo:before-visit", this.onVisit)
     window.removeEventListener("beforeunload", this.onUnload)
   }
@@ -60,9 +65,42 @@ export default class extends Controller {
     if (!event.detail.success) this.submitting = false
   }
 
-  beforeVisit(event) {
+  async beforeVisit(event) {
+    if (event.defaultPrevented) return
+    const destination = event.detail?.url
+    const resume = this.resumeVisit
+    this.resumeVisit = null
+    if (resume && resume.url === destination && resume.current()) return
     if (this.submitting || this.snapshot() === this.original) return
-    if (!window.confirm(this.leaveValue)) event.preventDefault()
+
+    event.preventDefault()
+    const generation = ++this.visitGeneration
+    const doc = this.element.ownerDocument
+    if (confirmationPending(doc)) return
+    let url
+    try { url = new URL(destination, doc.location.href) } catch (_) { return }
+    if (typeof destination !== "string" || url.origin !== doc.location.origin ||
+        url.username || url.password || !["http:", "https:"].includes(url.protocol)) return
+
+    const snapshot = this.snapshot()
+    const source = doc.location.href
+    const current = () => this.element.isConnected && this.element.ownerDocument === doc &&
+      this.visitGeneration === generation && doc.location.href === source &&
+      !this.submitting && this.snapshot() === snapshot
+    const dialog = doc.querySelector("dialog.wa-confirm-dialog")
+    const approved = await requestConfirmation(doc, {
+      kind: "discard",
+      title: dialog?.querySelector("#wa-discard-title")?.textContent,
+      message: this.leaveValue,
+      cancel: dialog?.querySelector("[data-wa-page-dialog-target='keepEditing']")?.textContent,
+      approve: dialog?.querySelector("[data-action='wa-page-dialog#confirmDiscard']")?.textContent,
+      isCurrent: current
+    })
+    if (!approved || !current() || typeof window.Turbo?.visit !== "function") return
+    const token = { url: url.href, current }
+    this.resumeVisit = token
+    try { window.Turbo.visit(url.href) }
+    finally { if (this.resumeVisit === token) this.resumeVisit = null }
   }
 
   beforeUnload(event) {
