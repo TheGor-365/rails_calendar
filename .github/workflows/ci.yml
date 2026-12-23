@@ -205,7 +205,7 @@ jobs:
       - name: Checkout last deployed Railway commit
         uses: actions/checkout@v4
         with:
-          ref: 90d7a817651ba1bffe174d3f800d32988a664169
+          ref: b77f6d8cf8a41f636b18a6e692d9f04ce0350995
           path: railway-baseline
 
       - name: Checkout candidate HEAD
@@ -215,7 +215,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.4.12'
+          ruby-version: '3.4.13'
           bundler-cache: false
 
       - name: Migrate Railway baseline and write synthetic preservation fixture
@@ -231,11 +231,20 @@ jobs:
               demo_consent_at: Time.current
             )
             abort "Baseline synthetic fixture missing" unless sample.persisted?
+            AiSpendEntry.create!(
+              project_intake: sample, operation: "synthetic_upgrade", model: "synthetic_model",
+              request_digest: "a" * 64, status: "settled", reserved_ticks: 10000,
+              charged_ticks: 1200, result: { synthetic: true }, usage: { cost_in_usd_ticks: 1200 },
+              resolved_at: Time.current
+            )
+            AiSpendEntry.create!(
+              project_intake: sample, operation: "synthetic_upgrade", model: "synthetic_model",
+              request_digest: "b" * 64, status: "uncertain", reserved_ticks: 10000
+            )
             puts "PG18_BASELINE_FIXTURE_PASS"
           '
 
-      # Keep the previously deployed baseline's exact Ruby 3.4.12 runtime,
-      # then switch to the patched interpreter required by the candidate.
+      # Baseline and candidate currently use Ruby 3.4.13; keep the candidate setup explicit.
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4.13'
@@ -253,6 +262,14 @@ jobs:
             sample = ProjectIntake.find_by(title: "PG18_UPGRADE_FIXTURE")
             abort("Existing request was lost") unless sample &&
               sample.goal.include?("Synthetic fictitious client")
+            settled = AiSpendEntry.find_by!(request_digest: "a" * 64)
+            uncertain = AiSpendEntry.find_by!(request_digest: "b" * 64)
+            abort("Settled ledger changed") unless settled.project_intake_id == sample.id &&
+              settled.professional_profile_id.nil? && settled.status == "settled" &&
+              settled.reserved_ticks == 10000 && settled.charged_ticks == 1200
+            abort("Uncertain ledger changed") unless uncertain.project_intake_id == sample.id &&
+              uncertain.professional_profile_id.nil? && uncertain.status == "uncertain" &&
+              uncertain.reserved_ticks == 10000 && uncertain.charged_ticks.nil?
             required = %w[workspaces professional_discovery_revisions ai_spend_entries service_offerings
                           owner_ai_conversations owner_ai_messages invitation_draft_sessions invitation_draft_revisions]
             missing = required.reject { |table| db.data_source_exists?(table) }

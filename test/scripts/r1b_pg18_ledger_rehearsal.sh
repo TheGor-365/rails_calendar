@@ -13,7 +13,7 @@ test -z "$(printenv RC_LOCAL_DEV_DATABASE_URL || true)"
 test -z "$(printenv XAI_API_KEY || true)"
 base="$(realpath "$1")"
 candidate="$(realpath "$2")"
-test "$(git -C "$base" rev-parse HEAD)" = c968094b0d084e89ca3d569313f9c7fcb99becb5
+test "$(git -C "$base" rev-parse HEAD)" = b77f6d8cf8a41f636b18a6e692d9f04ce0350995
 migration=db/migrate/20261114003000_create_owner_intelligence_foundation.rb
 test "$(git -C "$candidate" hash-object "$candidate/$migration")" = 728d74dc15b5b9553921ff9a65707a04dd07fa2f
 test ! -e "$base/$migration"

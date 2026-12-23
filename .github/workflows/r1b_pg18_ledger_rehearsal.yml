@@ -40,7 +40,7 @@ jobs:
       - name: Checkout exact deployed R1A
         uses: actions/checkout@v4
         with:
-          ref: c968094b0d084e89ca3d569313f9c7fcb99becb5
+          ref: b77f6d8cf8a41f636b18a6e692d9f04ce0350995
           path: r1a
       - name: Checkout candidate migration and test
         uses: actions/checkout@v4
