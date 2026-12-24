@@ -583,6 +583,28 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
           parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth);
       })()
     JS
+    # Emulate the real browser accessibility preference without changing the
+    # user's choices or leaking this preference to another Selenium test.
+    begin
+      page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [
+        { name: "prefers-reduced-motion", value: "reduce" }
+      ])
+      assert page.evaluate_script(<<~JS), "reduced-motion preference suppresses assessment and condition animation"
+        (() => {
+          const selected = document.querySelector("label[for='discovery-assessment-O-1-medium']");
+          const other = document.querySelector("label[for='discovery-assessment-O-1-high']");
+          const icon = selected.querySelector(".wa-choice-assessment__icon");
+          const chevron = selected.closest(".wa-choice-toggle-group").querySelector(".wa-choice-condition > summary .bi-chevron-down");
+          return matchMedia("(prefers-reduced-motion: reduce)").matches &&
+            [selected, icon, chevron].every(node => getComputedStyle(node).transitionProperty === "none") &&
+            getComputedStyle(icon).transform === "none" &&
+            parseFloat(getComputedStyle(icon.querySelector(".bi")).fontSize) >
+              parseFloat(getComputedStyle(other.querySelector(".wa-choice-assessment__icon .bi")).fontSize);
+        })()
+      JS
+    ensure
+      page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
+    end
     assert_equal row.version + 1, @service.read.fetch("revision")
     find("label[for='discovery-assessment-O-1-unset']").click
     assert_checked_field "discovery-assessment-O-1-unset", visible: :all
