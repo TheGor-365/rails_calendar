@@ -42,6 +42,16 @@ module GuidedDiscovery
     ID = /\A[a-zA-Z0-9_-]+\z/
     SHA = /\A[0-9a-f]{64}\z/
 
+    # One version-aware rubric source for quality and private assortment.
+    # An old entity must not gain a field or a changed paid input on read.
+    def self.entity_fields(entity)
+      rubric, fields = ENTITY_FIELDS.fetch(entity.fetch("kind"))
+      if entity.fetch("kind") == "skill" && entity["profession_link_version"] != PROFESSION_LINK_VERSION
+        fields = fields - ["profession_refs"]
+      end
+      [rubric, fields]
+    end
+
     def self.evaluate(entities:, facts:, sources:, source_revision:, source_digest:)
       new(entities, facts, sources, source_revision, source_digest).evaluate
     end
@@ -58,8 +68,7 @@ module GuidedDiscovery
         raise Invalid, "Conflicting entity" if identities.key?(key) && identities[key] != entity
         next if identities.key?(key)
         identities[key] = entity
-        rubric, fields = ENTITY_FIELDS.fetch(key.first)
-        fields = fields - ["profession_refs"] if key.first == "skill" && entity["profession_link_version"] != PROFESSION_LINK_VERSION
+        rubric, fields = self.class.entity_fields(entity)
         @criteria.concat(fields.map { |field| criterion(rubric, field, key) })
       end
       @identities = identities

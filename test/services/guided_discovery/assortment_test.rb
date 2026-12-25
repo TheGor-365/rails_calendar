@@ -102,6 +102,18 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_nil current.fetch("skills").sole.dig("facts", "level", "value")
     assert_equal "private_only", current.fetch("cases").sole.fetch("state")
     assert_equal "direct", build(plan).fetch("services").sole.fetch("mode")
+
+    # Legacy paid/candidate projections remain unchanged, while a newly
+    # versioned skill cannot be treated as directly deliverable without
+    # reviewing its professional association.
+    refute build(plan).fetch("skills").sole.fetch("facts").key?("profession_refs")
+    marked = register(plan, "profession", "Photographer", "Q-2")
+    scoped = build(marked)
+    assert_equal "missing", scoped.fetch("skills").sole.dig("facts", "profession_refs", "status")
+    assert_includes scoped.fetch("skills").sole.fetch("gaps"), prefix + "profession_refs"
+    assert_equal "conditional", scoped.fetch("skills").sole.fetch("mode")
+    assert_equal "conditional", scoped.fetch("services").sole.fetch("mode")
+    assert_equal "direct", build(plan).fetch("services").sole.fetch("mode")
   end
 
   test "excluded skill blocks linked service and unknown evidence does not invent proof" do

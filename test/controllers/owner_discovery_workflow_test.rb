@@ -841,6 +841,33 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "profession association is an actual owner-private localized quality gap, not inferred from identities" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version,
+      declarations: [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] },
+        { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }], confirmation: true)
+    skill = row.payload.fetch("entities").find { |entity| entity.fetch("kind") == "skill" }.fetch("id")
+    criterion = "hard_skills:skill:#{skill}:profession_refs"
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Quality drilldown must not call provider" }) do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: workflow }
+          get workflow(quality_rubric: "hard_skills")
+          assert_response :success
+          label = I18n.t!("wa_profile_discovery.quality_details.fields.profession_refs", locale: lang)
+          assert_select "[data-quality-criterion='#{criterion}'][data-quality-status='missing'] summary .text-break", text: "#{label} · Portrait lighting"
+          %w[unpresented_profession profession_selection_mismatch profession_selection_required profession_source_changed].each do |code|
+            assert I18n.exists?("wa_profile_discovery.evidence.reasons.#{code}", lang)
+          end
+          refute_includes response.body, "translation missing"
+        end
+      end
+    end
+  end
+
   test "service opportunity HTTP selection is free, generation explicit and review private and idempotent" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

@@ -65,8 +65,8 @@ module GuidedDiscovery
     private
 
     def rows(kind)
-      rubric, fields = Quality::ENTITY_FIELDS.fetch(kind)
       @entities.select { |entity| entity.fetch("kind") == kind }.sort_by { |entity| entity.fetch("id") }.map do |entity|
+        rubric, fields = Quality.entity_fields(entity)
         id = entity.fetch("id")
         prefix = "#{rubric}:#{kind}:#{id}:"
         current = entity.fetch("source_refs").any? && entity.fetch("source_refs").all? do |ref|

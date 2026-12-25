@@ -53,7 +53,13 @@
               <% if candidate.key?("kind") %>
                 <%= t("wa_profile_discovery.evidence.kinds.#{candidate.fetch("kind")}") %> · <%= candidate.fetch("label") %>
               <% else %>
-                <%= t("wa_profile_discovery.adaptive.rubrics.#{candidate.fetch("criterion_id").split(":").first}") %> · <%= t("wa_profile_discovery.evidence.proposed_state", state: t("wa_profile_discovery.evidence.states.#{candidate.fetch("proposed_state")}")) %>
+                <% parts = candidate.fetch("criterion_id").split(":") %>
+                <% if parts.size == 4 && parts.last == "profession_refs" %>
+                  <%= t("wa_profile_discovery.quality_details.fields.profession_refs") %> · <%= entity_labels.fetch(parts[2]) %> ·
+                <% else %>
+                  <%= t("wa_profile_discovery.adaptive.rubrics.#{parts.first}") %> ·
+                <% end %>
+                <%= t("wa_profile_discovery.evidence.proposed_state", state: t("wa_profile_discovery.evidence.states.#{candidate.fetch("proposed_state")}")) %>
               <% end %>
             </legend>
             <% if value.is_a?(Hash) %>
