@@ -475,7 +475,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
   end
 
-  def ready_skill_example
+  def ready_skill_example(field: "evidence", options: nil, selected: ["O-1"], note: "", multiple: false)
     binding = { source_digest: @digest, base_revision: @row.version }
     targets = JSON.parse(@discovery.adaptive_provider_context!(**binding).fetch("input")).fetch("targets")
     target = targets.find { |item| item.fetch("criterion_id") == "hard_skills:skill_inventory" }
@@ -490,7 +490,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     row = @discovery.register_adaptive_entities!(**binding.merge(base_revision: row.version), confirmation: true,
       declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }])
     skill = row.payload.fetch("entities").sole.fetch("id")
-    criterion = "hard_skills:skill:#{skill}:evidence"
+    criterion = "hard_skills:skill:#{skill}:#{field}"
     candidates = [{ "criterion_id" => "hard_skills:skill_inventory", "proposed_state" => "confirmed",
       "value" => [skill], "reason" => nil, "source_ids" => ["Q-2"] }]
     binding = binding.merge(base_revision: row.version)
@@ -505,15 +505,15 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       break if target
       row = @discovery.append_adaptive_round!(**binding, proposal: { "questions" => [] })
     end
-    assert target, "Expected skill evidence target"
+    assert target, "Expected skill #{field} target"
     example = "Adjusted a single flash and corrected a shadow in a practice portrait"
     row = @discovery.append_adaptive_round!(**binding, proposal: { "questions" => [
       { "criterion_id" => criterion, "attempt_key" => target.fetch("attempt_key"),
-        "text" => "Which concrete portrait lighting task did you perform?",
-        "options" => [example, "No concrete example"], "multiple" => false, "source_ids" => [] }
+        "text" => (field == "evidence" ? "Which concrete portrait lighting task did you perform?" : "Which concrete portrait lighting #{field} information applies?"),
+        "options" => options || [example, "No concrete example"], "multiple" => multiple, "source_ids" => [] }
     ] })
     @row = @discovery.save_adaptive_answer!(**binding.merge(base_revision: row.version),
-      question_id: "Q-3", selected: ["O-1"], note: "")
+      question_id: "Q-3", selected: selected, note: note)
     [args.merge(question_ids: ["Q-3"]), criterion, example]
   end
 
@@ -596,6 +596,117 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
         end
       end
     end
+  end
+
+  test "skill limits keep all saved constraints and note rather than inventing unrestricted work" do
+    extraction_args, criterion = ready_skill_example(field: "limits",
+      options: ["One studio subject", "No event coverage", "Outdoor portraits"], selected: %w[O-1 O-2],
+      note: "Only with studio access", multiple: true)
+    value = "One studio subject; No event coverage; Only with studio access"
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    current = @service.send(:prepare_basis, basis)
+    prior = @service.send(:prepare_basis, basis, contract: Extraction::CONTRACT)
+    assert_equal Extraction::SKILL_SCOPE_CONTRACT, current.fetch(:binding).fetch("contract")
+    refute_equal prior.fetch(:fingerprint), current.fetch(:fingerprint)
+    branches = current.fetch(:schema).dig(:properties, :candidates, :items, :anyOf)
+    positive = branches.find { |branch| branch.dig(:properties, :proposed_state, :enum) == ["confirmed"] }
+    assert_equal [value], positive.dig(:properties, :value, :enum)
+    assert_equal ["Q-3"], positive.dig(:properties, :source_ids, :items, :enum)
+    assert_equal({ type: "null" }, positive.dig(:properties, :reason))
+    refute branches.any? { |branch| branch.dig(:properties, :proposed_state, :enum).include?("excluded") }
+
+    claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => value, "reason" => nil, "source_ids" => ["Q-3"] }
+    result = { "candidates" => [claim], "entities" => [] }
+    [
+      claim.merge("value" => "No restrictions"),
+      claim.merge("value" => "One studio subject"),
+      claim.merge("value" => value + "; Outdoor portraits"),
+      claim.merge("reason" => "All work is possible"),
+      claim.merge("source_ids" => ["Q-1"]),
+      claim.merge("proposed_state" => "excluded", "value" => nil, "reason" => "No restrictions")
+    ].each do |bad|
+      assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+        @service.send(:validate!, current, result.merge("candidates" => [bad]))
+      end
+    end
+    requests = []
+    preview = nil
+    mock_provider(result, requests) { preview = @service.extract!(**extraction_args, paid_consent: true) }
+    id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
+    assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
+    applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true)
+    assert_equal value, applied.payload.dig("reviews", id, "fact", "value")
+    assert_equal "confirmed", applied.payload.dig("reviews", id, "fact", "state")
+    corrected = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: applied.version,
+      question_id: "Q-3", selected: ["O-3"], note: "")
+    quality = @discovery.adaptive_context!(source_digest: @digest, base_revision: corrected.version).dig("projection", "quality")
+    assert_equal "stale", quality.fetch("checks").find { |check| check.fetch("id") == criterion }.fetch("status")
+    assert_equal value, applied.reload.payload.dig("reviews", id, "fact", "value")
+    assert_equal 1, requests.size
+    assert_equal 1, @profile.ai_spend_entries.count
+  end
+
+  test "recency exact answer blocks invented dates and historical paraphrase remains recoverable" do
+    extraction_args, criterion = ready_skill_example(field: "recency",
+      options: ["Last practiced during a personal project", "No recent practice"], selected: ["O-1"], note: "Month not remembered")
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    current = @service.send(:prepare_basis, basis)
+    prior = @service.send(:prepare_basis, basis, contract: Extraction::CONTRACT)
+    value = "Last practiced during a personal project; Month not remembered"
+    claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => value, "reason" => nil, "source_ids" => ["Q-3"] }
+    result = { "candidates" => [claim], "entities" => [] }
+    assert_equal value, @service.send(:validate!, current, result).dig("draft", "candidates").sole.fetch("value")
+    old = result.merge("candidates" => [claim.merge("value" => "Practiced in a personal project")])
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) { @service.send(:validate!, current, old) }
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => "Used in December 2026")]))
+    end
+    original = @service.send(:validate!, prior, old)
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "preceding-recency-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "outcome" => "preview", "proposal" => old })
+    row = @discovery.append_adaptive_round!(source_digest: @digest, base_revision: @row.version,
+      proposal: { "questions" => [] })
+    changed = extraction_args.merge(base_revision: row.version)
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery cannot call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+          # The exact old revision is immutable, so recovery at current
+          # revision must use original paid policy and fresh review binding.
+          assert_equal "recoverable_previous", @service.attempt_state(**changed)
+          recovered = @service.recover!(**changed)
+          assert_equal original.dig("draft", "candidates").sole.fetch("value"),
+            recovered.dig("draft", "candidates").sole.fetch("value")
+          assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
+          assert_equal row.digest, recovered.dig("draft", "revision_digest")
+        end
+      end
+    end
+  end
+
+  test "skill scope schema binds each exact answer and leaves unresolved sources without positive branches" do
+    criterion = "hard_skills:skill:E-rails:limits"
+    rows = [
+      { "criterion_id" => criterion, "field" => "limits", "answer" => {
+        "id" => "Q-8", "disposition" => "selected", "selected_labels" => ["Read-only access"], "note" => "No production writes" } },
+      { "criterion_id" => criterion, "field" => "limits", "answer" => {
+        "id" => "Q-9", "disposition" => "custom", "selected_labels" => [], "note" => "Only with code review" } },
+      { "criterion_id" => criterion, "field" => "limits", "answer" => {
+        "id" => "Q-10", "disposition" => "conditional", "selected_labels" => ["Production access"], "note" => "Pending approval" } }
+    ]
+    schema = @service.send(:typed_schema_for, rows, exact_skill_scope: true)
+    positives = schema.dig(:properties, :candidates, :items, :anyOf).select do |branch|
+      branch.dig(:properties, :proposed_state, :enum) == ["confirmed"]
+    end
+    assert_equal({ "Q-8" => ["Read-only access; No production writes"], "Q-9" => ["Only with code review"] },
+      positives.to_h { |branch| [branch.dig(:properties, :source_ids, :items, :enum).sole, branch.dig(:properties, :value, :enum)] })
+    refute positives.any? { |branch| branch.dig(:properties, :source_ids, :items, :enum).include?("Q-10") }
   end
 
   test "foreign owner cannot recover another profile extraction" do

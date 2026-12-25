@@ -32,6 +32,7 @@ module OwnerIntelligence
     # fingerprint reconstruction. A corrected contract is a distinct request.
     CONTRACT = "criterion_v1".freeze
     SKILL_EXAMPLE_CONTRACT = "criterion_skill_example_v1".freeze
+    SKILL_SCOPE_CONTRACT = "criterion_skill_scope_v1".freeze
     TYPED_SYSTEM = (SYSTEM + <<~PROMPT).freeze
       Each candidate must use the exact value type in its criterion-specific schema.
       For list fields return a nonempty array of distinct short strings, not a sentence.
@@ -56,6 +57,17 @@ module OwnerIntelligence
       a concrete example is not a concrete example: omit or mark unknown.
       Excluded means explicit absence or unavailability of shareable evidence,
       not omitted information. Never return supported from a saved answer.
+    PROMPT
+
+    SKILL_SCOPE_INSTRUCTIONS = <<~PROMPT.freeze
+      For skill limits and recency, use only the exact source-specific confirmed
+      value supplied by the schema: all selected labels in saved order, then
+      the nonempty owner note, joined with "; ". Cite that one saved answer.
+      Keep explicit negative constraints and the note together; do not infer
+      unrestricted delivery, a date, duration, current ability, or agreement.
+      The value is owner self-report, not verified evidence. Use null reason
+      for confirmed. If the answer is unclear, omit or mark unknown; never
+      convert absence of information into a confirmed or excluded limit.
     PROMPT
 
     def self.enabled?
@@ -210,8 +222,13 @@ module OwnerIntelligence
       current = prepare_basis(basis)
       return current if scope.exists?(request_digest: current.fetch(:fingerprint)) ||
         AiSpendCarryforward.exists?(request_digest: current.fetch(:fingerprint))
-      if current.fetch(:binding)["contract"] == SKILL_EXAMPLE_CONTRACT
-        predecessor = prepare_basis(basis, contract: CONTRACT)
+      predecessors = case current.fetch(:binding)["contract"]
+      when SKILL_SCOPE_CONTRACT then [SKILL_EXAMPLE_CONTRACT, CONTRACT]
+      when SKILL_EXAMPLE_CONTRACT then [CONTRACT]
+      else []
+      end
+      predecessors.each do |contract|
+        predecessor = prepare_basis(basis, contract: contract)
         return predecessor if scope.exists?(request_digest: predecessor.fetch(:fingerprint)) ||
           AiSpendCarryforward.exists?(request_digest: predecessor.fetch(:fingerprint))
       end
@@ -226,7 +243,7 @@ module OwnerIntelligence
     end
 
     def prepare_basis(basis, contract: :current)
-      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT].include?(contract)
+      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
       rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
@@ -235,12 +252,20 @@ module OwnerIntelligence
       context = JSON.parse(packet.fetch("input"))
       rows = context.fetch("answers")
       if contract == :current
-        contract = rows.any? { |row| skill_example_row?(row) && !GuidedDiscovery::Plan::UNRESOLVED.include?(row.dig("answer", "disposition")) } ? SKILL_EXAMPLE_CONTRACT : CONTRACT
+        contract = if rows.any? { |row| skill_scope_row?(row) }
+          SKILL_SCOPE_CONTRACT
+        elsif rows.any? { |row| skill_example_row?(row) && !GuidedDiscovery::Plan::UNRESOLVED.include?(row.dig("answer", "disposition")) }
+          SKILL_EXAMPLE_CONTRACT
+        else
+          CONTRACT
+        end
       end
-      allow_skill_examples = contract == SKILL_EXAMPLE_CONTRACT
-      schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples) : schema_for(rows)
+      allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract)
+      exact_skill_scope = contract == SKILL_SCOPE_CONTRACT
+      schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples, exact_skill_scope: exact_skill_scope) : schema_for(rows)
       system = contract ? TYPED_SYSTEM : SYSTEM
       system += SKILL_EXAMPLE_INSTRUCTIONS if allow_skill_examples
+      system += SKILL_SCOPE_INSTRUCTIONS if exact_skill_scope
       if rows.any? { |row| row.dig("answer", "disposition") == "discuss" }
         system += "\nA discuss disposition is pending client agreement, not a fact, delegation, contact authorization or confirmed term. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
       end
@@ -338,7 +363,10 @@ module OwnerIntelligence
           selected = original_proposal.transform_values do |rows|
             rows.select { |row| (row.fetch("source_ids") - selected_ids).empty? }
           end
-          current = validate!(prepared, selected)
+          # The same exact saved rows may be recovered after unrelated revision
+          # changes. Validate them under the paid contract that produced them,
+          # not under a later, stricter contract for new requests.
+          current = validate!(prepared, selected, contract: old_binding["contract"])
         rescue Unavailable, GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
           invalid = true
           next
@@ -387,7 +415,22 @@ module OwnerIntelligence
       row.fetch("field") == "evidence" && GuidedDiscovery::EvidenceReview.skill_evidence_criterion?(row.fetch("criterion_id"))
     end
 
-    def typed_schema_for(rows, allow_skill_examples: false)
+    def skill_scope_row?(row)
+      /\Ahard_skills:skill:[a-zA-Z0-9_-]+:(?:limits|recency)\z/.match?(row.fetch("criterion_id"))
+    end
+
+    def exact_scope_value(row)
+      answer = row.fetch("answer")
+      return unless %w[selected custom].include?(answer["disposition"])
+      parts = (Array(answer["selected_labels"]) + [answer["note"]]).filter_map do |value|
+        value.strip if value.is_a?(String) && value.valid_encoding? && !value.strip.empty?
+      end
+      value = parts.join("; ")
+      return if value.empty? || value.length > 1000 || value.match?(/[\u0000-\u001f\u007f]/)
+      value
+    end
+
+    def typed_schema_for(rows, allow_skill_examples: false, exact_skill_scope: false)
       quality = GuidedDiscovery::Quality
       text = { type: "string", minLength: 1, maxLength: 1000 }
       short = { type: "string", minLength: 1, maxLength: 180 }
@@ -412,6 +455,15 @@ module OwnerIntelligence
             group.reject { |row| GuidedDiscovery::Plan::PENDING_AGREEMENT.include?(row.dig("answer", "disposition")) })
         else
           add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
+        end
+        # The exact value is paired with its single source, not a group-wide
+        # enum that would permit swapping values between saved answers.
+        if exact_skill_scope && skill_scope_row?(group.first)
+          positive.each do |row|
+            value = exact_scope_value(row)
+            add.call(["confirmed"], text.merge(enum: [value]), { type: "null" }, [row]) if value
+          end
+          next
         end
         dispositions = []
         dispositions << "excluded" if quality::DISPOSITIONS.include?(field)
@@ -519,13 +571,28 @@ module OwnerIntelligence
       scope.find_by(status: "settled", request_digest: prepared.fetch(:fingerprint))
     end
 
-    def validate!(prepared, proposal)
+    def validate!(prepared, proposal, contract: prepared.fetch(:binding)["contract"])
       # Keep earlier paid contracts exact: accepting a new class of proposal
       # must never reinterpret a previously settled payload as valid.
-      if prepared.fetch(:binding)["contract"] != SKILL_EXAMPLE_CONTRACT && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
+      if ![SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
           proposal["candidates"].any? { |candidate| candidate.is_a?(Hash) && candidate["proposed_state"] == "confirmed" &&
             GuidedDiscovery::EvidenceReview.skill_evidence_criterion?(candidate["criterion_id"]) }
         raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
+      end
+      if contract == SKILL_SCOPE_CONTRACT && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
+        rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+        scoped = rows.select { |row| skill_scope_row?(row) }.index_by { |row| row.dig("answer", "id") }
+        proposal["candidates"].each do |candidate|
+          next unless candidate.is_a?(Hash) && scoped.values.any? { |row| row["criterion_id"] == candidate["criterion_id"] }
+          next if %w[unknown delegated].include?(candidate["proposed_state"])
+          ids = candidate["source_ids"]
+          row = ids.is_a?(Array) && ids.one? ? scoped[ids.first] : nil
+          unless row && row["criterion_id"] == candidate["criterion_id"] &&
+              candidate["proposed_state"] == "confirmed" && candidate["reason"].nil? &&
+              (value = exact_scope_value(row)) && candidate["value"] == value
+            raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
+          end
+        end
       end
       GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
         expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: proposal)
