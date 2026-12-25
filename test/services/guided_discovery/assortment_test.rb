@@ -146,6 +146,32 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
+    plan = register(@plan, "skill", "Portrait lighting")
+    plan = register(plan, "service", "Studio portrait session", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    prefix = "hard_skills:skill:#{skill}:"
+    sp = "services:service:#{service}:"
+    plan = accept(plan, [
+      fact(prefix + "level", "advanced"), fact(prefix + "autonomy", "independent"),
+      fact(prefix + "willingness", "actively_offer"), fact(prefix + "complexity", "One studio subject"),
+      fact(prefix + "recency", "Current practice"), fact(prefix + "methods", ["Lighting setup"]),
+      fact(prefix + "limits", "No event coverage"), fact(prefix + "evidence", "Studio portraits", "Q-2"),
+      fact(sp + "outcome", "Portrait session", "Q-2"), fact(sp + "capability_refs", [skill], "Q-2"),
+      fact(sp + "scope", "One subject", "Q-2"), fact(sp + "exclusions", nil, "Q-2", "excluded", "No events"),
+      fact(sp + "prerequisites", "Studio access", "Q-2"), fact(sp + "inputs", ["Brief"], "Q-2"),
+      fact(sp + "deliverables", ["Portraits"], "Q-2"), fact(sp + "acceptance", "Agreed selection", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After brief")
+    ])
+    data = build(plan)
+    assert_equal "unsupported", data.fetch("skills").sole.dig("facts", "evidence", "status")
+    assert_includes data.fetch("skills").sole.fetch("gaps"), prefix + "evidence"
+    assert_equal "conditional", data.fetch("skills").sole.fetch("mode")
+    assert_equal "conditional", data.fetch("services").sole.fetch("mode")
+    refute data.fetch("publication_allowed")
+  end
+
   test "excluded skill blocks linked service and unknown evidence does not invent proof" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio session", "Q-2")

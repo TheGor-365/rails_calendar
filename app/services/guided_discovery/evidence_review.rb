@@ -163,6 +163,10 @@ module GuidedDiscovery
     end
     private_class_method :validate_candidate!
 
+    def self.skill_evidence_criterion?(criterion_id)
+      criterion_id.is_a?(String) && /\Ahard_skills:skill:[a-zA-Z0-9_-]+:evidence\z/.match?(criterion_id)
+    end
+
     def self.validate_predicate!(row, entities, sources, revision, digest)
       # Exercise the existing Quality predicate with an isolated hypothetical
       # review marker. Never return this marker or use its score as authority.
@@ -174,11 +178,23 @@ module GuidedDiscovery
       result = Quality.evaluate(entities: entities, facts: [fact], sources: validation,
         source_revision: revision, source_digest: digest)
       status = result.fetch("checks").find { |check| check.fetch("id") == row.fetch("criterion_id") }.fetch("status")
-      unless %w[satisfied not_applicable unknown delegated].include?(status)
+      # A concrete owner-reported example is worth retaining even when it
+      # lacks independent artifact support. It remains an unsupported gap,
+      # not a verified competency or a satisfied criterion.
+      self_reported_example = status == "unsupported" && state == "confirmed" &&
+        skill_evidence_criterion?(row.fetch("criterion_id")) &&
+        row.fetch("source_refs").any? { |ref| exact_owner_example?(sources.fetch(ref.fetch("id")), row.fetch("value")) }
+      unless %w[satisfied not_applicable unknown delegated].include?(status) || self_reported_example
         raise Invalid, "Candidate does not satisfy typed predicate"
       end
     end
     private_class_method :validate_predicate!
+
+    def self.exact_owner_example?(source, value)
+      %w[legacy_owner_answer owner_answer].include?(source.fetch("kind")) &&
+        (Array(source["selected_labels"]) + [source["note"]]).any? { |text| text.is_a?(String) && text.strip == value }
+    end
+    private_class_method :exact_owner_example?
 
     def self.source_valid?(source)
       source.is_a?(Hash) && SOURCE_KINDS.include?(source["kind"]) &&

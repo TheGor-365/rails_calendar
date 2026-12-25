@@ -475,6 +475,129 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
   end
 
+  def ready_skill_example
+    binding = { source_digest: @digest, base_revision: @row.version }
+    targets = JSON.parse(@discovery.adaptive_provider_context!(**binding).fetch("input")).fetch("targets")
+    target = targets.find { |item| item.fetch("criterion_id") == "hard_skills:skill_inventory" }
+    assert target
+    row = @discovery.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which actual skills do you use?", "options" => ["Portrait lighting", "Tailoring"],
+        "multiple" => true, "source_ids" => [] }
+    ] })
+    row = @discovery.save_adaptive_answer!(**binding.merge(base_revision: row.version),
+      question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @discovery.register_adaptive_entities!(**binding.merge(base_revision: row.version), confirmation: true,
+      declarations: [{ "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }])
+    skill = row.payload.fetch("entities").sole.fetch("id")
+    criterion = "hard_skills:skill:#{skill}:evidence"
+    candidates = [{ "criterion_id" => "hard_skills:skill_inventory", "proposed_state" => "confirmed",
+      "value" => [skill], "reason" => nil, "source_ids" => ["Q-2"] }]
+    binding = binding.merge(base_revision: row.version)
+    draft = @discovery.preview_evidence!(**binding, candidates: candidates).fetch("draft")
+    row = @discovery.save_adaptive_review!(**binding, candidates: candidates, expected_digest: draft.fetch("digest"),
+      decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true)
+    target = nil
+    8.times do
+      binding = binding.merge(base_revision: row.version)
+      targets = JSON.parse(@discovery.adaptive_provider_context!(**binding).fetch("input")).fetch("targets")
+      target = targets.find { |item| item.fetch("criterion_id") == criterion }
+      break if target
+      row = @discovery.append_adaptive_round!(**binding, proposal: { "questions" => [] })
+    end
+    assert target, "Expected skill evidence target"
+    example = "Adjusted a single flash and corrected a shadow in a practice portrait"
+    row = @discovery.append_adaptive_round!(**binding, proposal: { "questions" => [
+      { "criterion_id" => criterion, "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which concrete portrait lighting task did you perform?",
+        "options" => [example, "No concrete example"], "multiple" => false, "source_ids" => [] }
+    ] })
+    @row = @discovery.save_adaptive_answer!(**binding.merge(base_revision: row.version),
+      question_id: "Q-3", selected: ["O-1"], note: "")
+    [args.merge(question_ids: ["Q-3"]), criterion, example]
+  end
+
+  test "exact owner skill example can be extracted and reviewed but remains an evidence gap" do
+    extraction_args, criterion, example = ready_skill_example
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    prior = @service.send(:prepare_basis, basis, contract: Extraction::CONTRACT)
+    current = @service.send(:prepare_basis, basis)
+    assert_equal Extraction::SKILL_EXAMPLE_CONTRACT, current.fetch(:binding).fetch("contract")
+    refute_equal prior.fetch(:fingerprint), current.fetch(:fingerprint)
+    branches = current.fetch(:schema).dig(:properties, :candidates, :items, :anyOf)
+    positive = branches.find { |branch| branch.dig(:properties, :proposed_state, :enum) == ["confirmed"] }
+    assert_equal [example], positive.dig(:properties, :value, :enum)
+    refute branches.any? { |branch| branch.dig(:properties, :proposed_state, :enum).include?("supported") }
+    claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => example, "reason" => nil, "source_ids" => ["Q-3"] }
+    result = { "candidates" => [claim], "entities" => [] }
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) { @service.send(:validate!, prior, result) }
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => "Invented client portrait")]))
+    end
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("proposed_state" => "supported")]))
+    end
+
+    requests = []
+    preview = nil
+    mock_provider(result, requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_difference "AiSpendEntry.count", 1 do
+          preview = @service.extract!(**extraction_args, paid_consent: true)
+        end
+      end
+    end
+    id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
+    assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
+    applied = nil
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Review cannot call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
+              decisions: { id => "accept" }, confirmation: true)
+          end
+        end
+      end
+    end
+    fact = applied.payload.dig("reviews", id, "fact")
+    assert_equal "confirmed", fact.fetch("state")
+    assert_equal example, fact.fetch("value")
+    projection = @discovery.adaptive_context!(source_digest: @digest, base_revision: applied.version).fetch("projection")
+    assert_equal "unsupported", projection.dig("quality", "checks").find { |check| check.fetch("id") == criterion }.fetch("status")
+    target = projection.dig("planning", "targets").find { |row| row.fetch("criterion_id") == criterion }
+    assert target
+    assert_equal "request_evidence", target.fetch("action")
+    corrected = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: applied.version,
+      question_id: "Q-3", selected: ["O-2"], note: "")
+    quality = @discovery.adaptive_context!(source_digest: @digest, base_revision: corrected.version).dig("projection", "quality")
+    assert_equal "stale", quality.fetch("checks").find { |check| check.fetch("id") == criterion }.fetch("status")
+    assert_equal 1, requests.size
+  end
+
+  test "settled predecessor skill evidence extraction recovers at its exact original contract without rebilling" do
+    extraction_args, _criterion, _example = ready_skill_example
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    prior = @service.send(:prepare_basis, basis, contract: Extraction::CONTRACT)
+    result = { "candidates" => [], "entities" => [] }
+    original_preview = @service.send(:validate!, prior, result)
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "preceding-evidence-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "outcome" => "preview", "proposal" => result })
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Predecessor recovery cannot call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+          assert_equal "recoverable", @service.attempt_state(**extraction_args)
+          assert_equal original_preview, @service.recover!(**extraction_args)
+        end
+      end
+    end
+  end
+
   test "foreign owner cannot recover another profile extraction" do
     assert_raises(ActiveRecord::RecordNotFound) do
       Extraction.new(owner: make_test_owner("foreign-extraction@example.test"), profile: @profile)

@@ -103,6 +103,30 @@ class GuidedDiscoveryEvidenceReviewTest < Minitest::Test
     assert_equal "supported", review(draft, { id(draft) => "accept" }, sources: sources).fetch("facts").first.fetch("state")
   end
 
+  def test_self_reported_skill_example_is_retained_but_never_satisfies_evidence
+    skill = [{ "kind" => "skill", "id" => "portrait" }]
+    criterion = "hard_skills:skill:portrait:evidence"
+    example = "Adjusted portrait light and corrected the shadow"
+    sources = SOURCES.merge("Q-1" => SOURCES.fetch("Q-1").merge("selected_labels" => [example], "note" => "Practice session"))
+    claim = candidate(criterion, example)
+    draft = prepare([claim], entities: skill, sources: sources)
+    pending = Review.preview(draft: draft, sources: sources)
+    assert_equal "proposed", pending.fetch("facts").first.fetch("state")
+    accepted = review(draft, { id(draft) => "accept" }, sources: sources)
+    fact = accepted.fetch("facts").first
+    assert_equal "confirmed", fact.fetch("state")
+    assert_equal example, fact.fetch("value")
+    assert_includes fact.fetch("source_refs").map { |ref| ref.fetch("id") }, "Q-1"
+    check = accepted.dig("quality", "checks").find { |row| row.fetch("id") == criterion }
+    assert_equal "unsupported", check.fetch("status")
+    assert_equal 0.0, accepted.dig("quality", "quality_percent")
+    assert_raises(Review::Invalid) { prepare([claim.merge("value" => "Invented commercial project")], entities: skill, sources: sources) }
+    assert_raises(Review::Invalid) { prepare([claim.merge("proposed_state" => "supported")], entities: skill, sources: sources) }
+    unresolved = sources.merge("Q-1" => sources.fetch("Q-1").merge("disposition" => "unknown"))
+    assert_raises(Review::Invalid) { prepare([claim], entities: skill, sources: unresolved) }
+    assert_raises(Review::Invalid) { prepare([claim], entities: skill, sources: sources.merge("Q-1" => sources.fetch("Q-1").merge("kind" => "artifact"))) }
+  end
+
   def test_conflicting_candidates_do_not_silently_resolve
     draft = prepare([candidate("identity:experience", "Two years"), candidate("identity:experience", "Five years")])
     decisions = draft.fetch("candidates").to_h { |row| [row.fetch("id"), "accept"] }
