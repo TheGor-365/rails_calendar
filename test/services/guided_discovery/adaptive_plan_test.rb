@@ -241,4 +241,117 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     refute_includes changed.fetch("attempted_keys"), card.fetch("attempt_key")
     assert_equal plan.fetch("next_id"), changed.fetch("next_id")
   end
+
+  def test_new_skill_adds_eight_material_checks_without_erasing_existing_evidence
+    plan = professional_fixture
+    plan = Plan.register(plan, declarations: [
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] }
+    ], sources: sources(plan))
+    first = plan.fetch("entities").first.fetch("id")
+    level = "hard_skills:skill:#{first}:level"
+    plan = accept(plan, [candidate("hard_skills:skill_inventory", [first], ["Q-1"]),
+      candidate(level, "independent", ["Q-1"])])
+    plan, card = answer_target(plan, "hard_skills:skill:#{first}:autonomy",
+      text: "Who is responsible for implementing a Rails booking workflow?")
+    before = projection(plan)
+    grown = Plan.register(plan, declarations: [
+      { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }
+    ], sources: sources(plan))
+    second = grown.fetch("entities").find { |entity| entity.fetch("id") != first }.fetch("id")
+    after = projection(grown)
+    new_checks = after.dig("quality", "checks").map { |check| check.fetch("id") } -
+      before.dig("quality", "checks").map { |check| check.fetch("id") }
+    assert_equal %w[autonomy complexity evidence level limits methods recency willingness].map { |field|
+      "hard_skills:skill:#{second}:#{field}"
+    }, new_checks.sort
+    assert_equal before.dig("quality", "rubrics", "hard_skills", "possible") + 8,
+      after.dig("quality", "rubrics", "hard_skills", "possible")
+    assert_equal "invalid", after.dig("quality", "checks").find { |check| check.fetch("id") == "hard_skills:skill_inventory" }.fetch("status")
+    assert_equal "satisfied", after.dig("quality", "checks").find { |check| check.fetch("id") == level }.fetch("status")
+    assert_equal plan.fetch("answers"), grown.fetch("answers")
+    assert_includes grown.fetch("questions"), card
+    assert_equal plan.fetch("reviews"), grown.fetch("reviews")
+    refute after.dig("quality", "data_complete")
+  end
+
+  def test_entity_specific_cards_bind_their_own_sources_even_without_provider_citations
+    plan = professional_fixture
+    plan = Plan.register(plan, declarations: [
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] },
+      { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] },
+      { "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-2"] }
+    ], sources: sources(plan))
+    rails = plan.fetch("entities").find { |entity| entity.fetch("label") == "Rails booking workflow" }.fetch("id")
+    lighting = plan.fetch("entities").find { |entity| entity.fetch("label") == "Portrait lighting" }.fetch("id")
+    photographer = plan.fetch("entities").find { |entity| entity.fetch("kind") == "profession" }.fetch("id")
+    plan = accept(plan, [candidate("hard_skills:skill_inventory", [rails, lighting], ["Q-1", "Q-2"]),
+      candidate("identity:professions", [photographer], ["Q-2"])])
+    plan, rails_card = answer_target(plan, "hard_skills:skill:#{rails}:autonomy",
+      text: "Who is responsible for implementing a Rails booking workflow?")
+    plan, lighting_card = answer_target(plan, "hard_skills:skill:#{lighting}:autonomy",
+      text: "Who is responsible for choosing the lighting setup for a portrait?")
+    plan, profession_card = answer_target(plan, "identity:profession:#{photographer}:activities",
+      text: "Which portrait sessions do you personally deliver?")
+    plan, descendant = answer_target(plan, "hard_skills:skill:#{rails}:complexity",
+      text: "Which booking conflicts have you handled?", refs: [rails_card.fetch("id")])
+
+    assert_empty rails_card.fetch("source_ids")
+    assert_equal({ "Q-1" => Legacy.digest(plan.fetch("answers").fetch("Q-1")) }, rails_card.fetch("answer_sources"))
+    [lighting_card, profession_card].each do |card|
+      assert_equal({ "Q-2" => Legacy.digest(plan.fetch("answers").fetch("Q-2")) }, card.fetch("answer_sources"))
+      assert_equal ["Q-2"], sources(plan).fetch(card.fetch("id")).fetch("dependencies")
+    end
+    assert_equal ["Q-1", rails_card.fetch("id")].sort, descendant.fetch("answer_sources").keys.sort
+    changed = Plan.answer(plan, question_id: "Q-1", selected: ["O-2"], note: "")
+    [rails_card, descendant].each do |card|
+      refute_includes changed.fetch("questions"), card
+      refute_includes changed.fetch("answers"), card.fetch("id")
+      refute_includes changed.fetch("attempted_keys"), card.fetch("attempt_key")
+    end
+    [lighting_card, profession_card].each do |card|
+      assert_includes changed.fetch("questions"), card
+      assert_equal plan.fetch("answers").fetch(card.fetch("id")), changed.fetch("answers").fetch(card.fetch("id"))
+      assert_equal sources(plan).fetch(card.fetch("id")), sources(changed).fetch(card.fetch("id"))
+    end
+    assert_equal plan.fetch("answers").fetch("Q-2"), changed.fetch("answers").fetch("Q-2")
+    assert_equal plan.fetch("next_id"), changed.fetch("next_id")
+    assert_equal "stale", projection(changed).dig("quality", "checks").find { |check| check.fetch("id") == "hard_skills:skill_inventory" }.fetch("status")
+  end
+
+  private
+
+  def professional_fixture
+    old = Legacy.append(Legacy.empty(locale: "en"), proposal: { "questions" => [
+      { "text" => "Which booking work do you deliver?", "multiple" => false,
+        "options" => ["Rails booking workflow", "No booking work"], "source_ids" => [] },
+      { "text" => "Which photography work do you deliver?", "multiple" => false,
+        "options" => ["Portrait lighting", "No photography work"], "source_ids" => [] }
+    ] }, source_ids: [])
+    %w[Q-1 Q-2].each { |id| old = Legacy.answer(old, question_id: id, selected: ["O-1"], note: "") }
+    Plan.start(legacy: old, locale: "en")
+  end
+
+  def answer_target(plan, criterion, text:, refs: [])
+    # Use actual server-selected rounds; exhausting unrelated targets in
+    # this isolated test avoids inventing target IDs or bypassing planning.
+    target = nil
+    prior_attempts = plan.fetch("attempted_keys")
+    100.times do
+      targets = projection(plan).dig("planning", "targets")
+      target = targets.find { |row| row.fetch("criterion_id") == criterion }
+      break if target || targets.empty?
+
+      plan = append(plan, { "questions" => [] })
+    end
+    assert target, "Expected server-selected target #{criterion}"
+    plan = append(plan, { "questions" => [
+      { "criterion_id" => criterion, "attempt_key" => target.fetch("attempt_key"),
+        "text" => text, "multiple" => false, "options" => ["I deliver this independently", "I review with a specialist"], "source_ids" => refs }
+    ] })
+    card = plan.fetch("questions").last
+    # Remove only the synthetic empty-round attempts used to reach this
+    # fixture's target; real cards retain their server-issued attempt keys.
+    plan = plan.merge("attempted_keys" => (prior_attempts + [card.fetch("attempt_key")]).uniq)
+    [Plan.answer(plan, question_id: card.fetch("id"), selected: ["O-1"], note: ""), card]
+  end
 end

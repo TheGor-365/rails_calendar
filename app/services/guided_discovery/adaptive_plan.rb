@@ -66,9 +66,15 @@ module GuidedDiscovery
         raise Invalid, "Repeated question" if texts.include?(validated.fetch("text").downcase)
         texts << validated.fetch("text").downcase
         used << raw.fetch("attempt_key")
+        # Provider citations are optional; the target entity's accepted
+        # identity is not. Bind its saved answer sources on the server so
+        # correction invalidates this card and its descendants, even when
+        # the provider omitted those citations. Keep the provider's citation
+        # list unchanged and never attach other entities by proximity.
+        dependency_ids = validated.fetch("source_ids") | entity_source_ids(plan, raw.fetch("criterion_id"), sources)
         card = validated.merge("id" => "Q-#{next_id}", "criterion_id" => raw.fetch("criterion_id"),
           "attempt_key" => raw.fetch("attempt_key"),
-          "answer_sources" => validated.fetch("source_ids").select { |id| answers.key?(id) }.to_h { |id| [id, Plan.digest(answers.fetch(id))] })
+          "answer_sources" => dependency_ids.select { |id| answers.key?(id) }.sort.to_h { |id| [id, Plan.digest(answers.fetch(id))] })
         next_id += 1
         card
       end
@@ -324,6 +330,23 @@ module GuidedDiscovery
         value.length <= 180 && !value.match?(/[\u0000-\u001f\u007f]/)
     end
     private_class_method :text?
+
+    def self.entity_source_ids(plan, criterion_id, sources)
+      parts = criterion_id.split(":")
+      return [] unless parts.size == 4
+
+      entity = plan.fetch("entities").find { |row| row.fetch("kind") == parts[1] && row.fetch("id") == parts[2] }
+      raise Invalid, "Entity source binding changed" unless entity
+
+      refs = entity.fetch("source_refs")
+      unless refs.any? && refs.all? { |ref| valid_source?(sources[ref.fetch("id")]) &&
+          sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest") }
+        raise Invalid, "Entity source binding changed"
+      end
+
+      refs.map { |ref| ref.fetch("id") }
+    end
+    private_class_method :entity_source_ids
 
     def self.valid_source?(source)
       source.is_a?(Hash) && EvidenceReview::SOURCE_KINDS.include?(source["kind"]) &&
