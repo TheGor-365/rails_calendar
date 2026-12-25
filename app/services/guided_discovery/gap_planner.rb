@@ -77,6 +77,8 @@ module GuidedDiscovery
       end
       if check.fetch("field") == "capability_refs"
         dependencies << "hard_skills:skill_inventory"
+      elsif check.fetch("field") == "profession_refs"
+        dependencies << "identity:professions"
       end
       dependencies.uniq.sort
     end
@@ -112,7 +114,7 @@ module GuidedDiscovery
         facts = rows.fetch(id, []).map do |row|
           refs = row["source_refs"]
           refs = refs.map { |ref| Plan.canonical(ref) }.uniq.sort_by { |ref| JSON.generate(ref) } if refs.is_a?(Array)
-          row.slice("criterion_id", "state", "value", "reason").merge("source_refs" => refs)
+          row.slice("criterion_id", "state", "value", "reason", "profession_bindings").merge("source_refs" => refs)
         end
         facts = facts.map { |fact| Plan.canonical(fact) }.uniq.sort_by { |fact| JSON.generate(fact) }
         ids = facts.flat_map do |fact|

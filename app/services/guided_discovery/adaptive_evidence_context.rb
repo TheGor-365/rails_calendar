@@ -12,6 +12,10 @@ module GuidedDiscovery
         "Candidate outside presented answer scope" => "candidate_source_scope",
         "Inventory requires explicit entity review" => "inventory_requires_review",
         "Unpresented capability reference" => "unpresented_capability",
+        "Unpresented profession reference" => "unpresented_profession",
+        "Profession relation must match saved selections" => "profession_selection_mismatch",
+        "Profession relation requires classified selections" => "profession_selection_required",
+        "Profession choice source changed" => "profession_source_changed",
         "Entity outside presented inventory scope" => "entity_source_scope",
         "Invalid entity declaration" => "invalid_entity",
         "Invalid typed candidate" => "invalid_typed_candidate",
@@ -60,6 +64,12 @@ module GuidedDiscovery
           raise Invalid, "Target entity is no longer current" unless entity && current_entity?(entity, sources)
           row["entity"] = entity.slice("id", "kind", "label")
         end
+        if check.fetch("field") == "profession_refs"
+          selected_ids = AdaptivePlan.selected_profession_refs(plan, question_id: id, sources: sources)
+          # Only the saved, exact selected identities are eligible positives.
+          row["profession_refs"] = entities.select { |entity| selected_ids.include?(entity.fetch("id")) }
+            .map { |entity| entity.slice("id", "label") }
+        end
         if check.fetch("field") == "capability_refs"
           skills = entities.select { |entity| entity.fetch("kind") == "skill" && current_entity?(entity, sources) }
             .sort_by { |entity| entity.fetch("id") }
@@ -103,6 +113,14 @@ module GuidedDiscovery
         # complete registry, never a partial provider-generated list of IDs.
         if relevant.any? { |row| row["inventory_kind"] } && !EvidenceReview::EMPTY_VALUE.include?(candidate["proposed_state"])
           raise Invalid, "Inventory requires explicit entity review"
+        end
+        if relevant.any? { |row| row["field"] == "profession_refs" } && candidate["proposed_state"] == "confirmed"
+          allowed = relevant.flat_map { |row| row.fetch("profession_refs", []).map { |profession| profession.fetch("id") } }.uniq.sort
+          unless allowed.any? && relevant.all? { |row| row.fetch("profession_refs", []).any? } &&
+              candidate["value"].is_a?(Array) && candidate["value"].all? { |id| id.is_a?(String) } &&
+              candidate["value"].sort == allowed
+            raise Invalid, "Unpresented profession reference"
+          end
         end
         if relevant.any? { |row| row["field"] == "capability_refs" } && candidate["value"].is_a?(Array)
           allowed = relevant.flat_map { |row| row.fetch("skill_refs", []).map { |skill| skill.fetch("id") } }.uniq

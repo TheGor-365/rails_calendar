@@ -75,14 +75,17 @@ module GuidedDiscovery
         card = validated.merge("id" => "Q-#{next_id}", "criterion_id" => raw.fetch("criterion_id"),
           "attempt_key" => raw.fetch("attempt_key"),
           "answer_sources" => dependency_ids.select { |id| answers.key?(id) }.sort.to_h { |id| [id, Plan.digest(answers.fetch(id))] })
+        if raw.fetch("criterion_id").end_with?(":profession_refs")
+          card = bind_profession_options(plan, card, sources)
+        end
         next_id += 1
         card
       end
       # Empty output records a no-information attempt for this batch,
       # never completion. A later explicit round may target different gaps.
       attempted = cards.empty? ? by_key.keys : used
-      plan.merge("questions" => existing + cards, "next_id" => next_id,
-        "attempted_keys" => (plan.fetch("attempted_keys") + attempted).uniq)
+      activate_profession_links(plan.merge("questions" => existing + cards, "next_id" => next_id,
+        "attempted_keys" => (plan.fetch("attempted_keys") + attempted).uniq))
     rescue Plan::Invalid => error
       raise Invalid, error.message
     end
@@ -94,14 +97,19 @@ module GuidedDiscovery
       # monotonic counter and do not use V1 completion/capacity fields.
       shim = plan.slice("locale", "questions", "answers").merge(
         "version" => Plan::VERSION, "next_id" => 1, "needs_followup" => false)
+      card = plan.fetch("questions").find { |row| row.fetch("id") == question_id }
+      if card && card["profession_none_option_id"] && selected.is_a?(Array) &&
+          selected.include?(card["profession_none_option_id"]) && selected.size > 1
+        raise Invalid, "Profession absence is exclusive"
+      end
       answered = Plan.answer(shim, question_id: question_id, selected: selected, note: note, assessments: assessments, conditions: conditions, adaptive: true)
       return plan if answered == shim
       retained_ids = answered.fetch("questions").map { |card| card.fetch("id") }
       invalidated_attempts = plan.fetch("questions").filter_map do |card|
         card["attempt_key"] unless retained_ids.include?(card.fetch("id"))
       end
-      plan.merge("questions" => answered.fetch("questions"), "answers" => answered.fetch("answers"),
-        "attempted_keys" => plan.fetch("attempted_keys") - invalidated_attempts)
+      activate_profession_links(plan.merge("questions" => answered.fetch("questions"), "answers" => answered.fetch("answers"),
+        "attempted_keys" => plan.fetch("attempted_keys") - invalidated_attempts))
     rescue Plan::Invalid => error
       raise Invalid, error.message
     end
@@ -170,7 +178,7 @@ module GuidedDiscovery
         end
         registry[id] = entity
       end
-      plan.merge("entities" => registry.values.sort_by { |entity| entity.fetch("id") })
+      activate_profession_links(plan.merge("entities" => registry.values.sort_by { |entity| entity.fetch("id") }))
     end
 
     # A registry of accepted identities is not proof that the owner has
@@ -226,6 +234,27 @@ module GuidedDiscovery
 
     def self.draft(plan, candidates:, sources:, source_revision:, source_digest:, revision_digest:)
       require_plan!(plan)
+      if candidates.is_a?(Array)
+        candidates.each do |candidate|
+          next unless candidate.is_a?(Hash) && candidate["criterion_id"].to_s.end_with?(":profession_refs") &&
+            candidate["proposed_state"] == "confirmed"
+          ids = candidate["source_ids"]
+          unless ids.is_a?(Array) && ids.any? && ids.all? { |id| id.is_a?(String) }
+            raise Invalid, "Profession relation requires classified selections"
+          end
+          selected = ids.flat_map do |id|
+            card = plan.fetch("questions").find { |row| row.fetch("id") == id }
+            raise Invalid, "Profession relation requires classified selections" unless card && card["criterion_id"] == candidate["criterion_id"]
+            selection = selected_profession_refs(plan, question_id: id, sources: sources)
+            raise Invalid, "Profession relation requires classified selections" if selection.empty?
+            selection
+          end.uniq.sort
+          unless candidate["value"].is_a?(Array) && candidate["value"].all? { |id| id.is_a?(String) } &&
+              selected.any? && selected == candidate["value"].sort
+            raise Invalid, "Profession relation must match saved selections"
+          end
+        end
+      end
       EvidenceReview.prepare(entities: plan.fetch("entities"), candidates: candidates, sources: sources,
         source_revision: source_revision, source_digest: source_digest, revision_digest: revision_digest)
     end
@@ -252,7 +281,7 @@ module GuidedDiscovery
           "fact" => fact, "review_sources" => review_sources,
           "draft_digest" => expected_digest, "actor_id" => decision ? actor_id : nil }
       end
-      plan.merge("reviews" => reviews)
+      activate_profession_links(plan.merge("reviews" => reviews))
     rescue EvidenceReview::Invalid => error
       raise Invalid, error.message
     end
@@ -300,11 +329,24 @@ module GuidedDiscovery
           source && source["active"] == true && source["digest"] == ref.fetch("digest")
         end
       end.map { |entity| entity.fetch("id") }
+      entity_by_id = entities.to_h { |entity| [entity.fetch("id"), entity] }
       facts = facts.map do |fact|
         parts = fact.fetch("criterion_id").split(":")
         stale_ref = fact.fetch("source_refs").any? { |ref| !combined[ref.fetch("id")] || combined[ref.fetch("id")]["active"] != true || combined[ref.fetch("id")]["digest"] != ref.fetch("digest") }
+        stale_link = false
+        if parts.size == 4 && parts.last == "profession_refs" && fact["value"].is_a?(Array)
+          endpoints = ([parts[2]] + fact.fetch("value")).map { |id| entity_by_id[id] }
+          stale_link = endpoints.any? do |entity|
+            !entity || stale_entity_ids.include?(entity.fetch("id")) ||
+              entity.fetch("source_refs").any? { |ref| !fact.fetch("source_refs").include?(ref) }
+          end
+          unless stale_link
+            bindings = endpoints.map { |entity| entity.slice("id", "kind", "source_refs") }.sort_by { |entity| entity.fetch("id") }
+            stale_link = fact["profession_bindings"] != bindings
+          end
+        end
         stale = stale_inventory_ids.include?(fact.fetch("criterion_id")) ||
-          (parts.size == 4 && stale_entity_ids.include?(parts[2])) || stale_ref
+          (parts.size == 4 && stale_entity_ids.include?(parts[2])) || stale_ref || stale_link
         stale ? fact.merge("state" => "stale") : fact
       end
       planning = GapPlanner.plan(entities: entities, facts: facts, sources: combined,
@@ -330,6 +372,75 @@ module GuidedDiscovery
         value.length <= 180 && !value.match?(/[\u0000-\u001f\u007f]/)
     end
     private_class_method :text?
+
+    # Only new owner-driven revisions opt in; reads/recovery of immutable
+    # predecessor payloads do not acquire a new criterion or fingerprint.
+    def self.activate_profession_links(plan)
+      entities = plan.fetch("entities")
+      return plan unless entities.any? { |entity| entity.fetch("kind") == "profession" }
+
+      updated = entities.map do |entity|
+        if entity.fetch("kind") == "skill" && entity["profession_link_version"] != Quality::PROFESSION_LINK_VERSION
+          entity.merge("profession_link_version" => Quality::PROFESSION_LINK_VERSION)
+        else
+          entity
+        end
+      end
+      updated == entities ? plan : plan.merge("entities" => updated)
+    end
+    private_class_method :activate_profession_links
+
+    def self.current_professions(plan, sources)
+      plan.fetch("entities").select do |entity|
+        entity.fetch("kind") == "profession" && entity.fetch("source_refs").any? &&
+          entity.fetch("source_refs").all? { |ref| valid_source?(sources[ref.fetch("id")]) &&
+            sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest") }
+      end
+    end
+
+    # Exact choice identities are stored with the card, not inferred during
+    # extraction from a shared occupation, model prose or a custom note.
+    def self.bind_profession_options(plan, card, sources)
+      professions = current_professions(plan, sources).to_h { |entity| [entity.fetch("label"), entity] }
+      choices = {}
+      none = nil
+      card.fetch("options").each do |option|
+        label = option.fetch("label")
+        entity = professions[label]
+        if entity
+          choices[option.fetch("id")] = entity.slice("id", "source_refs")
+        elsif label == Quality::PROFESSION_NONE.fetch(plan.fetch("locale"))
+          none = option.fetch("id")
+        else
+          raise Invalid, "Unknown profession choice"
+        end
+      end
+      raise Invalid, "Profession choices require current identities" unless choices.any? && card.fetch("multiple")
+      card.merge("profession_choices" => choices, "profession_none_option_id" => none)
+    end
+    private_class_method :bind_profession_options
+
+    def self.selected_profession_refs(plan, question_id:, sources:)
+      card = plan.fetch("questions").find { |row| row.fetch("id") == question_id }
+      answer = plan.fetch("answers")[question_id]
+      raise Invalid, "Profession relation requires classified selections" unless card && answer && sources.key?(question_id) &&
+        card["criterion_id"].to_s.end_with?(":profession_refs") && card["profession_choices"].is_a?(Hash)
+      selected = answer.fetch("selected")
+      # No positive assertion from unknown, custom, delegated, conditional,
+      # explicit absence or any non-current selection.
+      return [] unless sources.fetch(question_id)["disposition"] == "selected"
+      return [] if selected.any? { |id| !card.fetch("profession_choices").key?(id) }
+
+      current = current_professions(plan, sources).to_h { |entity| [entity.fetch("id"), entity] }
+      selected.map do |id|
+        binding = card.fetch("profession_choices").fetch(id)
+        entity = current[binding.fetch("id")]
+        unless entity && binding == entity.slice("id", "source_refs")
+          raise Invalid, "Profession choice source changed"
+        end
+        entity.fetch("id")
+      end.uniq.sort
+    end
 
     def self.entity_source_ids(plan, criterion_id, sources)
       parts = criterion_id.split(":")

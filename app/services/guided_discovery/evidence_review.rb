@@ -33,10 +33,36 @@ module GuidedDiscovery
         refs = candidate.fetch("source_ids").sort.map do |id|
           { "id" => id, "digest" => sources.fetch(id).fetch("digest") }
         end
+        profession_bindings = nil
+        if candidate.fetch("criterion_id").end_with?(":profession_refs") && candidate.fetch("proposed_state") == "confirmed"
+          # The relation's own answer and both current endpoints are exact
+          # provenance. An identity rebind must not silently revive a link.
+          value = candidate.fetch("value")
+          unless value.is_a?(Array) && value.any?
+            raise Invalid, "Invalid profession relation"
+          end
+          skill_id = candidate.fetch("criterion_id").split(":")[2]
+          endpoints = [["skill", skill_id]] + value.map { |id| ["profession", id] }
+          profession_bindings = endpoints.map do |kind, id|
+            entity = entities.find { |item| item["kind"] == kind && item["id"] == id }
+            unless entity && entity.fetch("source_refs", []).any?
+              raise Invalid, "Invalid profession relation"
+            end
+            entity.fetch("source_refs").each do |ref|
+              unless source_valid?(sources[ref.fetch("id")]) && sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest")
+                raise Invalid, "Profession relation source changed"
+              end
+              refs << ref
+            end
+            entity.slice("id", "kind", "source_refs")
+          end.sort_by { |entity| entity.fetch("id") }
+          refs = refs.uniq.sort_by { |ref| ref.fetch("id") }
+        end
         row = { "criterion_id" => candidate.fetch("criterion_id"),
           "proposed_state" => candidate.fetch("proposed_state"),
           "value" => Plan.canonical(candidate.fetch("value")),
           "reason" => candidate.fetch("reason"), "source_refs" => refs }
+        row["profession_bindings"] = profession_bindings if profession_bindings
         validate_predicate!(row, entities, sources, source_revision, source_digest)
         row.merge("id" => "F-#{Plan.digest([VERSION, row])}")
       end.uniq.sort_by { |row| row.fetch("id") }
@@ -95,9 +121,11 @@ module GuidedDiscovery
           projection_sources[review_id] = { "kind" => "owner_review", "digest" => review_digest, "active" => true }
           refs = refs + [{ "id" => review_id, "digest" => review_digest }]
         end
-        { "criterion_id" => candidate.fetch("criterion_id"), "state" => state,
+        fact = { "criterion_id" => candidate.fetch("criterion_id"), "state" => state,
           "value" => candidate.fetch("value"), "reason" => candidate.fetch("reason"),
           "source_refs" => refs }
+        fact["profession_bindings"] = candidate.fetch("profession_bindings") if candidate.key?("profession_bindings")
+        fact
       end
       quality = Quality.evaluate(entities: draft.fetch("entities"), facts: facts,
         sources: projection_sources, source_revision: draft.fetch("source_revision"),
@@ -141,7 +169,7 @@ module GuidedDiscovery
       # This avoids duplicating the typed criterion/value/disposition rules.
       state = row.fetch("proposed_state")
       validation = sources.merge(VALIDATION_ID => { "kind" => "owner_review", "digest" => digest, "active" => true })
-      fact = row.slice("criterion_id", "value", "reason").merge("state" => state,
+      fact = row.slice("criterion_id", "value", "reason", "profession_bindings").merge("state" => state,
         "source_refs" => row.fetch("source_refs") + [{ "id" => VALIDATION_ID, "digest" => digest }])
       result = Quality.evaluate(entities: entities, facts: [fact], sources: validation,
         source_revision: revision, source_digest: digest)

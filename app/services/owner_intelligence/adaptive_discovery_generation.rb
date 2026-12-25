@@ -75,6 +75,14 @@ module OwnerIntelligence
       omit the target, including when earlier questions were in this locale.
     PROMPT
     DEPTH_SYSTEM = (PROBE_SYSTEM + DEPTH_INSTRUCTIONS).freeze
+    PROFESSION_LINK_SYSTEM = (DEPTH_SYSTEM + <<~PROMPT).freeze
+      For profession_refs, ask which listed professions actually use the target
+      skill. Copy exact labels from profession_options, with multiple true.
+      Do not rename, translate or invent profession identities. Copy the explicit
+      absence choice only as a concrete alternative, not as an asserted link.
+      The owner can select several genuine relations; shared context alone
+      never establishes a relation. Do not claim the list of links is exhaustive.
+    PROMPT
 
     def self.enabled?
       DiscoveryGeneration.enabled?
@@ -241,6 +249,10 @@ module OwnerIntelligence
           system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
         binding = binding.merge("question_depth_policy_version" => GuidedDiscovery::QuestionDepthPolicy::VERSION)
         system = DEPTH_SYSTEM
+        if targets.any? { |target| target.fetch("field") == "profession_refs" }
+          binding = binding.merge("profession_link_policy_version" => GuidedDiscovery::Quality::PROFESSION_LINK_VERSION)
+          system = PROFESSION_LINK_SYSTEM
+        end
       end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])

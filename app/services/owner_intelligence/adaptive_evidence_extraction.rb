@@ -224,11 +224,17 @@ module OwnerIntelligence
       if rows.any? { |row| row.dig("answer", "disposition") == "conditional" }
         system += "\nA conditional disposition contains owner-stated conditions on selected options, not agreed facts or terms. The whole source is unresolved. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
       end
+      if rows.any? { |row| row.fetch("field") == "profession_refs" }
+        system += "\nFor profession_refs, return exactly all selected profession IDs from the cited rows' profession_refs arrays. Do not infer any association from other data. An empty array supports no affirmative relation.\n"
+      end
       binding = { "version" => VERSION, "packet_digest" => packet.fetch("digest"),
         "source_digest" => basis.fetch(:source_digest), "base_revision" => basis.fetch(:source_revision),
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
         "locale" => context.fetch("locale") }
       binding["contract"] = contract if contract
+      if rows.any? { |row| row.fetch("field") == "profession_refs" }
+        binding["profession_link_policy_version"] = GuidedDiscovery::Quality::PROFESSION_LINK_VERSION
+      end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema, system: system,
@@ -395,8 +401,10 @@ module OwnerIntelligence
             properties: { amount_minor: { type: "integer", minimum: 0 },
               currency: { type: "string", minLength: 3, maxLength: 3, pattern: "^[A-Z]{3}$" },
               unit: { type: "string", enum: %w[hour day project package consultation] } } }
-        when "capability_refs"
-          ids = positive.flat_map { |row| row.fetch("skill_refs", []).map { |skill| skill.fetch("id") } }.uniq
+        when "capability_refs", "profession_refs"
+          key = field == "capability_refs" ? "skill_refs" : "profession_refs"
+          positive = positive.select { |row| row.fetch(key, []).any? } if field == "profession_refs"
+          ids = positive.flat_map { |row| row.fetch(key, []).map { |entity| entity.fetch("id") } }.uniq
           next if ids.empty?
           list.merge(items: { type: "string", enum: ids })
         else

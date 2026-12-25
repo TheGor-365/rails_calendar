@@ -7,6 +7,11 @@ module GuidedDiscovery
   class Quality
     class Invalid < StandardError; end
     VERSION = "professional_quality_v1".freeze
+    # Opt-in on a new immutable entity registry revision. Unmarked historical
+    # registries keep their exact rubric and paid context fingerprints.
+    PROFESSION_LINK_VERSION = "profession_refs_v1".freeze
+    PROFESSION_NONE = { "en" => "Not used in these professions", "ru" => "Не применяю в этих профессиях",
+      "hy" => "Չեմ կիրառում այս մասնագիտություններում", "es" => "No lo uso en estas profesiones" }.freeze
     RUBRICS = {
       "identity" => %w[professions specializations activities experience],
       "hard_skills" => %w[skill_inventory],
@@ -21,14 +26,14 @@ module GuidedDiscovery
     }.transform_values { |keys| keys.freeze }.freeze
     ENTITY_FIELDS = {
       "profession" => ["identity", %w[specialization experience activities]],
-      "skill" => ["hard_skills", %w[level autonomy complexity recency methods evidence limits willingness]],
+      "skill" => ["hard_skills", %w[level autonomy complexity recency methods evidence limits willingness profession_refs]],
       "case" => ["portfolio", %w[contribution outcome evidence sharing_rights]],
       "service" => ["services", %w[outcome capability_refs scope exclusions prerequisites inputs deliverables acceptance pricing]]
     }.transform_values { |rubric, fields| [rubric.freeze, fields.freeze].freeze }.freeze
-    CRITICAL = %w[professions skill_inventory evidence_policy sharing_rights service_inventory exclusions availability pricing payment handoff capability_refs acceptance].freeze
+    CRITICAL = %w[professions skill_inventory evidence_policy sharing_rights service_inventory exclusions availability pricing payment handoff capability_refs acceptance profession_refs].freeze
     DISPOSITIONS = %w[evidence leadership case_inventory industries support revisions minimum_order exclusions limits willingness sharing_rights evidence_policy].freeze
     OPTIONAL_APPLICABILITY = %w[leadership industries negotiation translation support revisions minimum_order].freeze
-    LIST_FIELDS = %w[professions specializations activities skill_inventory case_inventory service_inventory capability_refs outcomes languages tools methods segments industries inputs deliverables].freeze
+    LIST_FIELDS = %w[professions specializations activities skill_inventory case_inventory service_inventory capability_refs profession_refs outcomes languages tools methods segments industries inputs deliverables].freeze
     INVENTORIES = { "professions" => "profession", "skill_inventory" => "skill", "case_inventory" => "case", "service_inventory" => "service" }.freeze
     LEVELS = %w[learning basic independent advanced specialist].freeze
     AUTONOMY = %w[independent ai_assisted evaluate_first supervised excluded].freeze
@@ -54,8 +59,10 @@ module GuidedDiscovery
         next if identities.key?(key)
         identities[key] = entity
         rubric, fields = ENTITY_FIELDS.fetch(key.first)
+        fields = fields - ["profession_refs"] if key.first == "skill" && entity["profession_link_version"] != PROFESSION_LINK_VERSION
         @criteria.concat(fields.map { |field| criterion(rubric, field, key) })
       end
+      @identities = identities
       @entity_ids = identities.keys.group_by(&:first).transform_values { |keys| keys.map(&:last).sort }
       @criteria.sort_by! { |c| c.fetch("id") }
       allowed = @criteria.to_h { |c| [c.fetch("id"), c] }
@@ -120,6 +127,17 @@ module GuidedDiscovery
         return outcome("invalid") if INVENTORIES.key?(field) && @entity_ids.fetch(INVENTORIES.fetch(field), []).any?
       else
         return outcome("invalid") unless valid_value?(field, row["value"])
+        if field == "profession_refs"
+          endpoints = row.fetch("value").map { |id| @identities.fetch(["profession", id]) }
+          endpoints << @identities.fetch(["skill", check.fetch("id").split(":")[2]])
+          return outcome("invalid") unless state == "confirmed"
+          bindings = endpoints.map { |entity| entity.slice("id", "kind", "source_refs") }.sort_by { |entity| entity.fetch("id") }
+          current = endpoints.all? do |entity|
+            bound = entity.fetch("source_refs", [])
+            bound.any? && bound.all? { |ref| refs.include?(ref) }
+          end
+          return outcome("stale") unless current && row["profession_bindings"] == bindings
+        end
         return outcome("unsupported") if state == "supported" && !kinds.include?("artifact")
         return outcome("unsupported") if field == "evidence" && state != "supported"
       end
@@ -132,8 +150,9 @@ module GuidedDiscovery
           value.sort == @entity_ids.fetch(INVENTORIES.fetch(field), [])
       end
       case field
-      when "capability_refs"
-        value.is_a?(Array) && !value.empty? && value.all? { |v| @entity_ids.fetch("skill", []).include?(v) } && value.uniq == value
+      when "capability_refs", "profession_refs"
+        kind = field == "capability_refs" ? "skill" : "profession"
+        value.is_a?(Array) && !value.empty? && value.all? { |v| @entity_ids.fetch(kind, []).include?(v) } && value.uniq == value
       when "level" then LEVELS.include?(value)
       when "autonomy" then AUTONOMY.include?(value)
       when "willingness" then WILLINGNESS.include?(value)

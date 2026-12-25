@@ -55,6 +55,20 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
   end
 
+  test "profession relation extraction schema permits only selected profession identities" do
+    criterion = "hard_skills:skill:E-rails:profession_refs"
+    rows = [{ "criterion_id" => criterion, "field" => "profession_refs",
+      "answer" => { "id" => "Q-8", "disposition" => "selected" },
+      "profession_refs" => [{ "id" => "E-developer", "label" => "Rails developer" }] }]
+    branches = @service.send(:typed_schema_for, rows).dig(:properties, :candidates, :items, :anyOf)
+    positive = branches.find { |branch| branch.dig(:properties, :proposed_state, :enum) == ["confirmed"] }
+    assert_equal ["E-developer"], positive.dig(:properties, :value, :items, :enum)
+    assert_equal ["Q-8"], positive.dig(:properties, :source_ids, :items, :enum)
+    rows.first["profession_refs"] = []
+    branches = @service.send(:typed_schema_for, rows).dig(:properties, :candidates, :items, :anyOf)
+    refute branches.any? { |branch| branch.dig(:properties, :proposed_state, :enum) == ["confirmed"] }
+  end
+
   test "preflight is free and disabled provider or missing consent cannot charge" do
     requests = []
     assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do

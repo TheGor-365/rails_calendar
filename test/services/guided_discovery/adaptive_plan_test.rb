@@ -5,6 +5,8 @@ require_relative "../../../app/services/guided_discovery/answer_sources"
 require_relative "../../../app/services/guided_discovery/gap_planner"
 require_relative "../../../app/services/guided_discovery/evidence_review"
 require_relative "../../../app/services/guided_discovery/adaptive_plan"
+require_relative "../../../app/services/guided_discovery/adaptive_context"
+require_relative "../../../app/services/guided_discovery/adaptive_evidence_context"
 
 class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
   Plan = GuidedDiscovery::AdaptivePlan
@@ -318,6 +320,139 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     assert_equal "stale", projection(changed).dig("quality", "checks").find { |check| check.fetch("id") == "hard_skills:skill_inventory" }.fetch("status")
   end
 
+
+  def test_profession_relations_require_exact_saved_choice_and_review_and_keep_separate_context
+    plan = professional_fixture
+    plan = Plan.register(plan, declarations: [
+      { "kind" => "profession", "label" => "Rails developer", "source_ids" => ["Q-1"] },
+      { "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-2"] },
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] },
+      { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }
+    ], sources: sources(plan))
+    entities = plan.fetch("entities").to_h { |entity| [entity.fetch("label"), entity.fetch("id")] }
+    rails_profession = entities.fetch("Rails developer")
+    photo_profession = entities.fetch("Photographer")
+    rails = entities.fetch("Rails booking workflow")
+    lighting = entities.fetch("Portrait lighting")
+    rails_link = "hard_skills:skill:#{rails}:profession_refs"
+    photo_link = "hard_skills:skill:#{lighting}:profession_refs"
+    plan = accept(plan, [candidate("identity:professions", [rails_profession, photo_profession], ["Q-1", "Q-2"]),
+      candidate("hard_skills:skill_inventory", [rails, lighting], ["Q-1", "Q-2"])])
+    assert_equal "missing", check_status(plan, rails_link)
+    assert_equal "missing", check_status(plan, photo_link)
+    refute projection(plan).dig("quality", "critical_ready")
+
+    # Existing immutable registries without the opt-in marker preserve the
+    # earlier rubric; an actual mutation, not a read, adds new coverage.
+    historical = plan.merge("entities" => plan.fetch("entities").map { |entity| entity.reject { |key, _| key == "profession_link_version" } })
+    original = Marshal.dump(historical)
+    refute projection(historical).dig("quality", "checks").any? { |row| row.fetch("field") == "profession_refs" }
+    assert_equal original, Marshal.dump(historical)
+    migrated = Plan.answer(historical, question_id: "Q-2", selected: ["O-1"], note: "Studio")
+    assert_equal "missing", check_status(migrated, photo_link)
+    assert_equal original, Marshal.dump(historical)
+
+    linked_plan, rails_card = answer_target(plan, rails_link, text: "Which professions use the Rails booking skill?",
+      options: ["Rails developer", "Photographer"], multiple: true)
+    assert_equal rails_profession, rails_card.dig("profession_choices", "O-1", "id")
+    assert_equal photo_profession, rails_card.dig("profession_choices", "O-2", "id")
+    assert_equal "missing", check_status(linked_plan, rails_link)
+    selected = candidate(rails_link, [rails_profession], [rails_card.fetch("id")])
+    assert_raises(Plan::Invalid) { accept(linked_plan, [selected.merge("value" => [photo_profession])]) }
+    assert_raises(Plan::Invalid) { accept(linked_plan, [selected.merge("value" => [rails_profession, photo_profession])]) }
+    assert_raises(Plan::Invalid) { accept(linked_plan, [selected.merge("source_ids" => ["Q-1"])]) }
+    both = Plan.answer(linked_plan, question_id: rails_card.fetch("id"), selected: %w[O-1 O-2], note: "")
+    both = accept(both, [selected.merge("value" => [rails_profession, photo_profession])])
+    assert_equal "satisfied", check_status(both, rails_link)
+    both_fact = projection(both).fetch("facts").find { |fact| fact.fetch("criterion_id") == rails_link }
+    assert_equal [rails_profession, photo_profession].sort, both_fact.fetch("value").sort
+
+    extraction = GuidedDiscovery::AdaptiveEvidenceContext
+    args = { plan: linked_plan, sources: sources(linked_plan), source_revision: 5, source_digest: DIGEST,
+      revision_digest: "b" * 64, question_ids: [rails_card.fetch("id")] }
+    packet = extraction.build(**args)
+    rows = JSON.parse(packet.fetch("input")).fetch("answers")
+    assert_equal [{ "id" => rails_profession, "label" => "Rails developer" }], rows.first.fetch("profession_refs")
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      extraction.preview(**args, expected_digest: packet.fetch("digest"),
+        proposal: { "candidates" => [selected.merge("value" => [photo_profession])], "entities" => [] })
+    end
+    preview = extraction.preview(**args, expected_digest: packet.fetch("digest"),
+      proposal: { "candidates" => [selected], "entities" => [] })
+    assert_equal "proposed", preview.dig("projection", "facts").first.fetch("state")
+    assert_equal "missing", check_status(linked_plan, rails_link)
+    draft = preview.fetch("draft")
+    fact_id = draft.fetch("candidates").first.fetch("id")
+    confirmed = Plan.apply_review(linked_plan, draft: draft, sources: sources(linked_plan),
+      expected_digest: draft.fetch("digest"), actor_id: 7, decisions: { fact_id => "accept" })
+    assert_equal "satisfied", check_status(confirmed, rails_link)
+    assert_equal "missing", check_status(confirmed, photo_link)
+
+    confirmed, photo_card = answer_target(confirmed, photo_link, text: "Which professions use portrait lighting?",
+      options: ["Photographer", "Rails developer"], multiple: true)
+    confirmed = accept(confirmed, [candidate(photo_link, [photo_profession], [photo_card.fetch("id")])])
+    assert_equal "satisfied", check_status(confirmed, photo_link)
+
+    # Subsequent skill-depth context is scoped to the exact reviewed
+    # occupation, even though two skills and occupations coexist.
+    context_plan = seek_target(confirmed, "hard_skills:skill:#{rails}:autonomy")
+    packet = GuidedDiscovery::AdaptiveContext.build(plan: context_plan, sources: sources(context_plan),
+      source_revision: 5, source_digest: DIGEST, revision_digest: "b" * 64)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |row| row.fetch("criterion_id") == "hard_skills:skill:#{rails}:autonomy" }
+    assert_includes target.fetch("entities").map { |row| row.fetch("id") }, rails_profession
+    refute_includes target.fetch("entities").map { |row| row.fetch("id") }, photo_profession
+    refute_includes target.fetch("sources").map { |row| row.fetch("id") }, "Q-2"
+
+    # Rebinding the same profession identity to another current source
+    # invalidates just its link; the independent answers remain intact.
+    rebound = Plan.register(confirmed, declarations: [
+      { "kind" => "profession", "label" => "Rails developer", "source_ids" => [rails_card.fetch("id")] }
+    ], sources: sources(confirmed))
+    assert_equal "stale", check_status(rebound, rails_link)
+    assert_equal "satisfied", check_status(rebound, photo_link)
+    assert_equal confirmed.fetch("answers"), rebound.fetch("answers")
+    assert_raises(Plan::Invalid) { accept(rebound, [selected]) }
+
+    corrected = Plan.answer(confirmed, question_id: "Q-1", selected: ["O-2"], note: "")
+    assert_equal "stale", check_status(corrected, rails_link)
+    assert_equal "satisfied", check_status(corrected, photo_link)
+    assert_equal confirmed.fetch("answers").fetch(photo_card.fetch("id")), corrected.fetch("answers").fetch(photo_card.fetch("id"))
+  end
+
+  def test_profession_choice_contract_rejects_invented_options_and_unresolved_selections
+    plan = professional_fixture
+    plan = Plan.register(plan, declarations: [
+      { "kind" => "profession", "label" => "Rails developer", "source_ids" => ["Q-1"] },
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] }
+    ], sources: sources(plan))
+    ids = plan.fetch("entities").to_h { |entity| [entity.fetch("kind"), entity.fetch("id")] }
+    plan = accept(plan, [candidate("identity:professions", [ids.fetch("profession")], ["Q-1"]),
+      candidate("hard_skills:skill_inventory", [ids.fetch("skill")], ["Q-1"])])
+    criterion = "hard_skills:skill:#{ids.fetch("skill")}:profession_refs"
+    plan = seek_target(plan, criterion)
+    packet = GuidedDiscovery::AdaptiveContext.build(plan: plan, sources: sources(plan),
+      source_revision: 5, source_digest: DIGEST, revision_digest: "b" * 64)
+    target = JSON.parse(packet.fetch("input")).fetch("targets").find { |row| row.fetch("criterion_id") == criterion }
+    question = { "criterion_id" => criterion, "attempt_key" => target.fetch("attempt_key"),
+      "text" => "In which listed profession do you build booking flows?", "multiple" => true,
+      "options" => ["Rails developer", "Photographer"], "source_ids" => [] }
+    assert_raises(GuidedDiscovery::AdaptiveContext::Invalid) do
+      GuidedDiscovery::AdaptiveContext.validate_round!(packet, proposal: { "questions" => [question] })
+    end
+    assert_raises(Plan::Invalid) { append(plan, { "questions" => [question] }) }
+    question["options"] = ["Rails developer", GuidedDiscovery::Quality::PROFESSION_NONE.fetch("en")]
+    assert GuidedDiscovery::AdaptiveContext.validate_round!(packet, proposal: { "questions" => [question] })
+    plan = append(plan, { "questions" => [question] })
+    card = plan.fetch("questions").last
+    assert_raises(Plan::Invalid) { Plan.answer(plan, question_id: card.fetch("id"), selected: %w[O-1 O-2], note: "") }
+    plan = Plan.answer(plan, question_id: card.fetch("id"), selected: ["unknown"], note: "")
+    value = candidate(criterion, [ids.fetch("profession")], [card.fetch("id")])
+    assert_raises(Plan::Invalid) { accept(plan, [value]) }
+    plan = Plan.answer(plan, question_id: card.fetch("id"), selected: ["O-2"], note: "")
+    assert_raises(Plan::Invalid) { accept(plan, [value]) }
+    assert_equal "missing", check_status(plan, criterion)
+  end
+
   private
 
   def professional_fixture
@@ -331,22 +466,30 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     Plan.start(legacy: old, locale: "en")
   end
 
-  def answer_target(plan, criterion, text:, refs: [])
+  def check_status(plan, criterion)
+    projection(plan).dig("quality", "checks").find { |row| row.fetch("id") == criterion }.fetch("status")
+  end
+
+  def seek_target(plan, criterion)
     # Use actual server-selected rounds; exhausting unrelated targets in
     # this isolated test avoids inventing target IDs or bypassing planning.
-    target = nil
-    prior_attempts = plan.fetch("attempted_keys")
     100.times do
       targets = projection(plan).dig("planning", "targets")
-      target = targets.find { |row| row.fetch("criterion_id") == criterion }
-      break if target || targets.empty?
+      return plan if targets.any? { |row| row.fetch("criterion_id") == criterion }
+      break if targets.empty?
 
       plan = append(plan, { "questions" => [] })
     end
-    assert target, "Expected server-selected target #{criterion}"
+    flunk "Expected server-selected target #{criterion}"
+  end
+
+  def answer_target(plan, criterion, text:, refs: [], options: ["I deliver this independently", "I review with a specialist"], multiple: false)
+    prior_attempts = plan.fetch("attempted_keys")
+    plan = seek_target(plan, criterion)
+    target = projection(plan).dig("planning", "targets").find { |row| row.fetch("criterion_id") == criterion }
     plan = append(plan, { "questions" => [
       { "criterion_id" => criterion, "attempt_key" => target.fetch("attempt_key"),
-        "text" => text, "multiple" => false, "options" => ["I deliver this independently", "I review with a specialist"], "source_ids" => refs }
+        "text" => text, "multiple" => multiple, "options" => options, "source_ids" => refs }
     ] })
     card = plan.fetch("questions").last
     # Remove only the synthetic empty-round attempts used to reach this

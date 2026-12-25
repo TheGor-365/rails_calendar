@@ -29,7 +29,7 @@ module GuidedDiscovery
       raise Invalid, "No eligible adaptive target" unless planning.fetch("state") == "next_action" && targets.any?
       questions = plan.fetch("questions")
       groups = targets.map do |target|
-        target_context(target, projection, questions, sources)
+        target_context(target, projection, questions, sources, plan.fetch("locale"))
       end
       context = { "version" => VERSION, "locale" => plan.fetch("locale"),
         "targets" => groups, "remaining_gaps" => planning.fetch("remaining_gaps") }
@@ -72,6 +72,15 @@ module GuidedDiscovery
             refs.all? { |id| id.is_a?(String) && target.fetch("sources").any? { |source| source.fetch("id") == id } }
           raise Invalid, "Unpresented adaptive target or source"
         end
+        if target.fetch("field") == "profession_refs"
+          choices = target.fetch("profession_options")
+          options = question["options"]
+          unless question["multiple"] == true && options.is_a?(Array) &&
+              options.all? { |label| choices.any? { |choice| choice.fetch("label") == label } } &&
+              options.any? { |label| choices.any? { |choice| choice["id"] && choice.fetch("label") == label } }
+            raise Invalid, "Unpresented profession choice"
+          end
+        end
         used << key
       end
       true
@@ -79,24 +88,44 @@ module GuidedDiscovery
       raise Invalid, "Invalid context packet"
     end
 
-    def self.target_context(target, projection, questions, sources)
+    def self.target_context(target, projection, questions, sources, locale)
       criterion = target.fetch("criterion_id")
       related = [criterion] + target.fetch("dependency_ids")
       parts = criterion.split(":")
       kind = Quality::INVENTORIES[target.fetch("field")]
       entity_id = parts[2] if parts.size == 4
-      entities = projection.fetch("entities").select do |entity|
-        entity.fetch("id") == entity_id || entity.fetch("kind") == kind || entity.fetch("kind") == "profession"
+      registry = projection.fetch("entities")
+      skill = registry.find { |entity| entity.fetch("kind") == "skill" && entity.fetch("id") == entity_id }
+      bound_skill = skill && skill["profession_link_version"] == Quality::PROFESSION_LINK_VERSION
+      link_criterion = "hard_skills:skill:#{entity_id}:profession_refs" if bound_skill
+      linking = target.fetch("field") == "profession_refs"
+      linked_ids = []
+      if bound_skill && !linking
+        link_check = projection.fetch("quality").fetch("checks").find { |check| check.fetch("id") == link_criterion }
+        if link_check && link_check.fetch("status") == "satisfied"
+          linked_ids = projection.fetch("facts").select { |fact| fact.fetch("criterion_id") == link_criterion && fact.fetch("state") == "confirmed" }
+            .flat_map { |fact| fact.fetch("value") }.uniq
+          related << link_criterion
+        end
+      end
+      entities = registry.select do |entity|
+        entity.fetch("id") == entity_id || entity.fetch("kind") == kind ||
+          (entity.fetch("kind") == "profession" && (!bound_skill || linking || linked_ids.include?(entity.fetch("id"))))
       end.sort_by do |entity|
         [entity.fetch("id") == entity_id ? 0 : entity.fetch("kind") == kind ? 1 : 2, entity.fetch("id")]
       end
-      # Reviewed occupational identity is shared context for domain-neutral
+      # A linked skill uses only its own identities and exact confirmed
+      # occupational endpoints. The global skill inventory is a planning
+      # prerequisite, not a reason to disclose unrelated skill sources.
+      related -= ["hard_skills:skill_inventory"] if bound_skill
+      # Reviewed occupational identity is shared context for unbound historical
       # questions. Do not include unrelated finance, operations or private history.
       identity_fields = %w[identity:professions identity:activities identity:specializations]
       facts = projection.fetch("facts").select do |fact|
         id = fact.fetch("criterion_id")
         related.include?(id) || (entity_id && id.split(":")[2] == entity_id) ||
-          (identity_fields.include?(id) && %w[confirmed supported].include?(fact.fetch("state")))
+          (linked_ids.include?(id.split(":")[2]) && %w[confirmed supported].include?(fact.fetch("state"))) ||
+          (!bound_skill && identity_fields.include?(id) && %w[confirmed supported].include?(fact.fetch("state")))
       end.sort_by do |fact|
         id = fact.fetch("criterion_id")
         [id == criterion ? 0 : related.include?(id) ? 1 : 2, Plan.digest(fact)]
@@ -155,9 +184,22 @@ module GuidedDiscovery
       end
       selected_facts = bounded(fact_rows, MAX_FACT_ROWS, FACT_BYTES)
       selected_entities = bounded(entity_rows, MAX_ENTITY_ROWS, ENTITY_BYTES)
-      target.merge("sources" => selected_sources, "facts" => selected_facts, "entities" => selected_entities,
+      result = target.merge("sources" => selected_sources, "facts" => selected_facts, "entities" => selected_entities,
         "omitted" => { "sources" => raw_sources.size - selected_sources.size,
           "facts" => fact_rows.size - selected_facts.size, "entities" => entity_rows.size - selected_entities.size })
+      if linking
+        profession_rows = entity_rows.select { |row| row.fetch("kind") == "profession" && row.fetch("source_state") == "current_self_report" }
+          .map { |row| row.slice("id", "label") }
+        profession_options = bounded(profession_rows, 5, ENTITY_BYTES)
+        result["omitted"]["profession_options"] = profession_rows.size - profession_options.size
+        # Use the exact names, not an inferred occupational category. The
+        # reserved UI custom/unknown/delegate choices remain available.
+        none = Quality::PROFESSION_NONE.fetch(locale)
+        profession_options << { "label" => none } unless profession_options.any? { |row| row.fetch("label") == none }
+        result["profession_options"] = profession_options
+        result["profession_option_policy"] = "Ask which listed professions use this skill. Copy exact profession_options labels; multiple is true. Do not infer or rename identities."
+      end
+      result
     end
     private_class_method :target_context
 
