@@ -10,7 +10,8 @@ gem "bcrypt", "~> 3.1.22"
 
 gem "sprockets-rails"
 gem "pg", "~> 1.5"
-gem "puma", "~> 8.0", ">= 8.0.4"
+# Minimum patched 8.0-series release for GHSA-7q89-p6pc-544r and companion Puma advisories.
+gem "puma", "~> 8.0", ">= 8.0.5"
 gem "jsbundling-rails"
 gem "turbo-rails"
 gem "stimulus-rails"
