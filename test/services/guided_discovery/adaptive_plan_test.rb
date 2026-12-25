@@ -402,6 +402,42 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
   end
 
 
+  def test_large_profession_cards_bind_only_explicitly_selected_current_identities
+    [6, 10, 20].each do |size|
+      plan = professional_fixture
+      declarations = (1..size).map do |number|
+        { "kind" => "profession", "label" => "Specialist #{number}", "source_ids" => ["Q-1"] }
+      end
+      declarations << { "kind" => "skill", "label" => "Booking workflow", "source_ids" => ["Q-2"] }
+      plan = Plan.register(plan, declarations: declarations, sources: sources(plan))
+      roles = plan.fetch("entities").select { |row| row.fetch("kind") == "profession" }
+      skill = plan.fetch("entities").find { |row| row.fetch("kind") == "skill" }.fetch("id")
+      ids = roles.map { |row| row.fetch("id") }
+      plan = accept(plan, [candidate("identity:professions", ids, ["Q-1"]),
+        candidate("hard_skills:skill_inventory", [skill], ["Q-2"])])
+      criterion = "hard_skills:skill:#{skill}:profession_refs"
+      plan, card = answer_target(plan, criterion, text: "Which professions use the booking workflow?",
+        options: roles.first(2).map { |row| row.fetch("label") }, multiple: true)
+      assert_equal size + 1, card.fetch("options").size
+      assert_equal ids, card.fetch("profession_choices").values.map { |row| row.fetch("id") }
+      question = card.fetch("id")
+      assert_raises(Plan::Invalid) do
+        Plan.answer(plan, question_id: question, selected: ["O-#{size}", card.fetch("profession_none_option_id")], note: "")
+      end
+      plan = Plan.answer(plan, question_id: question, selected: ["O-1", "O-#{size}"], note: "")
+      selected = [ids.first, ids.last]
+      assert_equal selected.sort, Plan.selected_profession_refs(plan, question_id: question, sources: sources(plan)).sort
+      assert_raises(Plan::Invalid) { accept(plan, [candidate(criterion, [ids.first], [question])]) }
+      reviewed = accept(plan, [candidate(criterion, selected, [question])])
+      assert_equal "satisfied", check_status(reviewed, criterion)
+      rebound = Plan.register(reviewed, declarations: [
+        { "kind" => "profession", "label" => roles.last.fetch("label"), "source_ids" => ["Q-2"] }
+      ], sources: sources(reviewed))
+      assert_equal "stale", check_status(rebound, criterion)
+      assert_equal "satisfied", check_status(rebound, "hard_skills:skill_inventory")
+    end
+  end
+
   def test_profession_relations_require_exact_saved_choice_and_review_and_keep_separate_context
     plan = professional_fixture
     plan = Plan.register(plan, declarations: [

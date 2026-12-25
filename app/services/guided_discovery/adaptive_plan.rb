@@ -451,7 +451,22 @@ module GuidedDiscovery
         end
       end
       raise Invalid, "Profession choices require current identities" unless choices.any? && card.fetch("multiple")
-      card.merge("profession_choices" => choices, "profession_none_option_id" => none)
+      # The provider sees a bounded sample. Complete only new cards from
+      # current identities, preserving validated option IDs and saved history.
+      absence = Quality::PROFESSION_NONE.fetch(plan.fetch("locale"))
+      raise Invalid, "Ambiguous profession choice" if professions.key?(absence)
+
+      options = card.fetch("options").dup
+      (professions.keys - options.map { |option| option.fetch("label") }).each do |label|
+        id = "O-#{options.size + 1}"
+        options << { "id" => id, "label" => label }
+        choices[id] = professions.fetch(label).slice("id", "source_refs")
+      end
+      unless none
+        none = "O-#{options.size + 1}"
+        options << { "id" => none, "label" => absence }
+      end
+      card.merge("options" => options, "profession_choices" => choices, "profession_none_option_id" => none)
     end
     private_class_method :bind_profession_options
 
