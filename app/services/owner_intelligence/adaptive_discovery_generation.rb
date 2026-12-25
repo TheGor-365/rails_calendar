@@ -84,6 +84,16 @@ module OwnerIntelligence
       never establishes a relation. Do not claim the list of links is exhaustive.
     PROMPT
 
+    AUTONOMY_INSTRUCTIONS = <<~PROMPT.freeze
+      For new skill autonomy targets (field autonomy, action ask), ask about
+      the actual declared task and conditions of delivery, not proficiency,
+      willingness or general familiarity. Use all five server-owned
+      autonomy_options labels exactly in the given order, multiple false.
+      Do not imply that choosing a mode verifies ability or promises delivery.
+      If a distinct task-level question is not justified, omit that target.
+      Keep other targets and reviews of existing claims under their own rules.
+    PROMPT
+
     def self.enabled?
       DiscoveryGeneration.enabled?
     end
@@ -116,13 +126,15 @@ module OwnerIntelligence
         begin
           validate!(prepared, proposal)
         rescue GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
-            GuidedDiscovery::QuestionProbePolicy::Invalid, GuidedDiscovery::QuestionDepthPolicy::Invalid => error
+            GuidedDiscovery::QuestionProbePolicy::Invalid, GuidedDiscovery::QuestionDepthPolicy::Invalid,
+            GuidedDiscovery::QuestionAutonomyPolicy::Invalid => error
           # A completed provider response may be billed even when unusable.
           # Retain only the bound outcome, never an invalid proposal.
           reason = case error
           when GuidedDiscovery::ChoiceCardinality::Invalid then "choice_cardinality_mismatch"
           when GuidedDiscovery::QuestionNovelty::Invalid then "normalized_question_or_choice_duplicate"
           when GuidedDiscovery::QuestionDepthPolicy::Invalid then "question_depth_rejected"
+          when GuidedDiscovery::QuestionAutonomyPolicy::Invalid then "question_autonomy_rejected"
           else "semantic_probe_rejected"
           end
           AiSpendLedger.settle!(entry: entry, response: raw,
@@ -144,6 +156,7 @@ module OwnerIntelligence
     rescue GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
         GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
         GuidedDiscovery::QuestionProbePolicy::Invalid, GuidedDiscovery::QuestionDepthPolicy::Invalid,
+        GuidedDiscovery::QuestionAutonomyPolicy::Invalid,
         AiSpendLedger::LimitReached, AiSpendLedger::ReplayBlocked, AiSpendLedger::Unavailable,
         Net::HTTPError, Timeout::Error, IOError, SystemCallError, OpenSSL::SSL::SSLError,
         SocketError, JSON::ParserError, KeyError, TypeError, NoMethodError, ArgumentError, Unavailable => error
@@ -171,7 +184,8 @@ module OwnerIntelligence
     rescue ProfessionalDiscovery::Conflict, ProfessionalDiscovery::Invalid, Unavailable,
         GuidedDiscovery::AdaptiveContext::Invalid, GuidedDiscovery::AdaptivePlan::Invalid,
         GuidedDiscovery::ChoiceCardinality::Invalid, GuidedDiscovery::QuestionNovelty::Invalid,
-        GuidedDiscovery::QuestionProbePolicy::Invalid, GuidedDiscovery::QuestionDepthPolicy::Invalid
+        GuidedDiscovery::QuestionProbePolicy::Invalid, GuidedDiscovery::QuestionDepthPolicy::Invalid,
+        GuidedDiscovery::QuestionAutonomyPolicy::Invalid
       false
     end
 
@@ -188,7 +202,7 @@ module OwnerIntelligence
 
     private
 
-    def prepare(source_digest:, base_revision:, locale:, legacy: false, novelty: true, semantic: true, depth: true)
+    def prepare(source_digest:, base_revision:, locale:, legacy: false, novelty: true, semantic: true, depth: true, autonomy: true)
       packet = @discovery.adaptive_provider_context!(source_digest: source_digest, base_revision: base_revision)
       state = @discovery.adaptive_context!(source_digest: source_digest, base_revision: base_revision)
       raise Unavailable, "Context changed" unless state.fetch("revision_digest") == packet.fetch("revision_digest")
@@ -254,11 +268,25 @@ module OwnerIntelligence
           system = PROFESSION_LINK_SYSTEM
         end
       end
+      use_autonomy = use_depth && autonomy && GuidedDiscovery::QuestionAutonomyPolicy.applicable?(context)
+      if use_autonomy
+        previous_fingerprints << GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
+          system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
+        # Rebuild the bounded novelty envelope with the new server-owned choices;
+        # the preceding fingerprint and its original input stay reproducible.
+        enhanced = GuidedDiscovery::QuestionAutonomyPolicy.provider_context(
+          JSON.parse(GuidedDiscovery::ChoiceCardinality.provider_input(context)))
+        input = GuidedDiscovery::QuestionNovelty.provider_input(enhanced,
+          plan: state.fetch("plan"), max_bytes: GuidedDiscovery::AdaptiveContext::MAX_INPUT_BYTES)
+        binding = binding.merge("question_autonomy_policy_version" => GuidedDiscovery::QuestionAutonomyPolicy::VERSION,
+          "provider_input_digest" => GuidedDiscovery::Plan.digest(input))
+        system = (system + AUTONOMY_INSTRUCTIONS).freeze
+      end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { packet: packet, state: state, schema: schema, binding: binding, fingerprint: fingerprint,
         legacy_fingerprint: legacy_fingerprint, previous_fingerprints: previous_fingerprints,
-        legacy: legacy, novelty: use_novelty, semantic: use_semantic, depth: use_depth, input: input, system: system }
+        legacy: legacy, novelty: use_novelty, semantic: use_semantic, depth: use_depth, autonomy: use_autonomy, input: input, system: system }
     rescue GuidedDiscovery::QuestionNovelty::Invalid
       # A context-envelope budget failure is preflight, not a provider result.
       # Read-only availability and recovery probes must fail closed.
@@ -279,6 +307,10 @@ module OwnerIntelligence
       if prepared.fetch(:depth)
         GuidedDiscovery::QuestionDepthPolicy.validate!(context: JSON.parse(prepared.fetch(:packet).fetch("input")),
           plan: state.fetch("plan"), proposal: proposal)
+      end
+      if prepared.fetch(:autonomy)
+        GuidedDiscovery::QuestionAutonomyPolicy.validate!(context: JSON.parse(prepared.fetch(:packet).fetch("input")),
+          proposal: proposal)
       end
       GuidedDiscovery::AdaptivePlan.append(state.fetch("plan"), proposal: proposal,
         sources: state.fetch("projection").fetch("sources"), source_revision: state.fetch("base_revision"),
@@ -314,6 +346,9 @@ module OwnerIntelligence
       probe = prepare(**args, depth: false)
       entry = settled_entry(probe)
       return [entry, probe] if entry
+      depth = prepare(**args, autonomy: false)
+      entry = settled_entry(depth)
+      return [entry, depth] if entry
       prepared = prepare(**args)
       [settled_entry(prepared), prepared]
     end

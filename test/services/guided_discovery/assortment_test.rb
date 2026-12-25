@@ -116,6 +116,36 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "direct", build(plan).fetch("services").sole.fetch("mode")
   end
 
+  test "reviewed autonomy modes remain separate in private skill and linked service delivery classification" do
+    plan = register(@plan, "skill", "Portrait lighting")
+    plan = register(plan, "service", "Studio portrait session", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    prefix = "hard_skills:skill:#{skill}:"
+    sp = "services:service:#{service}:"
+    facts = [
+      fact(prefix + "level", "advanced"), fact(prefix + "willingness", "actively_offer"),
+      fact(prefix + "complexity", "One studio subject"), fact(prefix + "recency", "Current practice"),
+      fact(prefix + "methods", ["Lighting setup"]), fact(prefix + "limits", "No event coverage"),
+      fact(prefix + "evidence", "Practice sample", "A-1", "supported"),
+      fact(sp + "outcome", "Portrait session", "Q-2"), fact(sp + "capability_refs", [skill], "Q-2"),
+      fact(sp + "scope", "One subject", "Q-2"), fact(sp + "exclusions", nil, "Q-2", "excluded", "No events"),
+      fact(sp + "prerequisites", "Studio access", "Q-2"), fact(sp + "inputs", ["Brief"], "Q-2"),
+      fact(sp + "deliverables", ["Portraits"], "Q-2"), fact(sp + "acceptance", "Agreed selection", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After brief")
+    ]
+    { "independent" => "direct", "ai_assisted" => "conditional", "evaluate_first" => "evaluate_first",
+      "supervised" => "conditional", "excluded" => "excluded" }.each do |autonomy, expected|
+      reviewed = accept(plan, facts + [fact(prefix + "autonomy", autonomy)])
+      data = build(reviewed)
+      assert_equal autonomy, data.fetch("skills").sole.dig("facts", "autonomy", "value")
+      assert_equal expected, data.fetch("skills").sole.fetch("mode")
+      assert_equal expected, data.fetch("services").sole.dig("skill_modes", skill)
+      assert_equal expected, data.fetch("services").sole.fetch("mode")
+      refute data.fetch("publication_allowed")
+    end
+  end
+
   test "excluded skill blocks linked service and unknown evidence does not invent proof" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio session", "Q-2")

@@ -346,6 +346,122 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  # Build a real reviewed skill in the existing private V2 workflow. Empty
+  # synthetic rounds move to lower-priority fixture targets without provider
+  # calls or fabricated facts; this is not a real semantic acceptance.
+  def ready_autonomy_target
+    args = arguments.except(:locale, :paid_consent)
+    target = JSON.parse(@discovery.adaptive_provider_context!(**args).fetch("input")).fetch("targets")
+      .find { |candidate| candidate.fetch("criterion_id") == "hard_skills:skill_inventory" }
+    assert target
+    row = @discovery.append_adaptive_round!(**args, proposal: { "questions" => [
+      { "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+        "text" => "Which actual skills do you use?", "options" => ["Booking repair", "Portrait lighting"],
+        "multiple" => true, "source_ids" => [] }
+    ] })
+    row = @discovery.save_adaptive_answer!(**args.merge(base_revision: row.version),
+      question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @discovery.register_adaptive_entities!(**args.merge(base_revision: row.version), confirmation: true,
+      declarations: [{ "kind" => "skill", "label" => "Booking repair", "source_ids" => ["Q-1"] }])
+    skill = row.payload.fetch("entities").sole.fetch("id")
+    candidates = [{ "criterion_id" => "hard_skills:skill_inventory", "proposed_state" => "confirmed",
+      "value" => [skill], "reason" => nil, "source_ids" => ["Q-1"] }]
+    args = args.merge(base_revision: row.version)
+    draft = @discovery.preview_evidence!(**args, candidates: candidates).fetch("draft")
+    row = @discovery.save_adaptive_review!(**args, candidates: candidates, expected_digest: draft.fetch("digest"),
+      decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true)
+    8.times do
+      args = args.merge(base_revision: row.version)
+      targets = JSON.parse(@discovery.adaptive_provider_context!(**args).fetch("input")).fetch("targets")
+      candidate = targets.find { |item| item.fetch("criterion_id") == "hard_skills:skill:#{skill}:autonomy" }
+      return candidate if candidate
+      row = @discovery.append_adaptive_round!(**args, proposal: { "questions" => [] })
+    end
+    flunk "Autonomy target was not reached"
+  end
+
+  def autonomy_proposal(target, options:, multiple: false)
+    { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+      "text" => "How would you handle a task reproducing duplicate booking submissions?",
+      "options" => options, "multiple" => multiple, "source_ids" => [] }] }
+  end
+
+  test "new skill autonomy asks expose the five server owned modes and retain a private self report" do
+    target = ready_autonomy_target
+    modes = GuidedDiscovery::QuestionAutonomyPolicy.options("en")
+    labels = modes.map { |option| option.fetch("label") }
+    requests = []
+    args = arguments
+    mock_provider(autonomy_proposal(target, options: labels), requests) do
+      assert_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"], 1 do
+        row = @service.generate!(**args)
+        card = row.payload.fetch("questions").last
+        assert_equal labels, card.fetch("options").map { |option| option.fetch("label") }
+        refute card.fetch("multiple")
+        assert card.fetch("answer_sources").key?("Q-1")
+        refute row.payload.fetch("answers").key?(card.fetch("id"))
+      end
+    end
+    context = JSON.parse(requests.sole.fetch("input").last.fetch("content"))
+    assert_equal modes, context.fetch("autonomy_options")
+    assert_equal "single", context.fetch("targets").find { |item| item.fetch("attempt_key") == target.fetch("attempt_key") }.fetch("choice_cardinality")
+    assert_equal GuidedDiscovery::QuestionAutonomyPolicy::VERSION,
+      @profile.ai_spend_entries.sole.result.dig("binding", "question_autonomy_policy_version")
+  end
+
+  test "autonomy proposal with proficiency choices settles once without attachment or recovery" do
+    target = ready_autonomy_target
+    requests = []
+    args = arguments
+    mock_provider(autonomy_proposal(target, options: ["Beginner", "Advanced"]), requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_difference "AiSpendEntry.count", 1 do
+          2.times { assert_raises(Generation::Unavailable) { @service.generate!(**args) } }
+        end
+      end
+      refute @service.available?(**args.except(:paid_consent))
+      refute @service.recoverable?(**args.except(:paid_consent))
+    end
+    assert_equal 1, requests.size
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal "question_autonomy_rejected", entry.result.fetch("reason_code")
+    refute entry.result.key?("proposal")
+  end
+
+  test "autonomy contract preserves earlier depth fingerprint and free exact recovery" do
+    target = ready_autonomy_target
+    args = arguments
+    recovery = args.except(:paid_consent)
+    prior = @service.send(:prepare, **recovery, autonomy: false)
+    current = @service.send(:prepare, **recovery)
+    assert_includes current.fetch(:previous_fingerprints), prior.fetch(:fingerprint)
+    refute_equal current.fetch(:fingerprint), prior.fetch(:fingerprint)
+    refute prior.fetch(:binding).key?("question_autonomy_policy_version")
+    old = autonomy_proposal(target, options: ["Independently", "With assistance"])
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Generation::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "autonomy-predecessor-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "proposal" => old })
+    Net::HTTP.stub(:start, ->(*) { flunk "Historical recovery must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        Generation.stub(:enabled?, true) do
+          refute @service.available?(**recovery)
+          assert_raises(Generation::Unavailable) { @service.generate!(**args) }
+        end
+        Generation.stub(:enabled?, false) do
+          assert @service.recoverable?(**recovery)
+          assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+            row = @service.recover!(**recovery)
+            assert_equal old.fetch("questions").sole.fetch("options"), row.payload.fetch("questions").last.fetch("options").map { |option| option.fetch("label") }
+          end
+        end
+      end
+    end
+  end
+
   test "source drift after a valid response preserves charge without attaching" do
     requests = []
     args = arguments
