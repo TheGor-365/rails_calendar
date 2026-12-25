@@ -116,6 +116,48 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "direct", build(plan).fetch("services").sole.fetch("mode")
   end
 
+  test "rebinding a reviewed profession makes only its linked delivery path stale" do
+    plan = register(@plan, "profession", "Photographer")
+    plan = register(plan, "profession", "Designer")
+    declarations = (1..12).map do |number|
+      { "kind" => "skill", "label" => "Studio technique #{number}", "source_ids" => ["Q-2"] }
+    end
+    plan = Plan.register(plan, declarations: declarations, sources: source_map(plan))
+    roles = plan.fetch("entities").select { |row| row.fetch("kind") == "profession" }
+    skills = plan.fetch("entities").select { |row| row.fetch("kind") == "skill" }
+    plan = accept(plan, [fact("identity:professions", roles.pluck("id")),
+      fact("hard_skills:skill_inventory", skills.pluck("id"), "Q-2")])
+    target = nil
+    100.times do
+      args = { sources: source_map(plan), source_revision: 5, source_digest: DIGEST }
+      targets = Plan.projection(plan, **args).dig("planning", "targets")
+      target = targets.find { |row| row.fetch("criterion_id").end_with?(":profession_refs") }
+      break if target || targets.empty?
+      plan = Plan.append(plan, proposal: { "questions" => [] }, **args)
+    end
+    assert target
+    criterion = target.fetch("criterion_id")
+    skill = criterion.split(":")[2]
+    question = target.slice("criterion_id", "attempt_key").merge("multiple" => true,
+      "text" => "Which professions use this studio technique?", "options" => roles.pluck("label"), "source_ids" => [])
+    plan = Plan.append(plan, proposal: { "questions" => [question] }, sources: source_map(plan),
+      source_revision: 5, source_digest: DIGEST)
+    id = plan.fetch("questions").last.fetch("id")
+    plan = Plan.answer(plan, question_id: id, selected: ["O-1"], note: "")
+    plan = accept(plan, [fact(criterion, [roles.first.fetch("id")], id)])
+    plan = register(plan, "service", "Studio session", "Q-2")
+    plan = accept(plan, [fact("services:service:#{entity(plan, "service")}:capability_refs", [skill], "Q-2")])
+    original = build(plan)
+    assert_equal "evaluate_first", original.fetch("services").sole.fetch("mode")
+    assert_equal original.fetch("services"), build(register(plan, "profession", roles.last.fetch("label"), "Q-2")).fetch("services")
+
+    changed = build(register(plan, "profession", roles.first.fetch("label"), "Q-2"))
+    assert_equal "stale", changed.fetch("services").sole.fetch("mode")
+    assert_equal [skill], changed.fetch("skills").select { |row| row.fetch("mode") == "stale" }.pluck("id")
+    assert_equal({ skill => "stale" }, changed.fetch("services").sole.fetch("skill_modes"))
+    refute changed.fetch("publication_allowed")
+  end
+
   test "reviewed autonomy modes remain separate in private skill and linked service delivery classification" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio portrait session", "Q-2")

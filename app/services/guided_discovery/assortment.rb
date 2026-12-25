@@ -92,6 +92,7 @@ module GuidedDiscovery
 
     def skill_mode(row)
       return "stale" if row.fetch("source_state") != "current"
+      return "stale" if row.dig("facts", "profession_refs", "status") == "stale"
       level = row.dig("facts", "level", "value")
       autonomy = row.dig("facts", "autonomy", "value")
       willingness = row.dig("facts", "willingness", "value")
