@@ -589,19 +589,33 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [
         { name: "prefers-reduced-motion", value: "reduce" }
       ])
-      assert page.evaluate_script(<<~JS), "reduced-motion preference suppresses assessment and condition animation"
-        (() => {
+      # CDP acknowledges the media override before Chromium necessarily
+      # settles the preceding keyboard-driven transition. Observe the real
+      # computed styles until the new preference is applied, with a bounded
+      # deadline and per-property diagnostics (never relax the assertions).
+      motion = page.evaluate_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
+        const deadline = performance.now() + 1000;
+        const check = () => {
           const selected = document.querySelector("label[for='discovery-assessment-O-1-medium']");
           const other = document.querySelector("label[for='discovery-assessment-O-1-high']");
           const icon = selected.querySelector(".wa-choice-assessment__icon");
           const chevron = selected.closest(".wa-choice-toggle-group").querySelector(".wa-choice-condition > summary .bi-chevron-down");
-          return matchMedia("(prefers-reduced-motion: reduce)").matches &&
-            [selected, icon, chevron].every(node => getComputedStyle(node).transitionProperty === "none") &&
-            getComputedStyle(icon).transform === "none" &&
-            parseFloat(getComputedStyle(icon.querySelector(".bi")).fontSize) >
-              parseFloat(getComputedStyle(other.querySelector(".wa-choice-assessment__icon .bi")).fontSize);
-        })()
+          const state = {
+            preference: matchMedia("(prefers-reduced-motion: reduce)").matches,
+            transitions: [selected, icon, chevron].map(node => getComputedStyle(node).transitionProperty),
+            transform: getComputedStyle(icon).transform,
+            selectedFont: parseFloat(getComputedStyle(icon.querySelector(".bi")).fontSize),
+            otherFont: parseFloat(getComputedStyle(other.querySelector(".wa-choice-assessment__icon .bi")).fontSize)
+          };
+          state.pass = state.preference && state.transitions.every(value => value === "none") &&
+            state.transform === "none" && state.selectedFont > state.otherFont;
+          if (state.pass || performance.now() >= deadline) { done(state); return; }
+          setTimeout(check, 16);
+        };
+        setTimeout(check, 16);
       JS
+      assert motion.fetch("pass"), "reduced-motion preference suppresses assessment and condition animation: #{motion.inspect}"
     ensure
       page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
     end
