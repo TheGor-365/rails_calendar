@@ -33,6 +33,7 @@ module OwnerIntelligence
     CONTRACT = "criterion_v1".freeze
     SKILL_EXAMPLE_CONTRACT = "criterion_skill_example_v1".freeze
     SKILL_SCOPE_CONTRACT = "criterion_skill_scope_v1".freeze
+    SKILL_AUTONOMY_CONTRACT = "criterion_skill_autonomy_v1".freeze
     TYPED_SYSTEM = (SYSTEM + <<~PROMPT).freeze
       Each candidate must use the exact value type in its criterion-specific schema.
       For list fields return a nonempty array of distinct short strings, not a sentence.
@@ -68,6 +69,16 @@ module OwnerIntelligence
       The value is owner self-report, not verified evidence. Use null reason
       for confirmed. If the answer is unclear, omit or mark unknown; never
       convert absence of information into a confirmed or excluded limit.
+    PROMPT
+
+    SKILL_AUTONOMY_INSTRUCTIONS = <<~PROMPT.freeze
+      When a saved skill autonomy card contains the five canonical delivery
+      options, its confirmed value must be the one exact enum supplied for
+      that answer in the schema. Cite only that saved answer and use null
+      reason. Never convert AI-assisted, supervised, evaluate-first or
+      excluded work into independent delivery. A custom choice, unresolved
+      answer, or nonempty note may qualify the choice; leave it unresolved
+      rather than ignoring that qualification or inventing a mode.
     PROMPT
 
     def self.enabled?
@@ -223,6 +234,7 @@ module OwnerIntelligence
       return current if scope.exists?(request_digest: current.fetch(:fingerprint)) ||
         AiSpendCarryforward.exists?(request_digest: current.fetch(:fingerprint))
       predecessors = case current.fetch(:binding)["contract"]
+      when SKILL_AUTONOMY_CONTRACT then [SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
       when SKILL_SCOPE_CONTRACT then [SKILL_EXAMPLE_CONTRACT, CONTRACT]
       when SKILL_EXAMPLE_CONTRACT then [CONTRACT]
       else []
@@ -243,7 +255,7 @@ module OwnerIntelligence
     end
 
     def prepare_basis(basis, contract: :current)
-      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract)
+      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
       rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
@@ -251,8 +263,12 @@ module OwnerIntelligence
       end
       context = JSON.parse(packet.fetch("input"))
       rows = context.fetch("answers")
+      autonomy_modes = [:current, SKILL_AUTONOMY_CONTRACT].include?(contract) ?
+        exact_autonomy_modes(basis.fetch(:plan), rows) : {}
       if contract == :current
-        contract = if rows.any? { |row| skill_scope_row?(row) }
+        contract = if autonomy_modes.any?
+          SKILL_AUTONOMY_CONTRACT
+        elsif rows.any? { |row| skill_scope_row?(row) }
           SKILL_SCOPE_CONTRACT
         elsif rows.any? { |row| skill_example_row?(row) && !GuidedDiscovery::Plan::UNRESOLVED.include?(row.dig("answer", "disposition")) }
           SKILL_EXAMPLE_CONTRACT
@@ -260,12 +276,14 @@ module OwnerIntelligence
           CONTRACT
         end
       end
-      allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract)
-      exact_skill_scope = contract == SKILL_SCOPE_CONTRACT
-      schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples, exact_skill_scope: exact_skill_scope) : schema_for(rows)
+      allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
+      exact_skill_scope = [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
+      schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples,
+        exact_skill_scope: exact_skill_scope, autonomy_modes: autonomy_modes) : schema_for(rows)
       system = contract ? TYPED_SYSTEM : SYSTEM
       system += SKILL_EXAMPLE_INSTRUCTIONS if allow_skill_examples
       system += SKILL_SCOPE_INSTRUCTIONS if exact_skill_scope
+      system += SKILL_AUTONOMY_INSTRUCTIONS if contract == SKILL_AUTONOMY_CONTRACT
       if rows.any? { |row| row.dig("answer", "disposition") == "discuss" }
         system += "\nA discuss disposition is pending client agreement, not a fact, delegation, contact authorization or confirmed term. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
       end
@@ -430,7 +448,30 @@ module OwnerIntelligence
       value
     end
 
-    def typed_schema_for(rows, allow_skill_examples: false, exact_skill_scope: false)
+    # The immutable saved card and selected answer identify the canonical
+    # mode; the provider never supplies this mapping. A nil mode records a
+    # recognized card whose answer cannot safely assert one delivery mode.
+    # Free-form historical cards retain their prior extraction contract.
+    def exact_autonomy_modes(plan, rows)
+      options = GuidedDiscovery::QuestionAutonomyPolicy.options(plan.fetch("locale"))
+      labels = options.map { |option| option.fetch("label") }
+      by_label = options.to_h { |option| [option.fetch("label"), option.fetch("mode")] }
+      cards = plan.fetch("questions").index_by { |card| card.fetch("id") }
+      rows.each_with_object({}) do |row, modes|
+        next unless /\Ahard_skills:skill:[a-zA-Z0-9_-]+:autonomy\z/.match?(row.fetch("criterion_id"))
+        answer = row.fetch("answer")
+        id = answer.fetch("id")
+        card = cards[id]
+        next unless card && card["criterion_id"] == row.fetch("criterion_id") &&
+          card["multiple"] == false && card.fetch("options").map { |option| option.fetch("label") } == labels
+        selected = answer.fetch("selected_labels")
+        modes[id] = if answer["disposition"] == "selected" && selected.one? && answer.fetch("note").strip.empty?
+          by_label[selected.first]
+        end
+      end
+    end
+
+    def typed_schema_for(rows, allow_skill_examples: false, exact_skill_scope: false, autonomy_modes: {})
       quality = GuidedDiscovery::Quality
       text = { type: "string", minLength: 1, maxLength: 1000 }
       short = { type: "string", minLength: 1, maxLength: 180 }
@@ -455,6 +496,15 @@ module OwnerIntelligence
             group.reject { |row| GuidedDiscovery::Plan::PENDING_AGREEMENT.include?(row.dig("answer", "disposition")) })
         else
           add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
+        end
+        # A canonical autonomy source takes precedence within its criterion:
+        # never substitute a free-form historical answer for an explicit choice.
+        if group.any? { |row| autonomy_modes.key?(row.dig("answer", "id")) }
+          positive.each do |row|
+            mode = autonomy_modes[row.dig("answer", "id")]
+            add.call(["confirmed"], { type: "string", enum: [mode] }, { type: "null" }, [row]) if mode
+          end
+          next
         end
         # The exact value is paired with its single source, not a group-wide
         # enum that would permit swapping values between saved answers.
@@ -574,12 +624,12 @@ module OwnerIntelligence
     def validate!(prepared, proposal, contract: prepared.fetch(:binding)["contract"])
       # Keep earlier paid contracts exact: accepting a new class of proposal
       # must never reinterpret a previously settled payload as valid.
-      if ![SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
+      if ![SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
           proposal["candidates"].any? { |candidate| candidate.is_a?(Hash) && candidate["proposed_state"] == "confirmed" &&
             GuidedDiscovery::EvidenceReview.skill_evidence_criterion?(candidate["criterion_id"]) }
         raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
       end
-      if contract == SKILL_SCOPE_CONTRACT && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
+      if [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
         rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
         scoped = rows.select { |row| skill_scope_row?(row) }.index_by { |row| row.dig("answer", "id") }
         proposal["candidates"].each do |candidate|
@@ -590,6 +640,22 @@ module OwnerIntelligence
           unless row && row["criterion_id"] == candidate["criterion_id"] &&
               candidate["proposed_state"] == "confirmed" && candidate["reason"].nil? &&
               (value = exact_scope_value(row)) && candidate["value"] == value
+            raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
+          end
+        end
+      end
+      if contract == SKILL_AUTONOMY_CONTRACT && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
+        rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+        modes = exact_autonomy_modes(prepared.fetch(:basis).fetch(:plan), rows)
+        scoped = rows.select { |row| modes.key?(row.dig("answer", "id")) }.index_by { |row| row.dig("answer", "id") }
+        proposal["candidates"].each do |candidate|
+          next unless candidate.is_a?(Hash) && scoped.values.any? { |row| row["criterion_id"] == candidate["criterion_id"] }
+          next if %w[unknown delegated].include?(candidate["proposed_state"])
+          ids = candidate["source_ids"]
+          id = ids.is_a?(Array) && ids.one? ? ids.first : nil
+          unless scoped[id] && scoped[id]["criterion_id"] == candidate["criterion_id"] &&
+              candidate["proposed_state"] == "confirmed" && candidate["reason"].nil? &&
+              modes[id] && candidate["value"] == modes[id]
             raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
           end
         end
