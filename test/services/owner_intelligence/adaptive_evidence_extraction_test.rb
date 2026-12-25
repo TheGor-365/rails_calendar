@@ -842,6 +842,115 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
   end
 
+  test "canonical willingness cannot turn unwillingness into a commercial offer" do
+    labels = GuidedDiscovery::QuestionWillingnessPolicy.options("en").map { |option| option.fetch("label") }
+    extraction_args, criterion = ready_skill_example(field: "willingness", options: labels, selected: ["O-4"])
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    current = @service.send(:prepare_basis, basis)
+    assert_equal Extraction::SKILL_WILLINGNESS_CONTRACT, current.fetch(:binding).fetch("contract")
+    branches = current.fetch(:schema).dig(:properties, :candidates, :items, :anyOf)
+    positive = branches.find { |branch| branch.dig(:properties, :proposed_state, :enum) == ["confirmed"] }
+    assert_equal ["not_interested"], positive.dig(:properties, :value, :enum)
+    assert_equal ["Q-3"], positive.dig(:properties, :source_ids, :items, :enum)
+    claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => "not_interested", "reason" => nil, "source_ids" => ["Q-3"] }
+    result = { "candidates" => [claim], "entities" => [] }
+    %w[actively_offer consider only_if_simple].each do |mode|
+      assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+        @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => mode)]))
+      end
+    end
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("proposed_state" => "excluded", "value" => nil, "reason" => "Invented reason")]))
+    end
+    requests = []
+    preview = nil
+    mock_provider(result, requests) { preview = @service.extract!(**extraction_args, paid_consent: true) }
+    id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
+    assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
+    applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
+      decisions: { id => "accept" }, confirmation: true)
+    assert_equal "not_interested", applied.payload.dig("reviews", id, "fact", "value")
+    assortment = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: applied.version)
+    assert_equal "excluded", assortment.fetch("skills").sole.fetch("mode")
+    refute assortment.fetch("publication_allowed")
+    corrected = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: applied.version,
+      question_id: "Q-3", selected: ["O-3"], note: "")
+    quality = @discovery.adaptive_context!(source_digest: @digest, base_revision: corrected.version).dig("projection", "quality")
+    assert_equal "stale", quality.fetch("checks").find { |check| check.fetch("id") == criterion }.fetch("status")
+    assert_equal "not_interested", applied.reload.payload.dig("reviews", id, "fact", "value")
+    updated_args = extraction_args.merge(base_revision: corrected.version)
+    updated = @service.send(:prepare_basis, @discovery.adaptive_extraction_basis!(**updated_args))
+    new_claim = claim.merge("value" => "only_if_simple")
+    assert_equal "only_if_simple", @service.send(:validate!, updated, result.merge("candidates" => [new_claim])).dig("draft", "candidates").sole.fetch("value")
+    assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
+      @service.send(:validate!, updated, result.merge("candidates" => [claim.merge("value" => "actively_offer")]))
+    end
+    assert_equal 1, requests.size
+  end
+
+  test "willingness and autonomy source enums stay independent in all four locales" do
+    %w[en ru hy es].each do |locale|
+      policies = { "autonomy" => GuidedDiscovery::QuestionAutonomyPolicy, "willingness" => GuidedDiscovery::QuestionWillingnessPolicy }
+      rows = []
+      cards = []
+      expected = {}
+      policies.each do |field, policy|
+        options = policy.options(locale)
+        criterion = "hard_skills:skill:E-photo:#{field}"
+        options.each_with_index do |option, index|
+          id = "#{field}-#{index}"
+          cards << { "id" => id, "criterion_id" => criterion, "multiple" => false,
+            "options" => options.map { |item| { "label" => item.fetch("label") } } }
+          rows << { "criterion_id" => criterion, "field" => field, "answer" => {
+            "id" => id, "disposition" => "selected", "selected_labels" => [option.fetch("label")], "note" => "" } }
+          expected[id] = option.fetch("mode")
+        end
+      end
+      plan = { "locale" => locale, "questions" => cards }
+      actual = @service.send(:exact_autonomy_modes, plan, rows).merge(@service.send(:exact_willingness_modes, plan, rows))
+      assert_equal expected, actual
+      rows.find { |row| row.dig("answer", "id") == "willingness-0" }.fetch("answer")["note"] = "Only if a third party approves"
+      rows.find { |row| row.dig("answer", "id") == "willingness-1" }.fetch("answer")["disposition"] = "conditional"
+      actual = @service.send(:exact_autonomy_modes, plan, rows).merge(@service.send(:exact_willingness_modes, plan, rows))
+      assert_nil actual.fetch("willingness-0")
+      assert_nil actual.fetch("willingness-1")
+      schema = @service.send(:typed_schema_for, rows, autonomy_modes: actual)
+      positives = schema.dig(:properties, :candidates, :items, :anyOf).select do |branch|
+        branch.dig(:properties, :proposed_state, :enum) == ["confirmed"]
+      end
+      assert_equal actual.compact, positives.to_h { |branch| [branch.dig(:properties, :source_ids, :items, :enum).sole,
+        branch.dig(:properties, :value, :enum).sole] }
+    end
+  end
+
+  test "historical paid willingness result is recoverable without a new charge" do
+    labels = GuidedDiscovery::QuestionWillingnessPolicy.options("en").map { |option| option.fetch("label") }
+    extraction_args, criterion = ready_skill_example(field: "willingness", options: labels, selected: ["O-3"])
+    basis = @discovery.adaptive_extraction_basis!(**extraction_args)
+    prior = @service.send(:prepare_basis, basis, contract: Extraction::CONTRACT)
+    current = @service.send(:prepare_basis, basis)
+    refute_equal prior.fetch(:fingerprint), current.fetch(:fingerprint)
+    claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
+      "value" => "only_if_simple", "reason" => nil, "source_ids" => ["Q-3"] }
+    result = { "candidates" => [claim], "entities" => [] }
+    original = @service.send(:validate!, prior, result)
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "willingness-extract-predecessor-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "outcome" => "preview", "proposal" => result })
+    Extraction.stub(:enabled?, false) do
+      Net::HTTP.stub(:start, ->(*) { flunk "Recovery cannot call provider" }) do
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalDiscoveryRevision.count"] do
+          assert_equal "recoverable", @service.attempt_state(**extraction_args)
+          assert_equal original, @service.recover!(**extraction_args)
+        end
+      end
+    end
+  end
+
   test "foreign owner cannot recover another profile extraction" do
     assert_raises(ActiveRecord::RecordNotFound) do
       Extraction.new(owner: make_test_owner("foreign-extraction@example.test"), profile: @profile)

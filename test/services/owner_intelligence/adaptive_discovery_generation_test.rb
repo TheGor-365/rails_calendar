@@ -349,7 +349,7 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
   # Build a real reviewed skill in the existing private V2 workflow. Empty
   # synthetic rounds move to lower-priority fixture targets without provider
   # calls or fabricated facts; this is not a real semantic acceptance.
-  def ready_autonomy_target
+  def ready_autonomy_target(field: "autonomy")
     args = arguments.except(:locale, :paid_consent)
     target = JSON.parse(@discovery.adaptive_provider_context!(**args).fetch("input")).fetch("targets")
       .find { |candidate| candidate.fetch("criterion_id") == "hard_skills:skill_inventory" }
@@ -373,11 +373,11 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
     8.times do
       args = args.merge(base_revision: row.version)
       targets = JSON.parse(@discovery.adaptive_provider_context!(**args).fetch("input")).fetch("targets")
-      candidate = targets.find { |item| item.fetch("criterion_id") == "hard_skills:skill:#{skill}:autonomy" }
+      candidate = targets.find { |item| item.fetch("criterion_id") == "hard_skills:skill:#{skill}:#{field}" }
       return candidate if candidate
       row = @discovery.append_adaptive_round!(**args, proposal: { "questions" => [] })
     end
-    flunk "Autonomy target was not reached"
+    flunk "Skill #{field} target was not reached"
   end
 
   def autonomy_proposal(target, options:, multiple: false)
@@ -457,6 +457,87 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
             row = @service.recover!(**recovery)
             assert_equal old.fetch("questions").sole.fetch("options"), row.payload.fetch("questions").last.fetch("options").map { |option| option.fetch("label") }
           end
+        end
+      end
+    end
+  end
+
+  def willingness_proposal(target, options:, multiple: false)
+    { "questions" => [{ "criterion_id" => target.fetch("criterion_id"), "attempt_key" => target.fetch("attempt_key"),
+      "text" => "Would you offer duplicate booking repair to a client?",
+      "options" => options, "multiple" => multiple, "source_ids" => [] }] }
+  end
+
+  test "willingness question binds the four commercial intent choices and persists a single selection" do
+    target = ready_autonomy_target(field: "willingness")
+    modes = GuidedDiscovery::QuestionWillingnessPolicy.options("en")
+    labels = modes.map { |option| option.fetch("label") }
+    requests = []
+    args = arguments
+    mock_provider(willingness_proposal(target, options: labels), requests) do
+      row = @service.generate!(**args)
+      card = row.payload.fetch("questions").last
+      assert_equal labels, card.fetch("options").map { |option| option.fetch("label") }
+      refute card.fetch("multiple")
+      assert card.fetch("answer_sources").key?("Q-1")
+      assert_raises(Discovery::Invalid) do
+        @discovery.save_adaptive_answer!(**args.except(:locale, :paid_consent).merge(base_revision: row.version),
+          question_id: card.fetch("id"), selected: %w[O-1 O-4], note: "")
+      end
+      saved = @discovery.save_adaptive_answer!(**args.except(:locale, :paid_consent).merge(base_revision: row.version),
+        question_id: card.fetch("id"), selected: ["O-4"], note: "")
+      assert_equal ["O-4"], saved.payload.fetch("answers").fetch(card.fetch("id")).fetch("selected")
+    end
+    context = JSON.parse(requests.sole.fetch("input").last.fetch("content"))
+    assert_equal modes, context.fetch("willingness_options")
+    assert_equal "single", context.fetch("targets").find { |item| item.fetch("attempt_key") == target.fetch("attempt_key") }.fetch("choice_cardinality")
+    assert_equal GuidedDiscovery::QuestionWillingnessPolicy::VERSION,
+      @profile.ai_spend_entries.sole.result.dig("binding", "question_willingness_policy_version")
+  end
+
+  test "willingness rejects multi-selection and settles invalid provider result once without recovery" do
+    target = ready_autonomy_target(field: "willingness")
+    labels = GuidedDiscovery::QuestionWillingnessPolicy.options("en").map { |option| option.fetch("label") }
+    requests = []
+    args = arguments
+    mock_provider(willingness_proposal(target, options: labels, multiple: true), requests) do
+      assert_no_difference "ProfessionalDiscoveryRevision.count" do
+        assert_difference "AiSpendEntry.count", 1 do
+          2.times { assert_raises(Generation::Unavailable) { @service.generate!(**args) } }
+        end
+      end
+      refute @service.available?(**args.except(:paid_consent))
+      refute @service.recoverable?(**args.except(:paid_consent))
+    end
+    assert_equal 1, requests.size
+    assert_equal "question_willingness_rejected", @profile.ai_spend_entries.sole.result.fetch("reason_code")
+  end
+
+  test "willingness upgrade preserves prior exact generation fingerprint without paying again" do
+    target = ready_autonomy_target(field: "willingness")
+    args = arguments
+    recovery = args.except(:paid_consent)
+    prior = @service.send(:prepare, **recovery, willingness: false)
+    current = @service.send(:prepare, **recovery)
+    assert_includes current.fetch(:previous_fingerprints), prior.fetch(:fingerprint)
+    refute_equal current.fetch(:fingerprint), prior.fetch(:fingerprint)
+    old = willingness_proposal(target, options: ["Only simpler repairs", "May consider larger repairs"])
+    entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Generation::VERSION,
+      model: OwnerIntelligence::Grok::MODEL, request_digest: prior.fetch(:fingerprint))
+    assert fresh
+    AiSpendLedger.settle!(entry: entry, response: { "id" => "willingness-predecessor-fictional",
+      "usage" => { "cost_in_usd_ticks" => 100_000, "input_tokens" => 100, "output_tokens" => 50 } },
+      result: { "binding" => prior.fetch(:binding), "proposal" => old })
+    Net::HTTP.stub(:start, ->(*) { flunk "Historical recovery must not call provider" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        Generation.stub(:enabled?, true) do
+          refute @service.available?(**recovery)
+          assert_raises(Generation::Unavailable) { @service.generate!(**args) }
+        end
+        Generation.stub(:enabled?, false) do
+          assert @service.recoverable?(**recovery)
+          row = @service.recover!(**recovery)
+          assert_equal old.fetch("questions").sole.fetch("options"), row.payload.fetch("questions").last.fetch("options").map { |option| option.fetch("label") }
         end
       end
     end

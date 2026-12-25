@@ -34,6 +34,7 @@ module OwnerIntelligence
     SKILL_EXAMPLE_CONTRACT = "criterion_skill_example_v1".freeze
     SKILL_SCOPE_CONTRACT = "criterion_skill_scope_v1".freeze
     SKILL_AUTONOMY_CONTRACT = "criterion_skill_autonomy_v1".freeze
+    SKILL_WILLINGNESS_CONTRACT = "criterion_skill_willingness_v1".freeze
     TYPED_SYSTEM = (SYSTEM + <<~PROMPT).freeze
       Each candidate must use the exact value type in its criterion-specific schema.
       For list fields return a nonempty array of distinct short strings, not a sentence.
@@ -79,6 +80,16 @@ module OwnerIntelligence
       excluded work into independent delivery. A custom choice, unresolved
       answer, or nonempty note may qualify the choice; leave it unresolved
       rather than ignoring that qualification or inventing a mode.
+    PROMPT
+
+    SKILL_WILLINGNESS_INSTRUCTIONS = <<~PROMPT.freeze
+      For the canonical four-option skill willingness card, the confirmed
+      value must be the one exact enum permitted for that saved answer.
+      Cite only that saved answer with null reason. Consideration, simple
+      work only, and no interest are not active offerings. Do not infer
+      willingness from ability, autonomy, experience, or existing services.
+      Custom, unresolved, or note-qualified answers do not assert an
+      unconditional commercial intent. Never infer publication or agreement.
     PROMPT
 
     def self.enabled?
@@ -234,6 +245,7 @@ module OwnerIntelligence
       return current if scope.exists?(request_digest: current.fetch(:fingerprint)) ||
         AiSpendCarryforward.exists?(request_digest: current.fetch(:fingerprint))
       predecessors = case current.fetch(:binding)["contract"]
+      when SKILL_WILLINGNESS_CONTRACT then [SKILL_AUTONOMY_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
       when SKILL_AUTONOMY_CONTRACT then [SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
       when SKILL_SCOPE_CONTRACT then [SKILL_EXAMPLE_CONTRACT, CONTRACT]
       when SKILL_EXAMPLE_CONTRACT then [CONTRACT]
@@ -255,7 +267,7 @@ module OwnerIntelligence
     end
 
     def prepare_basis(basis, contract: :current)
-      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
+      raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
       rescue GuidedDiscovery::AdaptiveEvidenceContext::Invalid => error
@@ -263,10 +275,14 @@ module OwnerIntelligence
       end
       context = JSON.parse(packet.fetch("input"))
       rows = context.fetch("answers")
-      autonomy_modes = [:current, SKILL_AUTONOMY_CONTRACT].include?(contract) ?
+      autonomy_modes = [:current, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract) ?
         exact_autonomy_modes(basis.fetch(:plan), rows) : {}
+      willingness_modes = [:current, SKILL_WILLINGNESS_CONTRACT].include?(contract) ?
+        exact_willingness_modes(basis.fetch(:plan), rows) : {}
       if contract == :current
-        contract = if autonomy_modes.any?
+        contract = if willingness_modes.any?
+          SKILL_WILLINGNESS_CONTRACT
+        elsif autonomy_modes.any?
           SKILL_AUTONOMY_CONTRACT
         elsif rows.any? { |row| skill_scope_row?(row) }
           SKILL_SCOPE_CONTRACT
@@ -276,14 +292,15 @@ module OwnerIntelligence
           CONTRACT
         end
       end
-      allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
-      exact_skill_scope = [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract)
+      allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
+      exact_skill_scope = [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples,
-        exact_skill_scope: exact_skill_scope, autonomy_modes: autonomy_modes) : schema_for(rows)
+        exact_skill_scope: exact_skill_scope, autonomy_modes: autonomy_modes.merge(willingness_modes)) : schema_for(rows)
       system = contract ? TYPED_SYSTEM : SYSTEM
       system += SKILL_EXAMPLE_INSTRUCTIONS if allow_skill_examples
       system += SKILL_SCOPE_INSTRUCTIONS if exact_skill_scope
-      system += SKILL_AUTONOMY_INSTRUCTIONS if contract == SKILL_AUTONOMY_CONTRACT
+      system += SKILL_AUTONOMY_INSTRUCTIONS if [SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
+      system += SKILL_WILLINGNESS_INSTRUCTIONS if contract == SKILL_WILLINGNESS_CONTRACT
       if rows.any? { |row| row.dig("answer", "disposition") == "discuss" }
         system += "\nA discuss disposition is pending client agreement, not a fact, delegation, contact authorization or confirmed term. Only an unknown candidate with null value may cite it; do not propose entities from it.\n"
       end
@@ -453,12 +470,19 @@ module OwnerIntelligence
     # recognized card whose answer cannot safely assert one delivery mode.
     # Free-form historical cards retain their prior extraction contract.
     def exact_autonomy_modes(plan, rows)
-      options = GuidedDiscovery::QuestionAutonomyPolicy.options(plan.fetch("locale"))
+      exact_choice_modes(plan, rows, field: "autonomy", options: GuidedDiscovery::QuestionAutonomyPolicy.options(plan.fetch("locale")))
+    end
+
+    def exact_willingness_modes(plan, rows)
+      exact_choice_modes(plan, rows, field: "willingness", options: GuidedDiscovery::QuestionWillingnessPolicy.options(plan.fetch("locale")))
+    end
+
+    def exact_choice_modes(plan, rows, field:, options:)
       labels = options.map { |option| option.fetch("label") }
       by_label = options.to_h { |option| [option.fetch("label"), option.fetch("mode")] }
       cards = plan.fetch("questions").index_by { |card| card.fetch("id") }
       rows.each_with_object({}) do |row, modes|
-        next unless /\Ahard_skills:skill:[a-zA-Z0-9_-]+:autonomy\z/.match?(row.fetch("criterion_id"))
+        next unless /\Ahard_skills:skill:[a-zA-Z0-9_-]+:#{field}\z/.match?(row.fetch("criterion_id"))
         answer = row.fetch("answer")
         id = answer.fetch("id")
         card = cards[id]
@@ -497,8 +521,9 @@ module OwnerIntelligence
         else
           add.call(%w[unknown delegated], { type: "null" }, nullable_reason, group)
         end
-        # A canonical autonomy source takes precedence within its criterion:
-        # never substitute a free-form historical answer for an explicit choice.
+        # A canonical autonomy or willingness source takes precedence within
+        # its criterion: never substitute a free-form historical answer for an
+        # explicit choice.
         if group.any? { |row| autonomy_modes.key?(row.dig("answer", "id")) }
           positive.each do |row|
             mode = autonomy_modes[row.dig("answer", "id")]
@@ -624,12 +649,12 @@ module OwnerIntelligence
     def validate!(prepared, proposal, contract: prepared.fetch(:binding)["contract"])
       # Keep earlier paid contracts exact: accepting a new class of proposal
       # must never reinterpret a previously settled payload as valid.
-      if ![SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
+      if ![SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array) &&
           proposal["candidates"].any? { |candidate| candidate.is_a?(Hash) && candidate["proposed_state"] == "confirmed" &&
             GuidedDiscovery::EvidenceReview.skill_evidence_criterion?(candidate["criterion_id"]) }
         raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Candidate does not satisfy typed predicate"
       end
-      if [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
+      if [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
         rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
         scoped = rows.select { |row| skill_scope_row?(row) }.index_by { |row| row.dig("answer", "id") }
         proposal["candidates"].each do |candidate|
@@ -644,9 +669,11 @@ module OwnerIntelligence
           end
         end
       end
-      if contract == SKILL_AUTONOMY_CONTRACT && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
+      if [SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract) && proposal.is_a?(Hash) && proposal["candidates"].is_a?(Array)
         rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
-        modes = exact_autonomy_modes(prepared.fetch(:basis).fetch(:plan), rows)
+        plan = prepared.fetch(:basis).fetch(:plan)
+        modes = exact_autonomy_modes(plan, rows)
+        modes.merge!(exact_willingness_modes(plan, rows)) if contract == SKILL_WILLINGNESS_CONTRACT
         scoped = rows.select { |row| modes.key?(row.dig("answer", "id")) }.index_by { |row| row.dig("answer", "id") }
         proposal["candidates"].each do |candidate|
           next unless candidate.is_a?(Hash) && scoped.values.any? { |row| row["criterion_id"] == candidate["criterion_id"] }
