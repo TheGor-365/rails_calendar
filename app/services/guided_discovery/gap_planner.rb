@@ -8,6 +8,14 @@ module GuidedDiscovery
   class GapPlanner
     class Invalid < StandardError; end
     VERSION = "professional_gap_planner_v1".freeze
+    SKILL_ITERATION_VERSION = "skill_iteration_v1".freeze
+    # Only material, reviewed context for the current skill can reopen a probe.
+    SKILL_FOLLOWUP_FIELDS = {
+      "level" => %w[profession_refs], "autonomy" => %w[level complexity limits profession_refs],
+      "complexity" => %w[level autonomy profession_refs], "recency" => %w[profession_refs],
+      "methods" => %w[autonomy complexity profession_refs], "evidence" => %w[level complexity recency profession_refs],
+      "limits" => %w[autonomy complexity profession_refs], "willingness" => %w[autonomy limits profession_refs]
+    }.transform_values(&:freeze).freeze
     MAX_BATCH = 6
     INVENTORY = Quality::INVENTORIES.invert.freeze
     RESOLVE = %w[contradictory stale unbound invalid].freeze
@@ -15,9 +23,10 @@ module GuidedDiscovery
     # Product-level ordering policy, not a fixed profession questionnaire.
     FOUNDATION = %w[identity:professions hard_skills:skill_inventory portfolio:case_inventory services:service_inventory].freeze
 
-    def self.plan(entities:, facts:, sources:, source_revision:, source_digest:, attempted_keys: [], batch_size: MAX_BATCH)
+    def self.plan(entities:, facts:, sources:, source_revision:, source_digest:, attempted_keys: [], batch_size: MAX_BATCH, skill_iteration_version: nil, carry_scopes: false)
       unless batch_size.is_a?(Integer) && batch_size.between?(1, MAX_BATCH) &&
-          attempted_keys.is_a?(Array) && attempted_keys.all? { |key| key.is_a?(String) && Quality::SHA.match?(key) }
+          attempted_keys.is_a?(Array) && attempted_keys.all? { |key| key.is_a?(String) && Quality::SHA.match?(key) } &&
+          [nil, SKILL_ITERATION_VERSION].include?(skill_iteration_version)
         raise Invalid, "Invalid planning policy"
       end
       quality = Quality.evaluate(entities: entities, facts: facts, sources: sources,
@@ -30,6 +39,8 @@ module GuidedDiscovery
       attempts = attempted_keys.to_set
       gaps = checks.values.reject { |check| resolved?(check) }
       blocked = []
+      aliases = {}
+      registry = entities.group_by { |entity| entity.fetch("kind") }
       eligible = gaps.filter_map do |check|
         id = check.fetch("id")
         dependencies = prerequisites(check)
@@ -39,7 +50,15 @@ module GuidedDiscovery
           next
         end
         action = action_for(check.fetch("status"))
-        key = attempt_key(check, action, dependencies, checks, rows, sources, entity_ids)
+        scoped = id.start_with?("hard_skills:skill:") && skill_iteration_version
+        key = if scoped
+          skill_attempt_key(check, action, checks, rows, sources, entity_ids, registry)
+        else
+          attempt_key(check, action, dependencies, checks, rows, sources, entity_ids)
+        end
+        if carry_scopes && id.start_with?("hard_skills:skill:") && attempts.include?(key)
+          aliases[key] = skill_attempt_key(check, action, checks, rows, sources, entity_ids, registry)
+        end
         if attempts.include?(key)
           blocked << { "criterion_id" => id, "reason" => "no_new_information", "pending_ids" => [] }
           next
@@ -56,9 +75,11 @@ module GuidedDiscovery
       else
         "next_action"
       end
-      { "version" => VERSION, "state" => state, "quality" => quality, "targets" => targets,
+      result = { "version" => VERSION, "state" => state, "quality" => quality, "targets" => targets,
         "blocked" => blocked.sort_by { |row| row.fetch("criterion_id") },
         "remaining_gaps" => gaps.size, "eligible_count" => eligible.size }
+      result["attempt_scope_aliases"] = aliases if carry_scopes
+      result
     end
 
     def self.resolved?(check)
@@ -132,5 +153,40 @@ module GuidedDiscovery
       Plan.digest([VERSION, Quality::VERSION, action, relevant])
     end
     private_class_method :attempt_key
+
+    def self.skill_attempt_key(check, action, checks, rows, sources, entity_ids, registry)
+      id = check.fetch("id")
+      skill_id = id.split(":")[2]
+      field = check.fetch("field")
+      skill = registry.fetch("skill").find { |entity| entity.fetch("id") == skill_id }
+      # Whole-kind inventory review remains an eligibility gate, not a
+      # semantic dependency of an already attempted individual skill probe.
+      # A new unrelated skill must not reopen that probe after review.
+      related = SKILL_FOLLOWUP_FIELDS.fetch(field, []).filter_map do |sibling|
+        sibling_id = "hard_skills:skill:#{skill_id}:#{sibling}"
+        sibling_id if checks[sibling_id] && resolved?(checks.fetch(sibling_id))
+      end.sort
+      # The association question truly depends on which professions are
+      # available, including endpoint source changes, not on other skills.
+      occupations = if field == "profession_refs"
+        registry.fetch("profession", []).sort_by { |entity| entity.fetch("id") }
+          .map { |entity| entity_scope(entity, sources) }
+      else
+        []
+      end
+      Plan.digest([SKILL_ITERATION_VERSION, attempt_key(check, action, related, checks, rows, sources, entity_ids),
+        entity_scope(skill, sources), occupations])
+    end
+    private_class_method :skill_attempt_key
+
+    def self.entity_scope(entity, sources)
+      refs = entity.fetch("source_refs", []).sort_by { |ref| ref.fetch("id") }
+      current = refs.map do |ref|
+        source = sources[ref.fetch("id")]
+        [ref, source.is_a?(Hash) ? source.slice("digest", "active", "kind") : nil]
+      end
+      [entity.slice("id", "kind", "profession_link_version"), current]
+    end
+    private_class_method :entity_scope
   end
 end

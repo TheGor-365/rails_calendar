@@ -84,8 +84,12 @@ module GuidedDiscovery
       # Empty output records a no-information attempt for this batch,
       # never completion. A later explicit round may target different gaps.
       attempted = cards.empty? ? by_key.keys : used
-      activate_profession_links(plan.merge("questions" => existing + cards, "next_id" => next_id,
-        "attempted_keys" => (plan.fetch("attempted_keys") + attempted).uniq))
+      updated = plan.merge("questions" => existing + cards, "next_id" => next_id,
+        "attempted_keys" => (plan.fetch("attempted_keys") + attempted).uniq)
+      # A settled predecessor result still attaches against its exact old
+      # target. Only the newly written revision opts into scoped iteration.
+      updated = activate_skill_iteration(updated, sources: sources) if updated.fetch("entities").any? { |entity| entity["kind"] == "skill" }
+      activate_profession_links(updated)
     rescue Plan::Invalid => error
       raise Invalid, error.message
     end
@@ -178,7 +182,13 @@ module GuidedDiscovery
         end
         registry[id] = entity
       end
-      activate_profession_links(plan.merge("entities" => registry.values.sort_by { |entity| entity.fetch("id") }))
+      updated_entities = registry.values.sort_by { |entity| entity.fetch("id") }
+      if updated_entities != plan.fetch("entities") && updated_entities.any? { |entity| entity["kind"] == "skill" }
+        # Capture identifiable previous attempts before membership changes.
+        # Inventory must still be explicitly reviewed after registration.
+        plan = activate_skill_iteration(plan, sources: sources)
+      end
+      activate_profession_links(plan.merge("entities" => updated_entities))
     end
 
     # A registry of accepted identities is not proof that the owner has
@@ -281,6 +291,9 @@ module GuidedDiscovery
           "fact" => fact, "review_sources" => review_sources,
           "draft_digest" => expected_digest, "actor_id" => decision ? actor_id : nil }
       end
+      if reviews != plan.fetch("reviews") && plan.fetch("entities").any? { |entity| entity["kind"] == "skill" }
+        plan = activate_skill_iteration(plan, sources: sources)
+      end
       activate_profession_links(plan.merge("reviews" => reviews))
     rescue EvidenceReview::Invalid => error
       raise Invalid, error.message
@@ -298,7 +311,7 @@ module GuidedDiscovery
       plan.merge("reviews" => plan.fetch("reviews").merge(candidate_id => updated))
     end
 
-    def self.projection(plan, sources:, source_revision:, source_digest:)
+    def self.projection(plan, sources:, source_revision:, source_digest:, carry_scopes: false)
       require_plan!(plan)
       entities = plan.fetch("entities")
       # Re-evaluate against fresh source metadata; never trust a cached score
@@ -349,8 +362,13 @@ module GuidedDiscovery
           (parts.size == 4 && stale_entity_ids.include?(parts[2])) || stale_ref || stale_link
         stale ? fact.merge("state" => "stale") : fact
       end
+      attempts = plan.fetch("attempted_keys")
+      # The alias remains effective only while its original attempt is
+      # retained. Existing answer/card invalidation removes that old key.
+      aliases = plan.fetch("attempt_scope_aliases", {}).select { |key, _| attempts.include?(key) }
       planning = GapPlanner.plan(entities: entities, facts: facts, sources: combined,
-        source_revision: source_revision, source_digest: source_digest, attempted_keys: plan.fetch("attempted_keys"))
+        source_revision: source_revision, source_digest: source_digest, attempted_keys: (attempts + aliases.values).uniq,
+        skill_iteration_version: plan["skill_iteration_version"], carry_scopes: carry_scopes)
       { "entities" => entities, "facts" => facts, "sources" => combined,
         "quality" => planning.fetch("quality"), "planning" => planning.reject { |key, _| key == "quality" } }
     rescue Quality::Invalid, GapPlanner::Invalid => error
@@ -361,7 +379,11 @@ module GuidedDiscovery
       unless plan.is_a?(Hash) && plan["version"] == VERSION && Plan::LOCALES.include?(plan["locale"]) &&
           plan["questions"].is_a?(Array) && plan["answers"].is_a?(Hash) &&
           plan["next_id"].is_a?(Integer) && plan["next_id"].positive? &&
-          plan["entities"].is_a?(Array) && plan["reviews"].is_a?(Hash) && plan["attempted_keys"].is_a?(Array)
+          plan["entities"].is_a?(Array) && plan["reviews"].is_a?(Hash) && plan["attempted_keys"].is_a?(Array) &&
+          [nil, GapPlanner::SKILL_ITERATION_VERSION].include?(plan["skill_iteration_version"]) &&
+          plan.fetch("attempt_scope_aliases", {}).is_a?(Hash) &&
+          plan.fetch("attempt_scope_aliases", {}).all? { |key, value| key.is_a?(String) && value.is_a?(String) &&
+            Quality::SHA.match?(key) && Quality::SHA.match?(value) }
         raise Invalid, "Invalid adaptive draft"
       end
     end
@@ -372,6 +394,19 @@ module GuidedDiscovery
         value.length <= 180 && !value.match?(/[\u0000-\u001f\u007f]/)
     end
     private_class_method :text?
+
+    # Compute the old-to-new aliases using exactly the old projection before
+    # mutating its inventory/reviews. The revision/digest envelope is not in
+    # attempt keys; zero is only an internal evaluation binding, never stored.
+    # A read of any historical plan continues to use v1 without migration.
+    def self.activate_skill_iteration(plan, sources:)
+      return plan if plan["skill_iteration_version"] == GapPlanner::SKILL_ITERATION_VERSION
+
+      aliases = projection(plan, sources: sources, source_revision: 0, source_digest: "0" * 64,
+        carry_scopes: true).fetch("planning").fetch("attempt_scope_aliases")
+      plan.merge("skill_iteration_version" => GapPlanner::SKILL_ITERATION_VERSION, "attempt_scope_aliases" => aliases)
+    end
+    private_class_method :activate_skill_iteration
 
     # Only new owner-driven revisions opt in; reads/recovery of immutable
     # predecessor payloads do not acquire a new criterion or fingerprint.

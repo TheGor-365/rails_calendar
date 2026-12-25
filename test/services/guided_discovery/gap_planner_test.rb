@@ -9,9 +9,9 @@ class GuidedDiscoveryGapPlannerTest < Minitest::Test
   DIGEST = "a" * 64
   SOURCES = { "owner" => { "kind" => "owner_answer", "digest" => DIGEST, "active" => true } }.freeze
 
-  def plan(facts = [], entities: [], attempted_keys: [], sources: SOURCES, revision: 3, batch_size: 6)
+  def plan(facts = [], entities: [], attempted_keys: [], sources: SOURCES, revision: 3, batch_size: 6, skill_iteration_version: nil, carry_scopes: false)
     Planner.plan(entities: entities, facts: facts, sources: sources,
-      source_revision: revision, source_digest: DIGEST, attempted_keys: attempted_keys, batch_size: batch_size)
+      source_revision: revision, source_digest: DIGEST, attempted_keys: attempted_keys, batch_size: batch_size, skill_iteration_version: skill_iteration_version, carry_scopes: carry_scopes)
   end
 
   def fact(id, value, state: "confirmed", reason: nil)
@@ -171,6 +171,61 @@ class GuidedDiscoveryGapPlannerTest < Minitest::Test
       item.fetch("criterion_id") == "services:service:session:capability_refs"
     end
     assert_equal ["hard_skills:skill_inventory", "services:service_inventory"], row.fetch("pending_ids")
+  end
+
+  def test_scoped_iteration_only_reopens_a_skill_for_its_own_material_context
+    version = Planner::SKILL_ITERATION_VERSION
+    rails = { "kind" => "skill", "id" => "rails", "source_refs" => [{ "id" => "rails-answer", "digest" => "b" * 64 }] }
+    photo = { "kind" => "skill", "id" => "portrait", "source_refs" => [{ "id" => "photo-answer", "digest" => "c" * 64 }] }
+    sources = SOURCES.merge("rails-answer" => SOURCES.fetch("owner").merge("digest" => "b" * 64),
+      "photo-answer" => SOURCES.fetch("owner").merge("digest" => "c" * 64))
+    id = "hard_skills:skill:rails:autonomy"
+    original = [fact("hard_skills:skill_inventory", ["rails"])]
+    opts = { sources: sources, skill_iteration_version: version }
+    key = all_targets(original, entities: [rails], **opts).fetch(id).fetch("attempt_key")
+    changed_inventory = [fact("hard_skills:skill_inventory", ["rails", "portrait"]),
+      fact("hard_skills:skill:portrait:level", "advanced")]
+    grown = plan(changed_inventory, entities: [rails, photo], attempted_keys: [key], **opts)
+    assert grown.fetch("blocked").any? { |row| row["criterion_id"] == id && row["reason"] == "no_new_information" }
+    assert_equal key, all_targets(changed_inventory, entities: [photo, rails], **opts).fetch(id).fetch("attempt_key")
+    assert all_targets(changed_inventory, entities: [rails, photo], attempted_keys: [key], **opts).key?("hard_skills:skill:portrait:autonomy")
+    # A real, reviewed level of the same skill can justify a new autonomy
+    # question; a proposal or an unrelated skill's level cannot.
+    proposed = changed_inventory + [fact("hard_skills:skill:rails:level", "independent", state: "proposed")]
+    assert_equal key, all_targets(proposed, entities: [rails, photo], **opts).fetch(id).fetch("attempt_key")
+    confirmed = changed_inventory + [fact("hard_skills:skill:rails:level", "independent")]
+    updated = all_targets(confirmed, entities: [rails, photo], attempted_keys: [key], **opts).fetch(id)
+    refute_equal key, updated.fetch("attempt_key")
+    rebound = rails.merge("source_refs" => [{ "id" => "photo-answer", "digest" => "c" * 64 }])
+    refute_equal key, all_targets(changed_inventory, entities: [rebound, photo], attempted_keys: [key], **opts).fetch(id).fetch("attempt_key")
+  end
+
+  def test_profession_relation_attempt_tracks_profession_inventory_but_not_other_skills
+    version = Planner::SKILL_ITERATION_VERSION
+    skill = { "kind" => "skill", "id" => "rails", "profession_link_version" => Quality::PROFESSION_LINK_VERSION }
+    photo = { "kind" => "skill", "id" => "portrait" }
+    profession = { "kind" => "profession", "id" => "developer" }
+    photography = { "kind" => "profession", "id" => "photographer" }
+    id = "hard_skills:skill:rails:profession_refs"
+    before = [fact("hard_skills:skill_inventory", ["rails"]), fact("identity:professions", ["developer"])]
+    key = all_targets(before, entities: [skill, profession], skill_iteration_version: version).fetch(id).fetch("attempt_key")
+    grown = [fact("hard_skills:skill_inventory", ["rails", "portrait"]), fact("identity:professions", ["developer"])]
+    assert_equal key, all_targets(grown, entities: [skill, photo, profession], skill_iteration_version: version).fetch(id).fetch("attempt_key")
+    grown[1] = fact("identity:professions", ["developer", "photographer"])
+    refute_equal key, all_targets(grown, entities: [skill, photo, profession, photography],
+      attempted_keys: [key], skill_iteration_version: version).fetch(id).fetch("attempt_key")
+  end
+
+  def all_targets(facts, entities:, attempted_keys: [], **options)
+    seen = attempted_keys.dup
+    result = {}
+    loop do
+      batch = plan(facts, entities: entities, attempted_keys: seen, **options).fetch("targets")
+      break if batch.empty?
+
+      batch.each { |row| result[row.fetch("criterion_id")] = row; seen << row.fetch("attempt_key") }
+    end
+    result
   end
 
   def test_invalid_policy_and_unknown_criterion_rejected

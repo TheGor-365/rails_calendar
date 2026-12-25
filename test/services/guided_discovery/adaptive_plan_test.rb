@@ -276,6 +276,87 @@ class GuidedDiscoveryAdaptivePlanTest < Minitest::Test
     refute after.dig("quality", "data_complete")
   end
 
+  def test_growth_keeps_completed_attempts_scoped_and_reopens_only_for_material_new_evidence
+    plan = Plan.register(professional_fixture, declarations: [
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] }
+    ], sources: sources(professional_fixture))
+    first = plan.fetch("entities").first.fetch("id")
+    old_criterion = "hard_skills:skill:#{first}:autonomy"
+    plan = accept(plan, [candidate("hard_skills:skill_inventory", [first], ["Q-1"])])
+    plan, old_card = answer_target(plan, old_criterion, text: "Who implements booking conflict handling?")
+    assert_equal GuidedDiscovery::GapPlanner::SKILL_ITERATION_VERSION, plan.fetch("skill_iteration_version")
+    grown = Plan.register(plan, declarations: [
+      { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }
+    ], sources: sources(plan))
+    second = grown.fetch("entities").find { |entity| entity.fetch("id") != first }.fetch("id")
+    waiting = projection(grown).dig("planning", "blocked").find { |row| row["criterion_id"] == old_criterion }
+    assert_equal "prerequisites", waiting.fetch("reason")
+    reviewed = review_expanded_inventory(grown, [first, second])
+    blocked = projection(reviewed).dig("planning", "blocked").find { |row| row["criterion_id"] == old_criterion }
+    assert_equal "no_new_information", blocked.fetch("reason")
+    assert_includes reviewed.fetch("questions"), old_card
+    assert_equal plan.dig("answers", old_card.fetch("id")), reviewed.dig("answers", old_card.fetch("id"))
+    assert_equal sources(plan).fetch(old_card.fetch("id")), sources(reviewed).fetch(old_card.fetch("id"))
+    reviewed, portrait_card = answer_target(reviewed, "hard_skills:skill:#{second}:autonomy",
+      text: "Who chooses light modifiers for a portrait session?")
+    assert_includes reviewed.fetch("questions"), portrait_card
+    assert_equal "no_new_information", projection(reviewed).dig("planning", "blocked")
+      .find { |row| row["criterion_id"] == old_criterion }.fetch("reason")
+    # Reviewed evidence about Rails, not the other occupation, justifies a
+    # different follow-up. The original saved answer stays available.
+    deepened = accept(reviewed, [candidate("hard_skills:skill:#{first}:level", "independent", ["Q-1"])])
+    followup = seek_target(deepened, old_criterion)
+    target = projection(followup).dig("planning", "targets").find { |row| row["criterion_id"] == old_criterion }
+    refute_equal old_card.fetch("attempt_key"), target.fetch("attempt_key")
+    assert_equal reviewed.dig("answers", old_card.fetch("id")), deepened.dig("answers", old_card.fetch("id"))
+  end
+
+  def test_legacy_attempt_aliases_are_carried_before_inventory_growth_without_rewriting_predecessor
+    initial = professional_fixture
+    current = Plan.register(initial, declarations: [
+      { "kind" => "skill", "label" => "Rails booking workflow", "source_ids" => ["Q-1"] }
+    ], sources: sources(initial))
+    first = current.fetch("entities").first.fetch("id")
+    criterion = "hard_skills:skill:#{first}:autonomy"
+    current = accept(current, [candidate("hard_skills:skill_inventory", [first], ["Q-1"])])
+    # Reconstruct a valid immutable v1 state and use its actual planner keys
+    # to simulate already-recorded empty rounds without running new code.
+    old = current.reject { |key, _| %w[skill_iteration_version attempt_scope_aliases].include?(key) }
+    loop do
+      batch = projection(old).dig("planning", "targets")
+      refute_empty batch
+      old = old.merge("attempted_keys" => (old.fetch("attempted_keys") + batch.map { |row| row.fetch("attempt_key") }).uniq)
+      break if batch.any? { |row| row.fetch("criterion_id") == criterion }
+    end
+    old_projection = projection(old)
+    old_digest = Legacy.digest(old)
+    assert_equal "no_new_information", old_projection.dig("planning", "blocked").find { |row| row["criterion_id"] == criterion }.fetch("reason")
+    grown = Plan.register(old, declarations: [
+      { "kind" => "skill", "label" => "Portrait lighting", "source_ids" => ["Q-2"] }
+    ], sources: sources(old))
+    refute_empty grown.fetch("attempt_scope_aliases")
+    assert_equal old.fetch("attempted_keys"), grown.fetch("attempted_keys")
+    second = grown.fetch("entities").find { |entity| entity.fetch("id") != first }.fetch("id")
+    reviewed = review_expanded_inventory(grown, [first, second])
+    assert_equal "no_new_information", projection(reviewed).dig("planning", "blocked")
+      .find { |row| row["criterion_id"] == criterion }.fetch("reason")
+    assert_equal old_digest, Legacy.digest(old)
+    assert_equal old_projection, projection(old)
+    refute old.key?("skill_iteration_version")
+    seek_target(reviewed, "hard_skills:skill:#{second}:autonomy")
+  end
+
+  def review_expanded_inventory(plan, ids)
+    answered, card = answer_target(plan, "hard_skills:skill_inventory",
+      text: "Which additional professional skills are part of your work?",
+      options: ["Portrait lighting", "No additional skills"])
+    draft = Plan.inventory_draft(answered, kind: "skill", entity_ids: ids,
+      question_ids: [card.fetch("id")], sources: sources(answered),
+      source_revision: 5, source_digest: DIGEST, revision_digest: "b" * 64)
+    Plan.confirm_inventory(answered, draft: draft, sources: sources(answered),
+      expected_digest: draft.fetch("digest"), actor_id: 7)
+  end
+
   def test_entity_specific_cards_bind_their_own_sources_even_without_provider_citations
     plan = professional_fixture
     plan = Plan.register(plan, declarations: [
