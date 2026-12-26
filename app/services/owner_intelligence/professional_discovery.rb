@@ -257,6 +257,19 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Server-selected current answer batch. The caller never supplies source
+    # IDs for the default workflow; exact reviewed source digests determine
+    # what is still eligible, in stable interview order.
+    def eligible_adaptive_evidence_question_ids!(source_digest:, base_revision:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        eligible_answer_ids(row.payload, adaptive_sources(context, row))
+      end
+    rescue GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Internal historical packet reconstruction for the paid adapter only.
     # Current owner and professional source must still match; never recover
     # across a changed source digest or accept historical browser payloads.
@@ -764,6 +777,22 @@ module OwnerIntelligence
           "digest" => source.fetch("digest") }
       end
       sources
+    end
+
+    def eligible_answer_ids(plan, sources)
+      reviews = plan.fetch("extraction_reviews", {})
+      reviewed_refs = reviews.values.flat_map { |review| Array(review["answer_refs"]) }
+        .map { |ref| ref.values_at("id", "digest") }
+      answers = plan.fetch("answers")
+      plan.fetch("questions").filter_map do |card|
+        id = card.fetch("id")
+        source = sources[id]
+        next unless card["criterion_id"].is_a?(String) && !card["criterion_id"].empty? &&
+          answers.key?(id) && source.is_a?(Hash) && source["active"] == true &&
+          GuidedDiscovery::Quality::SHA.match?(source["digest"].to_s)
+        next if reviewed_refs.include?([id, source.fetch("digest")])
+        id
+      end.first(GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
     end
 
     def authorize!

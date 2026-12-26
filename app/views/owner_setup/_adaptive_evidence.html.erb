@@ -146,23 +146,10 @@
       <%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
     </div>
   <% else %>
-    <%= form_with url: owner_practice_path, method: :get, id: "adaptive-evidence-select-form" do %>
-      <%= hidden_field_tag :workflow, "profile_discovery" %>
-      <%= hidden_field_tag :review, "1" %>
-      <%= hidden_field_tag :evidence_select, "1" %>
-      <fieldset class="border-0 p-0 mb-3">
-        <legend class="h6"><%= t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) %></legend>
-        <div class="d-grid gap-2">
-          <% @discovery_evidence_cards.each do |card| %>
-            <% id = card.fetch("id"); answer = @discovery_answers.fetch(id); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
-            <label class="wa-contextual-choice">
-              <%= check_box_tag "evidence_question_ids[]", id, false, id: "extract-source-#{id}" %>
-              <span class="text-break"><%= card.fetch("text") %><small class="d-block"><%= answer.fetch("selected").map { |key| labels[key] || t("wa_profile_discovery.choices.#{key}") }.join(" · ") %><% if answer["note"].present? %> · <%= answer["note"] %><% end %></small></span>
-            </label>
-          <% end %>
-        </div>
-      </fieldset>
-      <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.evidence.review_selection")), type: "submit", class: "rc-action rc-action--primary" %>
+    <% if @discovery_evidence_state == "reviewed" %>
+      <span class="ws-owner-tag"><%= t("wa_profile_discovery.evidence.reviewed") %></span>
+    <% else %>
+      <p class="rc-notice rc-notice--neutral" role="status" data-evidence-status="no_eligible"><%= t("wa_profile_discovery.evidence.status.no_eligible") %></p>
     <% end %>
   <% end %>
 </section>

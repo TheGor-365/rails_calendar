@@ -465,4 +465,28 @@ class ProfessionalDiscoveryTest < ActiveSupport::TestCase
     assert_equal snapshot.id, row.payload.fetch("source_manifest").sole.fetch("record_id")
     assert_equal snapshot.digest, row.payload.fetch("source_manifest").sole.fetch("digest")
   end
+  test "automatic extraction batches follow answer order and re-enter only changed source digests" do
+    maximum = GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS
+    ids = (1..(maximum + 2)).map { |number| "Q-#{number}" }
+    plan = {
+      "questions" => ids.map { |id| { "id" => id, "criterion_id" => "identity:activities" } },
+      "answers" => ids.to_h { |id| [id, { "selected" => ["O-1"], "note" => "" }] },
+      "extraction_reviews" => { "old-batch" => { "answer_refs" =>
+        ids.first(maximum).map { |id| { "id" => id, "digest" => id == "Q-1" ? "a" * 64 : "b" * 64 } } } }
+    }
+    sources = ids.to_h do |id|
+      [id, { "active" => true, "digest" => id == "Q-1" ? "a" * 64 : "b" * 64 }]
+    end
+
+    selected = @service.send(:eligible_answer_ids, plan, sources)
+    assert_equal ids.drop(maximum), selected
+
+    sources["Q-1"] = sources.fetch("Q-1").merge("digest" => "c" * 64)
+    selected = @service.send(:eligible_answer_ids, plan, sources)
+    assert_equal ["Q-1", *ids.drop(maximum).first(maximum - 1)], selected
+
+    sources["Q-7"] = sources.fetch("Q-7").merge("active" => false)
+    assert_equal ["Q-1", "Q-8"], @service.send(:eligible_answer_ids, plan, sources)
+  end
+
 end

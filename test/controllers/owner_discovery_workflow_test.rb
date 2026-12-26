@@ -553,6 +553,10 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             post apply_owner_discovery_evidence_path, params: review
             assert_redirected_to workflow(review: 1)
           end
+          get workflow(review: 1)
+          assert_response :success
+          assert_select "#adaptive-evidence-extract-form", count: 0
+          assert_select "#adaptive-evidence-apply-form", count: 0
           assert_equal "Photographer", discovery.read.dig("plan", "entities").sole.fetch("label")
           assert_empty row.reload.payload.fetch("entities")
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
@@ -727,11 +731,11 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count"] do
           get workflow(review: 1)
           assert_response :success
-          assert_select "#adaptive-evidence-select-form input[type=checkbox]", count: 2
-          assert_select "#adaptive-evidence-select-form input[type=checkbox][checked]", count: 0
+          assert_select "#adaptive-evidence-select-form", count: 0
+          assert_select "#adaptive-evidence-extract-form input[name='evidence_question_ids[]']", count: 2
           get workflow(review: 1, evidence_select: 1)
           assert_response :success
-          assert_select "#adaptive-evidence-extract-form", count: 0
+          assert_select "#adaptive-evidence-extract-form input[name='evidence_question_ids[]']", count: 2
           get path
           assert_response :success
           assert_select "[data-evidence-source]", count: 2

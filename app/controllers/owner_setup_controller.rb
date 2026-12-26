@@ -486,10 +486,16 @@ class OwnerSetupController < ApplicationController
   end
 
   def evidence_binding
-    ids = evidence_selection
+    explicit = params.key?(:evidence_question_id) || params.key?(:evidence_question_ids)
     revision = discovery_base_revision
     source = params[:source_digest]
-    return unless ids && revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+    return unless revision&.positive? && source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source)
+    ids = if explicit
+      evidence_selection
+    else
+      discovery_service.eligible_adaptive_evidence_question_ids!(source_digest: source, base_revision: revision)
+    end
+    return unless ids.is_a?(Array) && ids.any?
 
     { source_digest: source, base_revision: revision, question_ids: ids }
   end
@@ -504,13 +510,22 @@ class OwnerSetupController < ApplicationController
     @discovery_evidence_cards = @discovery_questions.select do |card|
       card["criterion_id"].present? && @discovery_answers.key?(card.fetch("id"))
     end
-    return unless params.key?(:evidence_question_id) || params.key?(:evidence_question_ids) || params[:evidence_select] == "1"
-
-    ids = evidence_selection
-    unless ids
-      flash.now[:alert] = t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
+    explicit = params.key?(:evidence_question_id) || params.key?(:evidence_question_ids)
+    ids = if explicit
+      evidence_selection
+    else
+      discovery_service.eligible_adaptive_evidence_question_ids!(
+        source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"))
+    end
+    unless ids.is_a?(Array) && ids.any?
+      if explicit
+        flash.now[:alert] = t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
+      end
+      @discovery_evidence_selected = []
+      @discovery_evidence_state = @discovery_evidence_cards.any? ? "reviewed" : "no_eligible"
       return
     end
+
     cards = @discovery_evidence_cards.index_by { |card| card.fetch("id") }
     raise ActiveRecord::RecordNotFound unless ids.all? { |id| cards.key?(id) }
     @discovery_evidence_selected = ids.map { |id| cards.fetch(id) }
