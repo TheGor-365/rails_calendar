@@ -227,22 +227,27 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     refute data.fetch("publication_allowed")
   end
 
-  test "mixed linked skill modes conservatively determine one service eligibility without dropping links" do
+  test "mixed linked skill modes classify each multi-skill service conservatively without dropping links" do
     plan = @plan
     skill_modes = {
       "Direct Rails delivery" => "independent",
       "Conditional design support" => "ai_assisted",
       "Excluded legacy integration" => "excluded"
     }
-    skills = skill_modes.keys.map do |label|
+    skills = skill_modes.map do |label, autonomy|
       plan = register(plan, "skill", label)
-      plan.fetch("entities").find { |row| row.fetch("kind") == "skill" && row.fetch("label") == label }.fetch("id")
-    end
-    plan = register(plan, "service", "Integrated implementation", "Q-2")
-    service = entity(plan, "service")
+      id = plan.fetch("entities").find { |row| row.fetch("kind") == "skill" && row.fetch("label") == label }.fetch("id")
+      [id, autonomy]
+    end.to_h
+    plan = Plan.register(plan, declarations: [
+      { "kind" => "service", "label" => "Conditional integration", "source_ids" => ["Q-2"] },
+      { "kind" => "service", "label" => "Excluded integration", "source_ids" => ["Q-2"] }
+    ], sources: source_map(plan))
+    service_ids = plan.fetch("entities").select { |row| row.fetch("kind") == "service" }
+      .to_h { |row| [row.fetch("label"), row.fetch("id")] }
+    direct, conditional, excluded = skills.keys
     facts = []
-    skill_modes.each_with_index do |(label, autonomy), index|
-      skill = skills.fetch(index)
+    skills.each do |skill, autonomy|
       prefix = "hard_skills:skill:#{skill}:"
       facts.concat([
         fact(prefix + "level", "advanced"),
@@ -255,27 +260,38 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
         fact(prefix + "evidence", "Reviewed sample", "A-1", "supported")
       ])
     end
-    sp = "services:service:#{service}:"
-    facts.concat([
-      fact(sp + "outcome", "Integrated implementation", "Q-2"),
-      fact(sp + "capability_refs", skills, "Q-2"),
-      fact(sp + "scope", "Three linked work areas", "Q-2"),
-      fact(sp + "exclusions", nil, "Q-2", "excluded", "Unrelated work excluded"),
-      fact(sp + "prerequisites", "Access supplied", "Q-2"),
-      fact(sp + "inputs", ["Requirements"], "Q-2"),
-      fact(sp + "deliverables", ["Working change"], "Q-2"),
-      fact(sp + "acceptance", "Agreed checks pass", "Q-2"),
-      fact(sp + "pricing", nil, "Q-2", "quote_only", "After scope review")
-    ])
-    reviewed = accept(plan, facts)
-    data = build(reviewed)
-    offer = data.fetch("services").sole
+    service_links = {
+      "Conditional integration" => [direct, conditional],
+      "Excluded integration" => [direct, excluded]
+    }
+    service_links.each do |label, linked_ids|
+      prefix = "services:service:#{service_ids.fetch(label)}:"
+      facts.concat([
+        fact(prefix + "outcome", label, "Q-2"),
+        fact(prefix + "capability_refs", linked_ids, "Q-2"),
+        fact(prefix + "scope", "Bounded work areas", "Q-2"),
+        fact(prefix + "exclusions", nil, "Q-2", "excluded", "Unrelated work excluded"),
+        fact(prefix + "prerequisites", "Access supplied", "Q-2"),
+        fact(prefix + "inputs", ["Requirements"], "Q-2"),
+        fact(prefix + "deliverables", ["Working change"], "Q-2"),
+        fact(prefix + "acceptance", "Agreed checks pass", "Q-2"),
+        fact(prefix + "pricing", nil, "Q-2", "quote_only", "After scope review")
+      ])
+    end
 
-    assert_equal skills.sort, offer.fetch("linked_skill_ids").sort
-    assert_equal skills.zip(skill_modes.values).to_h, offer.fetch("skill_modes")
-    assert_equal "excluded", offer.fetch("mode")
+    data = build(accept(plan, facts))
+    offers = data.fetch("services").index_by { |row| row.fetch("label") }
+    conditional_offer = offers.fetch("Conditional integration")
+    excluded_offer = offers.fetch("Excluded integration")
+
+    assert_equal [direct, conditional].sort, conditional_offer.fetch("linked_skill_ids").sort
+    assert_equal({ direct => "direct", conditional => "conditional" }, conditional_offer.fetch("skill_modes"))
+    assert_equal "conditional", conditional_offer.fetch("mode")
+
+    assert_equal [direct, excluded].sort, excluded_offer.fetch("linked_skill_ids").sort
+    assert_equal({ direct => "direct", excluded => "excluded" }, excluded_offer.fetch("skill_modes"))
+    assert_equal "excluded", excluded_offer.fetch("mode")
+
     refute data.fetch("publication_allowed")
     assert_equal "private", data.fetch("visibility")
-
-  end
-end
+  endend
