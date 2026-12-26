@@ -855,17 +855,32 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "adaptive discovery summary separates saved answers pending review and confirmed quality" do
+  test "adaptive discovery summary separates saved answers current pending review and confirmed quality" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
-    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
     row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
-    payload = row.payload.deep_dup
-    payload["reviews"] = { "pending-test-candidate" => { "decision" => "pending", "review_sources" => {}, "fact" => nil } }
-    version = row.version + 1
-    digest = GuidedDiscovery::Plan.digest([@profile.id, @owner.id, version, @source, payload])
-    @profile.professional_discovery_revisions.create!(author: @owner, version: version,
-      source_digest: @source, payload: payload, digest: digest)
+    get workflow
+    assert_response :success
+    assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "1 / 2"
+    assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "0"
+    row = @service.save_adaptive_answer!(source_digest: @source, base_revision: row.version, question_id: "Q-2",
+      selected: ["O-1"], note: "Studio only; exclude on-location work")
+    get workflow
+    assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "2 / 2"
+    assert_equal 0.0, @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality", "quality_percent")
+    assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "0"
+
+    candidates = [
+      { "criterion_id" => "identity:activities", "proposed_state" => "confirmed", "value" => ["Portrait photography"], "reason" => nil, "source_ids" => ["Q-1"] },
+      { "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed", "value" => "On-location work", "reason" => nil, "source_ids" => ["Q-2"] }
+    ]
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    accepted = draft.fetch("candidates").find { |candidate| candidate.fetch("criterion_id") == "identity:activities" }
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: { accepted.fetch("id") => "accept" }, confirmation: true)
+    version = row.version
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: version).dig("projection", "quality", "quality_percent")
+    assert_operator quality, :>, 0
 
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
       Net::HTTP.stub(:start, ->(*) { flunk "Summary GET must not call provider" }) do
@@ -876,7 +891,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "2 / 2"
           assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "1"
           assert_select "#wa-discovery-summary [data-discovery-metric=quality] strong",
-            text: ActionController::Base.helpers.number_to_percentage(@service.adaptive_context!(source_digest: @source, base_revision: version).dig("projection", "quality", "quality_percent"), precision: 1, strip_insignificant_zeros: true)
+            text: ActionController::Base.helpers.number_to_percentage(quality, precision: 1, strip_insignificant_zeros: true)
           %w[title answers pending_reviews quality].each do |key|
             assert I18n.exists?("wa_profile_discovery.adaptive.summary.#{key}", lang)
           end
@@ -884,6 +899,23 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         end
       end
     end
+
+    original = row
+    row = @service.save_adaptive_answer!(source_digest: @source, base_revision: version, question_id: "Q-2",
+      selected: ["O-2"], note: "Now available on location")
+    projection = @service.adaptive_context!(source_digest: @source, base_revision: row.version).fetch("projection")
+    assert_equal "stale", projection.fetch("facts").find { |fact| fact.fetch("criterion_id") == "client_fit:exclusions" }.fetch("state")
+    assert_equal quality, projection.dig("quality", "quality_percent")
+    assert_equal 1, original.reload.payload.fetch("reviews").values.count { |review| review.fetch("decision") == "pending" }
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Summary GET must not call provider" }) do
+        get workflow
+        assert_response :success
+        assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "2 / 2"
+        assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "0"
+      end
+    end
+
     delete sign_out_path
     login(make_test_client("guided-summary-client@example.test"))
     get workflow

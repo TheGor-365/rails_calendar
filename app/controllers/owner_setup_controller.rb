@@ -648,7 +648,9 @@ class OwnerSetupController < ApplicationController
       if @discovery["state"] == "stale"
         @discovery_revalidation = service.preview_adaptive_revalidation!(**binding)
       else
-        @discovery_quality = service.adaptive_context!(**binding).fetch("projection").fetch("quality")
+        projection = service.adaptive_context!(**binding).fetch("projection")
+        @discovery_quality = projection.fetch("quality")
+        @discovery_pending_reviews = projection.fetch("facts").count { |fact| fact.fetch("state") == "proposed" }
       end
     end
     @discovery_questions = @discovery.dig("plan", "questions") || []
@@ -656,7 +658,7 @@ class OwnerSetupController < ApplicationController
     @discovery_summary = {
       answered: @discovery_answers.size,
       total: @discovery_questions.size,
-      pending_reviews: @discovery.dig("plan", "reviews").to_h.values.count { |review| review["decision"] == "pending" }
+      pending_reviews: @discovery_pending_reviews || 0
     }
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
     if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page].any? { |key| params.key?(key) }
