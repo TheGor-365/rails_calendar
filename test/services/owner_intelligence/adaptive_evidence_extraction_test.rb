@@ -54,16 +54,29 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end)
   end
 
-  def mock_provider(result, requests, before_response: nil)
-    response = Struct.new(:code, :body).new("200", JSON.generate(
-      status: "completed", id: "response-extraction-fictional",
-      output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(result) }] }],
-      usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
+  def mock_provider(result, requests, before_response: nil, source_dispositions: true)
     http = Object.new
     http.define_singleton_method(:request) do |req|
-      requests << JSON.parse(req.body)
+      payload = JSON.parse(req.body)
+      requests << payload
+      provider_result = result.deep_dup
+      if source_dispositions && !provider_result.key?("source_dispositions")
+        input = JSON.parse(payload.fetch("input").last.fetch("content"))
+        answers = input.fetch("answers")
+        cited = (provider_result.fetch("candidates") + provider_result.fetch("entities"))
+          .flat_map { |row| row.fetch("source_ids") }.uniq
+        provider_result["source_dispositions"] = answers.map do |row|
+          id = row.dig("answer", "id")
+          { "source_id" => id, "disposition" => cited.include?(id) ? "facts_proposed" : "no_material_fact",
+            "reason" => cited.include?(id) ? "Supports a proposed item." : "No additional material fact was identified.",
+            "related_source_ids" => [] }
+        end
+      end
+      response_body = JSON.generate(status: "completed", id: "response-extraction-fictional",
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(provider_result) }] }],
+        usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 })
       before_response&.call
-      response
+      Struct.new(:code, :body).new("200", response_body)
     end
     Extraction.stub(:enabled?, true) do
       Net::HTTP.stub(:start, ->(*_args, **_kwargs, &block) { block.call(http) }) { yield }

@@ -284,8 +284,8 @@ module OwnerIntelligence
       current
     end
 
-    def prepare_basis(basis, contract: :current)
-      include_source_dispositions = contract == :current
+    def prepare_basis(basis, contract: :current, source_dispositions: false)
+      include_source_dispositions = contract == :current || source_dispositions == true
       raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
@@ -391,7 +391,7 @@ module OwnerIntelligence
         old_basis = @discovery.historical_adaptive_extraction_basis!(
           source_digest: binding.fetch("source_digest"), base_revision: old_binding.fetch("base_revision"),
           question_ids: old_binding.fetch("question_ids"))
-        original = prepare_basis(old_basis, contract: old_binding["contract"])
+        original = prepare_basis(old_basis, contract: old_binding["contract"], source_dispositions: old_binding["source_disposition_version"] == SOURCE_DISPOSITION_VERSION)
         unless old_binding == original.fetch(:binding) && entry.request_digest == original.fetch(:fingerprint)
           return { state: "reconciliation_required" }
         end
@@ -469,7 +469,7 @@ module OwnerIntelligence
         !entry.result.key?("proposal") &&
         entry.result["binding"] == original.fetch(:binding) &&
         entry.request_digest == original.fetch(:fingerprint) &&
-        original.fetch(:binding) == current.fetch(:binding).except("contract")
+        original.fetch(:binding) == current.fetch(:binding).except("contract", "source_disposition_version")
     end
 
     # The typed schema constrains each criterion/state/source combination;
@@ -734,7 +734,14 @@ module OwnerIntelligence
         end
       end
       if prepared[:source_disposition_version]
-        unless proposal.is_a?(Hash) && proposal.keys.sort == %w[candidates entities source_dispositions]
+        unless proposal.is_a?(Hash) && (proposal.keys - %w[candidates entities source_dispositions]).empty? &&
+            proposal.key?("candidates") && proposal.key?("entities")
+          raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Invalid source disposition envelope"
+        end
+        base_proposal = proposal.slice("candidates", "entities")
+        result = GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
+          expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: base_proposal)
+        unless proposal.keys.sort == %w[candidates entities source_dispositions]
           raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Invalid source disposition envelope"
         end
         rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
@@ -745,9 +752,6 @@ module OwnerIntelligence
         rescue ArgumentError => error
           raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, error.message
         end
-        base_proposal = proposal.slice("candidates", "entities")
-        result = GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
-          expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: base_proposal)
         body = result.except("digest").merge("source_dispositions" => dispositions)
         body.merge("digest" => GuidedDiscovery::Plan.digest(body))
       else

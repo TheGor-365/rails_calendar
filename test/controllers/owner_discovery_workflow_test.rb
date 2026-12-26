@@ -492,7 +492,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     login(owner)
     path = workflow(review: 1, evidence_question_id: "Q-1")
     args = { source_digest: digest, base_revision: row.version, evidence_question_id: "Q-1" }
-    proposal = { "candidates" => [], "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }] }
+    proposal = { "candidates" => [], "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }],
+      "source_dispositions" => [{ "source_id" => "Q-1", "disposition" => "facts_proposed",
+        "reason" => "Supports the proposed profession.", "related_source_ids" => [] }] }
     provider_response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-extraction",
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
       usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
@@ -536,7 +538,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_select "#adaptive-evidence-apply-form input[name=proposal]", count: 0
           preview = adapter.new(owner: owner, profile: profile).recover!(source_digest: digest, base_revision: row.version, question_ids: ["Q-1"])
           id = preview.fetch("entity_proposals").sole.fetch("id")
-          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1", decisions: { id => "accept" })
+          source_disposition_id = preview.fetch("source_dispositions").sole.fetch("id")
+          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1",
+            decisions: { id => "accept", source_disposition_id => "accept" })
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
             post apply_owner_discovery_evidence_path, params: review.merge(decisions: { "forged" => "accept" })
             assert_response :unprocessable_entity
@@ -704,7 +708,11 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     path = workflow(review: 1, evidence_question_ids: ids)
     args = { source_digest: digest, base_revision: row.version, evidence_question_ids: ids.reverse }
     proposal = { "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }],
-      "candidates" => [{ "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed", "value" => "Exclude events", "reason" => nil, "source_ids" => ["Q-2"] }] }
+      "candidates" => [{ "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed", "value" => "Exclude events", "reason" => nil, "source_ids" => ["Q-2"] }],
+      "source_dispositions" => [
+        { "source_id" => "Q-1", "disposition" => "facts_proposed", "reason" => "Supports the profession identity.", "related_source_ids" => [] },
+        { "source_id" => "Q-2", "disposition" => "facts_proposed", "reason" => "Supports the work exclusion.", "related_source_ids" => [] }
+      ] }
     response = Struct.new(:code, :body).new("200", JSON.generate(status: "completed", id: "synthetic-http-batch",
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.generate(proposal) }] }],
       usage: { cost_in_usd_ticks: 100_000, input_tokens: 100, output_tokens: 50 }))
@@ -763,7 +771,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           preview = adapter.new(owner: owner, profile: profile).recover!(source_digest: digest, base_revision: row.version, question_ids: ids)
           fact = preview.fetch("draft").fetch("candidates").sole.fetch("id")
           entity = preview.fetch("entity_proposals").sole.fetch("id")
-          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1", decisions: { fact => "reject", entity => "accept" })
+          source_decisions = preview.fetch("source_dispositions").to_h { |item| [item.fetch("id"), "accept"] }
+          review = args.merge(expected_digest: preview.fetch("digest"), confirmation: "1",
+            decisions: { fact => "reject", entity => "accept" }.merge(source_decisions))
           assert_no_difference "ProfessionalDiscoveryRevision.count" do
             post apply_owner_discovery_evidence_path, params: review.merge(decisions: { entity => "accept" })
             assert_redirected_to path
