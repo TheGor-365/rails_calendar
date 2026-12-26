@@ -428,9 +428,19 @@ module OwnerIntelligence
             end
           end
           # The same exact saved rows may be recovered after unrelated revision
-          # changes. Validate them under the paid contract that produced them,
-          # not under a later, stricter contract for new requests.
+          # changes. Validate facts/entities under the paid contract that
+          # produced them, then rebind the source ledger to current authorized
+          # answer digests. Never blend fresh answers into the old proposal.
+          selected_dispositions = selected.delete("source_dispositions")
           current = validate!(prepared.merge(source_disposition_version: nil), selected, contract: old_binding["contract"])
+          if selected_dispositions
+            source_rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+            dispositions = GuidedDiscovery::SourceDisposition.prepare(rows: source_rows,
+              candidates: selected.fetch("candidates"), entities: selected.fetch("entities"),
+              dispositions: selected_dispositions, sources: prepared.fetch(:basis).fetch(:sources))
+            body = current.except("digest").merge("source_dispositions" => dispositions)
+            current = body.merge("digest" => GuidedDiscovery::Plan.digest(body))
+          end
         rescue Unavailable, GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
           invalid = true
           next
