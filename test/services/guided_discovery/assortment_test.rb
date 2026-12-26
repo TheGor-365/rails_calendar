@@ -312,6 +312,64 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     refute data.fetch("publication_allowed")
   end
 
+  test "learning levels and conflicting recency cannot promote a skill or linked service" do
+    plan = register(@plan, "skill", "Rails delivery")
+    skill = entity(plan, "skill")
+    prefix = "hard_skills:skill:#{skill}:"
+    sources = source_map(plan, overrides: {
+      "Q-2" => source_map(plan).fetch("Q-2").merge("selected_labels" => ["Not practiced recently"])
+    })
+    base = [
+      fact(prefix + "autonomy", "independent"),
+      fact(prefix + "willingness", "actively_offer"),
+      fact(prefix + "complexity", "Bounded Rails changes"),
+      fact(prefix + "methods", ["Rails and PostgreSQL"]),
+      fact(prefix + "limits", "No infrastructure migration"),
+      fact(prefix + "evidence", "Reviewed project sample", "A-1", "supported")
+    ]
+
+    %w[learning basic].each do |level|
+      reviewed = accept(plan, base + [
+        fact(prefix + "level", level),
+        fact(prefix + "recency", "Current practice")
+      ], sources: sources)
+      row = build(reviewed).fetch("skills").sole
+      assert_equal "evaluate_first", row.fetch("mode"),
+        "#{level} proficiency must not be classified as direct delivery"
+      refute build(reviewed).fetch("publication_allowed")
+    end
+
+    reviewed = accept(plan, base + [
+      fact(prefix + "level", "advanced"),
+      fact(prefix + "recency", "Recent practice")
+    ], sources: sources)
+    reviewed = accept(reviewed, [fact(prefix + "recency", "Not practiced recently", "Q-2")],
+      sources: sources)
+    row = build(reviewed).fetch("skills").sole
+    assert_equal "contradictory", row.dig("facts", "recency", "status")
+    assert_equal "conditional", row.fetch("mode")
+    refute build(reviewed).fetch("publication_allowed")
+
+    service_plan = register(reviewed, "service", "Bounded Rails implementation", "Q-2")
+    service = entity(service_plan, "service")
+    sp = "services:service:#{service}:"
+    service_plan = accept(service_plan, [
+      fact(sp + "outcome", "Bounded implementation", "Q-2"),
+      fact(sp + "capability_refs", [skill], "Q-2"),
+      fact(sp + "scope", "One bounded change", "Q-2"),
+      fact(sp + "exclusions", nil, "Q-2", "excluded", "No infrastructure migration"),
+      fact(sp + "prerequisites", "Repository access", "Q-2"),
+      fact(sp + "inputs", ["Acceptance criteria"], "Q-2"),
+      fact(sp + "deliverables", ["Reviewed code change"], "Q-2"),
+      fact(sp + "acceptance", "Agreed tests pass", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After scope review")
+    ], sources: sources)
+    offer = build(service_plan).fetch("services").sole
+    assert_equal "conditional", offer.fetch("mode")
+    assert_equal({ skill => "conditional" }, offer.fetch("skill_modes"))
+    refute build(service_plan).fetch("publication_allowed")
+  end
+
   test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio portrait session", "Q-2")
