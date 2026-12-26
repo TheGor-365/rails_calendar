@@ -72,9 +72,9 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
     result = GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates,
       entities: entities, dispositions: decisions, sources: sources)
 
-    assert_equal "conflict", result[1].fetch("state")
+    assert_equal "conflict", result[1].fetch("disposition")
     assert_equal ["Q-1"], result[1].fetch("related_source_refs").map { |ref| ref.fetch("id") }
-    assert_equal "excluded", result[2].fetch("state")
+    assert_equal "excluded", result[2].fetch("disposition")
     assert_empty result[2].fetch("related_source_refs")
   end
 
