@@ -876,7 +876,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "2 / 2"
           assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "1"
           assert_select "#wa-discovery-summary [data-discovery-metric=quality] strong",
-            text: number_to_percentage(@service.adaptive_context!(source_digest: @source, base_revision: version).dig("projection", "quality", "quality_percent"), precision: 1, strip_insignificant_zeros: true)
+            text: ActionController::Base.helpers.number_to_percentage(@service.adaptive_context!(source_digest: @source, base_revision: version).dig("projection", "quality", "quality_percent"), precision: 1, strip_insignificant_zeros: true)
           %w[title answers pending_reviews quality].each do |key|
             assert I18n.exists?("wa_profile_discovery.summary.#{key}", lang)
           end
