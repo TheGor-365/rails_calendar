@@ -131,6 +131,28 @@
       <span class="ws-owner-tag"><%= t("wa_profile_discovery.evidence.reviewed") %></span>
     <% elsif %w[reviewed_overlap pending_overlap].include?(@discovery_evidence_state) %>
       <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.evidence.overlap") %></p>
+      <details class="mt-2" data-evidence-overlap-recovery>
+        <summary><%= t("wa_profile_discovery.evidence.select_subset") %></summary>
+        <p class="small text-muted mt-2"><%= t("wa_profile_discovery.evidence.select_subset_hint") %></p>
+        <%= form_with url: owner_practice_path, method: :get, id: "adaptive-evidence-subset-form" do %>
+          <%= hidden_field_tag :workflow, "profile_discovery" %>
+          <%= hidden_field_tag :review, "1" %>
+          <%= hidden_field_tag :evidence_select, "1" %>
+          <fieldset class="border-0 p-0 mb-3">
+            <legend class="h6"><%= t("wa_profile_discovery.evidence.select_answers", count: GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS) %></legend>
+            <div class="d-grid gap-2">
+              <% @discovery_evidence_selected.each do |card| %>
+                <% id = card.fetch("id"); answer = @discovery_answers.fetch(id); labels = card.fetch("options").to_h { |choice| [choice.fetch("id"), choice.fetch("label")] } %>
+                <label class="wa-contextual-choice">
+                  <%= check_box_tag "evidence_question_ids[]", id, false, id: "extract-subset-#{id}" %>
+                  <span class="text-break"><%= card.fetch("text") %><small class="d-block"><%= answer.fetch("selected").map { |key| labels[key] || t("wa_profile_discovery.choices.#{key}") }.join(" · ") %><% if answer["note"].present? %> · <%= answer["note"] %><% end %></small></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+          <%= button_tag rc_icon_label("filter", t("wa_profile_discovery.evidence.select_subset")), type: "submit", class: "rc-action rc-action--secondary" %>
+        <% end %>
+      </details>
     <% else %>
       <% status = @discovery_evidence_state %>
       <% known = %w[invalid_result reserved uncertain blocked cancelled historical reconciliation_required stale provider_off] %>

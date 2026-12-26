@@ -63,6 +63,21 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
     end
   end
 
+  def test_projects_conflict_and_exclusion_as_explicit_non_fact_states
+    decisions = [
+      dispositions.first,
+      { "source_id" => "Q-2", "disposition" => "conflict", "reason" => "Contradicts the first source.", "related_source_ids" => ["Q-1"] },
+      { "source_id" => "Q-3", "disposition" => "excluded", "reason" => "Owner does not want this source used.", "related_source_ids" => [] }
+    ]
+    result = GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates,
+      entities: entities, dispositions: decisions, sources: sources)
+
+    assert_equal "conflict", result[1].fetch("state")
+    assert_equal ["Q-1"], result[1].fetch("related_source_refs").map { |ref| ref.fetch("id") }
+    assert_equal "excluded", result[2].fetch("state")
+    assert_empty result[2].fetch("related_source_refs")
+  end
+
   def test_duplicate_and_conflict_relations_must_point_to_a_facts_proposed_source
     invalid = dispositions.map { |row| row.merge("related_source_ids" => row["source_id"] == "Q-2" ? ["Q-3"] : row["related_source_ids"]) }
     assert_raises(ArgumentError) do
