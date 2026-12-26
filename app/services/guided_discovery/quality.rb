@@ -108,12 +108,17 @@ module GuidedDiscovery
     def assess(check)
       rows = @facts.fetch(check.fetch("id"), []).uniq
       return outcome("missing") if rows.empty?
-      # Conflicting declarations are never resolved by arrival order or AI confidence.
-      return outcome("contradictory") if rows.map { |r| [r["state"], r["value"], r["reason"]] }.uniq.size > 1
-      results = rows.map { |row| assess_fact(check, row) }
-      valid = results.select { |r| %w[satisfied not_applicable].include?(r["status"]) }
-      return outcome(valid.first.fetch("status"), valid.flat_map { |r| r.fetch("source_ids") }.uniq.sort, valid.first.fetch("evidence_state")) unless valid.empty?
-      results.min_by { |r| r.fetch("status") }
+      # A stale declaration has already lost its source authority. It must
+      # neither satisfy a criterion nor conflict with a fresh reviewed fact.
+      # Conflicting current declarations remain blocking and order-independent.
+      results = rows.map { |row| [row, assess_fact(check, row)] }
+      current = results.reject { |_, result| result.fetch("status") == "stale" }
+      return outcome("stale") if current.empty?
+      return outcome("contradictory") if current.map { |row, _| [row["state"], row["value"], row["reason"]] }.uniq.size > 1
+      evaluated = current.map(&:last)
+      valid = evaluated.select { |result| %w[satisfied not_applicable].include?(result["status"]) }
+      return outcome(valid.first.fetch("status"), valid.flat_map { |result| result.fetch("source_ids") }.uniq.sort, valid.first.fetch("evidence_state")) unless valid.empty?
+      evaluated.min_by { |result| result.fetch("status") }
     end
 
     def assess_fact(check, row)

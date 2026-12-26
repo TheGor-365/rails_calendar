@@ -53,6 +53,15 @@ class GuidedDiscoveryQualityTest < Minitest::Test
     row = fact("identity:activities", ["Developer"])
     assert_equal "contradictory", status(evaluate([row, fact("identity:activities", ["Photographer"])]), "identity:activities")
     assert_equal "stale", status(evaluate([row], sources: {}), "identity:activities")
+    assert_equal "satisfied", status(evaluate([
+      row.merge("state" => "stale"),
+      fact("identity:activities", ["Developer"], refs: ["review"])
+    ]), "identity:activities")
+    assert_equal "contradictory", status(evaluate([
+      row.merge("state" => "stale"),
+      fact("identity:activities", ["Developer"], refs: ["review"]),
+      fact("identity:activities", ["Photographer"], refs: ["review"])
+    ]), "identity:activities")
     assert_equal "proposed", status(evaluate([row.merge("state" => "proposed")]), "identity:activities")
     assert_equal "unbound", status(evaluate([row.merge("source_refs" => [])]), "identity:activities")
     assert_equal "unconfirmed", status(evaluate([fact("identity:activities", ["Developer"], refs: ["artifact"])]), "identity:activities")
