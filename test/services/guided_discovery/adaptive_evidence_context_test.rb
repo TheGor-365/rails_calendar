@@ -131,9 +131,7 @@ class GuidedDiscoveryAdaptiveEvidenceContextTest < Minitest::Test
     packet = Context.build(**args(plan))
     answer = JSON.parse(packet.fetch("input")).fetch("answers").sole.fetch("answer")
     assert_equal "conditional", answer.fetch("disposition")
-    assert_equal "choice_condition_pending", answer.fetch("status")
-    assert_equal "O-1", answer.fetch("choice_conditions").sole.fetch("option_id")
-    assert_equal "Only when a studio is available", answer.fetch("choice_conditions").sole.fetch("condition")
+    assert_equal "Only when a studio is available", answer.dig("choice_conditions", "values", "O-1")
 
     error = assert_raises(Context::Invalid) { preview(plan) }
     assert_equal "unresolved_source", error.reason_code

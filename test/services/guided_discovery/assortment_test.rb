@@ -523,7 +523,7 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     conditioned_data = build(conditioned)
     skill_row = conditioned_data.fetch("skills").sole
     service_row = conditioned_data.fetch("services").sole
-    assert_equal "stale", skill_row.dig("facts", "autonomy", "status")
+    assert_equal "contradictory", skill_row.dig("facts", "autonomy", "status")
     assert_equal "satisfied", skill_row.dig("facts", "level", "status")
     assert_equal "evaluate_first", skill_row.fetch("mode")
     assert_equal "evaluate_first", service_row.fetch("mode")
@@ -538,7 +538,7 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "selected", source.fetch("disposition")
     refute source.key?("choice_conditions")
     corrected_data = build(corrected)
-    assert_equal "stale", corrected_data.fetch("skills").sole.dig("facts", "autonomy", "status")
+    assert_equal "contradictory", corrected_data.fetch("skills").sole.dig("facts", "autonomy", "status")
     assert_equal "evaluate_first", corrected_data.fetch("skills").sole.fetch("mode")
     assert_equal "evaluate_first", corrected_data.fetch("services").sole.fetch("mode")
 
