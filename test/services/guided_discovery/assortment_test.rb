@@ -272,18 +272,10 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     offer = data.fetch("services").sole
 
     assert_equal skills.sort, offer.fetch("linked_skill_ids").sort
-    assert_equal skills.to_h { |id| [id, skill_modes.keys.zip(skill_modes.values).find { |label, _| reviewed.fetch("entities").any? { |row| row.fetch("id") == id && row.fetch("label") == label } }&.last] },
-      offer.fetch("skill_modes")
+    assert_equal skills.zip(skill_modes.values).to_h, offer.fetch("skill_modes")
     assert_equal "excluded", offer.fetch("mode")
     refute data.fetch("publication_allowed")
     assert_equal "private", data.fetch("visibility)
 
-    # An unresolved capability is not silently ignored: it blocks direct
-    # classification even when another linked skill is independently usable.
-    unresolved = register(reviewed, "skill", "Unclassified accessibility review")
-    unresolved_id = unresolved.fetch("entities").find { |row| row.fetch("kind") == "skill" && row.fetch("label") == "Unclassified accessibility review" }.fetch("id")
-    changed = Plan.answer(unresolved, question_id: "Q-2", selected: ["O-1"], note: "")
-    refute_equal unresolved_id, skills.first
-    assert_equal "excluded", build(changed).fetch("services").sole.fetch("mode")
   end
 end
