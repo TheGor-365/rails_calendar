@@ -542,8 +542,12 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
           const field = inner.querySelector("textarea").getBoundingClientRect();
           const style = getComputedStyle(inner);
           const custom = document.querySelector("label:has(#discovery-custom) .rc-action-label");
+          const summary = document.querySelector("#wa-discovery-summary");
+          const metrics = [...(summary?.querySelectorAll("[data-discovery-metric]") || [])];
           const rows = [...document.querySelectorAll("#wa-discovery-quality > .ws-owner-progress-top, #wa-profile-discovery > .ws-owner-progress-top")];
-          return rows.length >= 3 && rows.every(row => row.scrollWidth <= row.clientWidth + 1 &&
+          return metrics.length === 3 && metrics.every(metric => metric.scrollWidth <= metric.clientWidth + 1 &&
+            [...metric.children].every(el => el.scrollWidth <= el.clientWidth + 1)) &&
+            rows.length >= 2 && rows.every(row => row.scrollWidth <= row.clientWidth + 1 &&
             [...row.children].every(el => getComputedStyle(el).whiteSpace === "nowrap" || el.tagName === "STRONG")) &&
             custom && getComputedStyle(custom).whiteSpace === "nowrap" &&
             custom.getBoundingClientRect().width <= custom.closest("label").clientWidth &&
