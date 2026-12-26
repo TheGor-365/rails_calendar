@@ -17,7 +17,7 @@ module GuidedDiscovery
       ids = source_rows.keys
       raise ArgumentError, "Invalid source rows" unless rows.size == source_rows.size && ids.all? { |id| id.is_a?(String) }
       raise ArgumentError, "Missing current source binding" unless (ids - sources.keys).empty? &&
-        ids.all? { |id| sources.fetch(id)["active"] == true && /\\A[0-9a-f]{64}\\z/.match?(sources.fetch(id)["digest"].to_s) }
+        ids.all? { |id| sources.fetch(id)["active"] == true && /\A[0-9a-f]{64}\z/.match?(sources.fetch(id)["digest"].to_s) }
       referenced = (candidates + entities).flat_map { |row| row.fetch("source_ids") }.uniq
       raise ArgumentError, "Candidate source outside packet" unless (referenced - ids).empty?
 
