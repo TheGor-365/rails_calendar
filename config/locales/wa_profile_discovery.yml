@@ -296,6 +296,18 @@ ru:
       incomplete: "Данные неполные"
       review_required: "Требуется проверка"
       rubrics_title: "Рубрики качества"
+      next_step:
+        title: "Следующее действие"
+        no_new_information: "Новый раунд приостановлен: предыдущие попытки не дали новых сведений. Проверьте незакрытые критерии и уточните актуальные ответы."
+        prerequisites: "Новый раунд приостановлен: сначала нужно уточнить данные, от которых зависят остальные критерии."
+        no_eligible: "Нет доступного следующего вопроса. Проверьте незакрытые критерии."
+        review_required: "Данные готовы к ручной проверке. Профиль ещё не утверждён."
+        actions:
+          ask: "Уточнить данные"
+          resolve_conflict: "Разрешить противоречие или обновить источник"
+          review_candidate: "Проверить предложение"
+          request_evidence: "Уточнить доказательства"
+          clarify: "Уточнить нерешённое"
       summary:
         title: "Состояние профиля"
         answers: "Сохранено ответов"
@@ -651,6 +663,18 @@ en:
       incomplete: "Data incomplete"
       review_required: "Review required"
       rubrics_title: "Quality rubrics"
+      next_step:
+        title: "Next action"
+        no_new_information: "New round paused: previous attempts yielded no new information. Review outstanding criteria and update current answers."
+        prerequisites: "New round paused: clarify prerequisite data before dependent criteria."
+        no_eligible: "No next question is available. Review outstanding criteria."
+        review_required: "Data is ready for manual review. The profile is not yet approved."
+        actions:
+          ask: "Clarify information"
+          resolve_conflict: "Resolve conflict or update source"
+          review_candidate: "Review proposal"
+          request_evidence: "Clarify evidence"
+          clarify: "Clarify unresolved information"
       summary:
         title: "Profile status"
         answers: "Saved answers"
@@ -1006,6 +1030,18 @@ hy:
       incomplete: "Տվյալները թերի են"
       review_required: "Անհրաժեշտ է վերանայում"
       rubrics_title: "Որակի բաժիններ"
+      next_step:
+        title: "Հաջորդ գործողությունը"
+        no_new_information: "Նոր փուլը դադարեցված է․ նախորդ փորձերը նոր տեղեկություն չեն տվել։ Ստուգեք չփակված չափանիշները և ճշտեք գործող պատասխանները։"
+        prerequisites: "Նոր փուլը դադարեցված է․ նախ ճշտեք այն տվյալները, որոնցից կախված են մյուս չափանիշները։"
+        no_eligible: "Հաջորդ հարց հասանելի չէ։ Ստուգեք չփակված չափանիշները։"
+        review_required: "Տվյալները պատրաստ են ձեռքով ստուգման։ Պրոֆիլը դեռ հաստատված չէ։"
+        actions:
+          ask: "Ճշտել տվյալները"
+          resolve_conflict: "Լուծել հակասությունը կամ թարմացնել աղբյուրը"
+          review_candidate: "Ստուգել առաջարկը"
+          request_evidence: "Ճշտել ապացույցները"
+          clarify: "Ճշտել չլուծված հարցը"
       summary:
         title: "Պրոֆիլի վիճակ"
         answers: "Պահված պատասխաններ"
@@ -1361,6 +1397,18 @@ es:
       incomplete: "Datos incompletos"
       review_required: "Revisión necesaria"
       rubrics_title: "Áreas de calidad"
+      next_step:
+        title: "Siguiente acción"
+        no_new_information: "Nueva ronda en pausa: los intentos anteriores no aportaron información nueva. Revisa los criterios pendientes y actualiza las respuestas actuales."
+        prerequisites: "Nueva ronda en pausa: aclara los datos previos necesarios para los criterios dependientes."
+        no_eligible: "No hay una siguiente pregunta disponible. Revisa los criterios pendientes."
+        review_required: "Los datos están listos para revisión manual. El perfil aún no está aprobado."
+        actions:
+          ask: "Aclarar información"
+          resolve_conflict: "Resolver contradicción o actualizar fuente"
+          review_candidate: "Revisar propuesta"
+          request_evidence: "Aclarar evidencias"
+          clarify: "Aclarar información pendiente"
       summary:
         title: "Estado del perfil"
         answers: "Respuestas guardadas"

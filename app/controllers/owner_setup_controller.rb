@@ -1,4 +1,6 @@
 class OwnerSetupController < ApplicationController
+  DISCOVERY_QUALITY_PAGE_SIZE = 20
+
   before_action :require_owner!
   before_action :set_professional_profile
 
@@ -650,6 +652,16 @@ class OwnerSetupController < ApplicationController
       else
         projection = service.adaptive_context!(**binding).fetch("projection")
         @discovery_quality = projection.fetch("quality")
+        @discovery_planning = projection.fetch("planning")
+        @discovery_next_target = @discovery_planning.fetch("targets").first
+        if @discovery_next_target
+          rubric = @discovery_next_target.fetch("rubric")
+          criterion = @discovery_next_target.fetch("criterion_id")
+          checks = @discovery_quality.fetch("checks").select { |check| check.fetch("rubric") == rubric }
+          @discovery_next_target_page = checks.index { |check| check.fetch("id") == criterion } / DISCOVERY_QUALITY_PAGE_SIZE + 1
+          parts = criterion.split(":")
+          @discovery_next_target_entity = projection.fetch("entities").find { |entity| entity.fetch("id") == parts[2] } if parts.size == 4
+        end
         @discovery_pending_reviews = projection.fetch("facts").count { |fact| fact.fetch("state") == "proposed" }
       end
     end
@@ -937,7 +949,7 @@ class OwnerSetupController < ApplicationController
     page = params.fetch(:quality_page, "1")
     raise ActiveRecord::RecordNotFound unless page.is_a?(String) && page.match?(/\A[1-9][0-9]{0,8}\z/)
     page = page.to_i
-    page_size = 20
+    page_size = DISCOVERY_QUALITY_PAGE_SIZE
     pages = [(checks.size + page_size - 1) / page_size, 1].max
     raise ActiveRecord::RecordNotFound if page > pages
     @discovery_quality_rubric = rubric

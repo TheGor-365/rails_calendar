@@ -922,6 +922,105 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     assert_redirected_to sign_in_path
   end
 
+  test "adaptive next action routes to the canonical criterion and pauses without repeating empty rounds" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    get workflow
+    assert_response :success
+    assert_select "#contextual-decision-form", count: 1
+    assert_select "#wa-discovery-next-action", count: 0
+    row = @service.save_adaptive_answer!(source_digest: @source, base_revision: row.version,
+      question_id: "Q-2", selected: ["O-1"], note: "Studio only; exclude on-location work")
+    projection = @service.adaptive_context!(source_digest: @source, base_revision: row.version).fetch("projection")
+    target = projection.dig("planning", "targets", 0)
+    assert_equal "identity:professions", target.fetch("criterion_id")
+    target_path = workflow(quality_rubric: target.fetch("rubric"), quality_page: 1)
+    counts = ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ActivityEvent.count", "DomainOutboxEvent.count"]
+    assert_no_difference counts do
+      Net::HTTP.stub(:start, ->(*) { flunk "Planning GET must not call provider" }) do
+        OwnerIntelligence::Grok.stub(:enabled?, false) do
+          OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, false) do
+            %w[ru en hy es].each do |lang|
+              post language_path, params: { locale: lang, return_to: workflow }
+              get workflow
+              assert_response :success
+              assert_select "#wa-discovery-next-action[data-planning-state=next_action] a[data-next-criterion=?][data-next-action=?][href=?]",
+                target.fetch("criterion_id"), target.fetch("action"), target_path
+              assert_select "#wa-discovery-next-action .wa-record-row__title", text: "#{I18n.t("wa_profile_discovery.adaptive.next_step.actions.ask", locale: lang)} · #{I18n.t("wa_profile_discovery.quality_details.fields.professions", locale: lang)}"
+              assert_select "#wa-discovery-next-action [role=status]", text: I18n.t("wa_profile_discovery.provider_off", locale: lang)
+              assert_select "#profile-discovery-generate-form", count: 0
+              get target_path
+              assert_response :success
+              assert_select "[data-quality-criterion=?]", target.fetch("criterion_id")
+              assert_select "#wa-discovery-next-action", count: 0
+              get workflow(question_id: "Q-1")
+              assert_select "#contextual-decision-form", count: 1
+              assert_select "#wa-discovery-next-action", count: 0
+            end
+          end
+        end
+      end
+    end
+
+    # Persist exact server-selected no-information batches through the same
+    # append command used by settled empty provider output, never arbitrary keys.
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      projection.fetch("quality").fetch("checks").size.times do
+        break if projection.dig("planning", "state") == "paused_no_progress"
+        assert_equal "next_action", projection.dig("planning", "state")
+        row = @service.append_adaptive_round!(source_digest: @source, base_revision: row.version, proposal: { "questions" => [] })
+        projection = @service.adaptive_context!(source_digest: @source, base_revision: row.version).fetch("projection")
+      end
+    end
+    assert_equal "paused_no_progress", projection.dig("planning", "state")
+    assert_operator projection.dig("planning", "remaining_gaps"), :>, 0
+    refute projection.dig("quality", "data_complete")
+    assert_equal 2, row.payload.fetch("answers").size
+    assert_no_difference counts do
+      Net::HTTP.stub(:start, ->(*) { flunk "Pause GET must not call provider" }) do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: workflow }
+          get workflow
+          assert_response :success
+          assert_select "#wa-discovery-next-action[data-planning-state=paused_no_progress] [role=status]",
+            text: I18n.t("wa_profile_discovery.adaptive.next_step.no_new_information", locale: lang)
+          assert_select "#wa-discovery-next-action a[href=?]", workflow(review: 1)
+          assert_select "#profile-discovery-generate-form", count: 0
+          refute_includes response.body, "translation missing"
+        end
+      end
+    end
+
+    # A genuinely new reviewed/proposed fact reopens only material planning,
+    # instead of looping identical empty rounds or treating pause as approval.
+    candidates = [
+      { "criterion_id" => "identity:activities", "proposed_state" => "confirmed", "value" => ["Portrait photography"], "reason" => nil, "source_ids" => ["Q-1"] },
+      { "criterion_id" => "client_fit:exclusions", "proposed_state" => "confirmed", "value" => "On-location work", "reason" => nil, "source_ids" => ["Q-2"] }
+    ]
+    draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+    accepted = draft.fetch("candidates").find { |candidate| candidate.fetch("criterion_id") == "identity:activities" }
+    row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: { accepted.fetch("id") => "accept" }, confirmation: true)
+    fresh = @service.adaptive_context!(source_digest: @source, base_revision: row.version).fetch("projection")
+    assert_equal "next_action", fresh.dig("planning", "state")
+    target = fresh.dig("planning", "targets", 0)
+    assert_equal "client_fit:exclusions", target.fetch("criterion_id")
+    assert_equal "review_candidate", target.fetch("action")
+    assert_no_difference counts do
+      Net::HTTP.stub(:start, ->(*) { flunk "Resumed GET must not call provider" }) do
+        get workflow
+        assert_response :success
+        assert_select "#wa-discovery-next-action[data-planning-state=next_action] a[data-next-action=review_candidate][data-next-criterion=?]", target.fetch("criterion_id")
+        assert_select "#wa-discovery-next-action[data-planning-state=paused_no_progress]", count: 0
+      end
+    end
+    delete sign_out_path
+    login(make_test_client("guided-next-action-client@example.test"))
+    get workflow
+    assert_redirected_to sign_in_path
+  end
+
   test "profession association is an actual owner-private localized quality gap, not inferred from identities" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

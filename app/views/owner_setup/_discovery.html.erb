@@ -55,6 +55,35 @@
   <% elsif @discovery_quality_rubric %>
     <%= render "owner_setup/adaptive_quality" %>
   <% else %>
+  <% if @discovery_planning && !@discovery_question && !@discovery.dig("progress", "next_question_id") && !@discovery_inventory_group && !@discovery_evidence_selected.present? %>
+    <div class="mb-3" id="wa-discovery-next-action" data-planning-state="<%= @discovery_planning.fetch("state") %>">
+      <% if @discovery_planning.fetch("state") == "next_action" %>
+        <% target = @discovery_next_target %>
+        <p class="rc-hint mb-1"><%= t("wa_profile_discovery.adaptive.next_step.title") %></p>
+        <%= link_to owner_practice_path(workflow: "profile_discovery", quality_rubric: target.fetch("rubric"), quality_page: @discovery_next_target_page),
+              class: "wa-record-row", data: { next_criterion: target.fetch("criterion_id"), next_action: target.fetch("action") } do %>
+          <span class="wa-record-row__icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+          <span class="wa-record-row__title text-break text-wrap"><%= t("wa_profile_discovery.adaptive.next_step.actions.#{target.fetch("action")}") %> · <%= t("wa_profile_discovery.quality_details.fields.#{target.fetch("field")}") %><% if @discovery_next_target_entity %> · <%= @discovery_next_target_entity.fetch("label") %><% end %></span>
+          <i class="bi bi-chevron-right wa-record-row__arrow" aria-hidden="true"></i>
+        <% end %>
+        <% unless @discovery_generate_available || @discovery_recoverable %>
+          <p class="rc-notice rc-notice--neutral mt-2 mb-0" role="status"><%= t(@discovery_generation_status_key) %></p>
+        <% end %>
+      <% elsif @discovery_planning.fetch("state") == "paused_no_progress" %>
+        <% reasons = @discovery_planning.fetch("blocked").map { |row| row.fetch("reason") } %>
+        <% reason = reasons.include?("no_new_information") ? "no_new_information" : (reasons.include?("prerequisites") ? "prerequisites" : "no_eligible") %>
+        <p class="rc-notice rc-notice--neutral mb-2" role="status"><%= t("wa_profile_discovery.adaptive.next_step.#{reason}") %></p>
+        <% if @discovery_answers.any? && params[:review] != "1" %>
+          <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+        <% end %>
+      <% elsif @discovery_planning.fetch("state") == "review_required" %>
+        <p class="rc-notice rc-notice--neutral mb-2" role="status"><%= t("wa_profile_discovery.adaptive.next_step.review_required") %></p>
+        <% if @discovery_answers.any? && params[:review] != "1" %>
+          <%= link_to rc_icon_label("clipboard-check", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
   <% if @discovery["state"] == "stale" %>
     <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.changed") %></p>
     <% if @discovery_revalidation %>

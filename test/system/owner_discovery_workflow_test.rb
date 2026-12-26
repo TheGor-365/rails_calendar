@@ -467,6 +467,35 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_selector "[role=progressbar][aria-valuenow='1']"
   end
 
+  test "adaptive next-action record fits desktop and narrow mobile and opens the correct quality criterion" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    visit owner_practice_path(workflow: "profile_discovery")
+    selector = "#wa-discovery-next-action[data-planning-state=next_action] a[data-next-criterion='identity:professions']"
+    [1280, 390, 320].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector selector, count: 1
+      assert page.evaluate_script(<<~JS), "next action geometry at #{width}px"
+        (() => {
+          const row = document.querySelector("#wa-discovery-next-action .wa-record-row");
+          const title = row.querySelector(".wa-record-row__title");
+          const rect = row.getBoundingClientRect();
+          return row.scrollWidth <= row.clientWidth + 1 && title.scrollWidth <= title.clientWidth + 1 &&
+            rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      assert_selector ".rc-mobile-dock--owner", count: 1 if width < 768
+    end
+    find(selector).click
+    assert_selector "#wa-quality-drilldown [data-quality-criterion='identity:professions']"
+    assert_no_selector "#wa-discovery-next-action"
+    assert_equal row.version, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
   test "typed service capability refs render as multi-select and preserve per-choice state" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1,
