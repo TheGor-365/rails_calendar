@@ -279,7 +279,9 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
       ])
     end
 
-    data = build(accept(plan, facts))
+    reviewed = accept(plan, facts.first(GuidedDiscovery::EvidenceReview::MAX_BATCH))
+    reviewed = accept(reviewed, facts.drop(GuidedDiscovery::EvidenceReview::MAX_BATCH))
+    data = build(reviewed)
     offers = data.fetch("services").index_by { |row| row.fetch("label") }
     conditional_offer = offers.fetch("Conditional integration")
     excluded_offer = offers.fetch("Excluded integration")
