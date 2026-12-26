@@ -188,3 +188,12 @@ The 2026-12-24 consolidation, backup/restore, actual-data rehearsal, deployment 
 - Added server-side eligibility from current active answer-source digests minus exact reviewed answer refs. Stable interview order, bounded by `AdaptiveEvidenceContext::MAX_ANSWERS`; after source dispositions are reviewed, the next batch appears automatically. A changed answer digest becomes eligible again; inactive/non-answer sources are excluded. Default UI no longer asks the owner to reselect checkboxes. Exact legacy ID links remain accepted. Inventory-group navigation remains visible alongside automatic evidence batching; inventory/question/commercial routes do not trigger provider work.
 - No provider call is triggered by GET or automatic selection. Paid extraction remains an explicit user action with existing consent/ledger controls. No local install, visual screenshot acceptance, Q-14 positive client-role proof, live provider semantic test, production change or publication was performed.
 - NEXT: add safe exact-subset recovery UX for partial-overlap historical batches and positive conflict/exclusion source-disposition tests; then proceed to remaining S04 semantic/provider acceptance only with explicit paid consent.
+
+## 2026-12-26 — S04 exact-subset recovery and disposition regression CODE + CI PASS
+
+- Exact functional SHA `529bdec120e8a1d9510ec0aebab910cb22224ce8`.
+- Recovery coverage: `pending_overlap`, `reviewed_overlap`, exact unchanged subset recovery, stale source rejection, invalid recovery digest rejection, historical provider-free recovery, no additional spend/quota/revision during recovery, idempotent application and preservation of original paid result.
+- Source disposition coverage: complete exact source coverage, positive `conflict` and `excluded` projections, relation constraints and candidate citation restrictions.
+- Rails CI `51985526570`: test, `postgres18-upgrade-from-deployed`, `postgres18-schema` all SUCCESS. Security Audit `51985526588`: `ruby-gem-audit`, `javascript-audit`, `static-analysis` all SUCCESS. Six jobs total, zero reported failures.
+- S04 bounded recovery/disposition CODE+CI closed. Real provider semantic validation, paid consent, authenticated owner/client acceptance, local installation, production mutation and publication remain unverified. Do not infer them from CI.
+- NEXT moves to the existing residual Q-14 positive authenticated client projection. Release cursor remains independent and unchanged.
