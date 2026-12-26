@@ -275,7 +275,7 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal skills.zip(skill_modes.values).to_h, offer.fetch("skill_modes")
     assert_equal "excluded", offer.fetch("mode")
     refute data.fetch("publication_allowed")
-    assert_equal "private", data.fetch("visibility)
+    assert_equal "private", data.fetch("visibility")
 
   end
 end
