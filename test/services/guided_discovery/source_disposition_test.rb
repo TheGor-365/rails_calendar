@@ -13,6 +13,11 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
 
   def candidates = [{ "source_ids" => ["Q-1"] }]
   def entities = [{ "source_ids" => ["Q-1"] }]
+  def sources
+    { "Q-1" => { "digest" => "a" * 64, "active" => true },
+      "Q-2" => { "digest" => "b" * 64, "active" => true },
+      "Q-3" => { "digest" => "c" * 64, "active" => true } }
+  end
 
   def dispositions
     [
@@ -24,7 +29,7 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
 
   def test_projects_complete_exact_coverage_with_immutable_source_refs_and_pending_owner_review
     result = GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates,
-      entities: entities, dispositions: dispositions)
+      entities: entities, dispositions: dispositions, sources: sources)
     assert_equal %w[Q-1 Q-2 Q-3], result.map { |row| row.dig("source_ref", "id") }
     assert_equal "proposed", result.first.fetch("state")
     assert_equal "a" * 64, result.first.dig("source_ref", "digest")
@@ -42,7 +47,7 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
     invalid.each do |rows_with_dispositions|
       assert_raises(ArgumentError) do
         GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates,
-          entities: entities, dispositions: rows_with_dispositions)
+          entities: entities, dispositions: rows_with_dispositions, sources: sources)
       end
     end
   end
@@ -50,29 +55,29 @@ class GuidedDiscoverySourceDispositionTest < Minitest::Test
   def test_candidate_sources_must_be_facts_proposed_and_every_facts_proposed_source_must_be_cited
     wrong = dispositions.map { |row| row.merge("disposition" => row["source_id"] == "Q-1" ? "no_material_fact" : row["disposition"]) }
     assert_raises(ArgumentError) do
-      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: wrong)
+      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: wrong, sources: sources)
     end
     wrong = dispositions.map { |row| row.merge("disposition" => row["source_id"] == "Q-2" ? "facts_proposed" : row["disposition"]) }
     assert_raises(ArgumentError) do
-      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: wrong)
+      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: wrong, sources: sources)
     end
   end
 
   def test_duplicate_and_conflict_relations_must_point_to_a_facts_proposed_source
     invalid = dispositions.map { |row| row.merge("related_source_ids" => row["source_id"] == "Q-2" ? ["Q-3"] : row["related_source_ids"]) }
     assert_raises(ArgumentError) do
-      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid)
+      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid, sources: sources)
     end
   end
 
   def test_rejects_unsupported_relation_fields_and_unsafe_reason_text
     invalid = dispositions.map { |row| row.merge("reason" => "  ") }
     assert_raises(ArgumentError) do
-      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid)
+      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid, sources: sources)
     end
     invalid = dispositions.map { |row| row.merge("related_source_ids" => row["source_id"] == "Q-3" ? ["Q-1"] : row["related_source_ids"]) }
     assert_raises(ArgumentError) do
-      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid)
+      GuidedDiscovery::SourceDisposition.prepare(rows: rows, candidates: candidates, entities: entities, dispositions: invalid, sources: sources)
     end
   end
 end
