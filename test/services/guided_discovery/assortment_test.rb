@@ -226,4 +226,64 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "missing", data.fetch("skills").sole.dig("facts", "evidence", "status")
     refute data.fetch("publication_allowed")
   end
+
+  test "mixed linked skill modes conservatively determine one service eligibility without dropping links" do
+    plan = @plan
+    skill_modes = {
+      "Direct Rails delivery" => "independent",
+      "Conditional design support" => "ai_assisted",
+      "Excluded legacy integration" => "excluded"
+    }
+    skills = skill_modes.keys.map do |label|
+      plan = register(plan, "skill", label)
+      plan.fetch("entities").find { |row| row.fetch("kind") == "skill" && row.fetch("label") == label }.fetch("id")
+    end
+    plan = register(plan, "service", "Integrated implementation", "Q-2")
+    service = entity(plan, "service")
+    facts = []
+    skill_modes.each_with_index do |(label, autonomy), index|
+      skill = skills.fetch(index)
+      prefix = "hard_skills:skill:#{skill}:"
+      facts.concat([
+        fact(prefix + "level", "advanced"),
+        fact(prefix + "autonomy", autonomy),
+        fact(prefix + "willingness", "actively_offer"),
+        fact(prefix + "complexity", "Bounded delivery"),
+        fact(prefix + "recency", "Current practice"),
+        fact(prefix + "methods", ["Reviewed method"]),
+        fact(prefix + "limits", "Defined scope"),
+        fact(prefix + "evidence", "Reviewed sample", "A-1", "supported")
+      ])
+    end
+    sp = "services:service:#{service}:"
+    facts.concat([
+      fact(sp + "outcome", "Integrated implementation", "Q-2"),
+      fact(sp + "capability_refs", skills, "Q-2"),
+      fact(sp + "scope", "Three linked work areas", "Q-2"),
+      fact(sp + "exclusions", nil, "Q-2", "excluded", "Unrelated work excluded"),
+      fact(sp + "prerequisites", "Access supplied", "Q-2"),
+      fact(sp + "inputs", ["Requirements"], "Q-2"),
+      fact(sp + "deliverables", ["Working change"], "Q-2"),
+      fact(sp + "acceptance", "Agreed checks pass", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After scope review")
+    ])
+    reviewed = accept(plan, facts)
+    data = build(reviewed)
+    offer = data.fetch("services").sole
+
+    assert_equal skills.sort, offer.fetch("linked_skill_ids").sort
+    assert_equal skills.to_h { |id| [id, skill_modes.keys.zip(skill_modes.values).find { |label, _| reviewed.fetch("entities").any? { |row| row.fetch("id") == id && row.fetch("label") == label } }&.last] },
+      offer.fetch("skill_modes")
+    assert_equal "excluded", offer.fetch("mode")
+    refute data.fetch("publication_allowed")
+    assert_equal "private", data.fetch("visibility)
+
+    # An unresolved capability is not silently ignored: it blocks direct
+    # classification even when another linked skill is independently usable.
+    unresolved = register(reviewed, "skill", "Unclassified accessibility review")
+    unresolved_id = unresolved.fetch("entities").find { |row| row.fetch("kind") == "skill" && row.fetch("label") == "Unclassified accessibility review" }.fetch("id")
+    changed = Plan.answer(unresolved, question_id: "Q-2", selected: ["O-1"], note: "")
+    refute_equal unresolved_id, skills.first
+    assert_equal "excluded", build(changed).fetch("services").sole.fetch("mode")
+  end
 end
