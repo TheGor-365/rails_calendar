@@ -74,7 +74,7 @@ module GuidedDiscovery
 
     def self.valid_text?(value, maximum)
       value.is_a?(String) && value.valid_encoding? && !value.strip.empty? &&
-        value.length <= maximum && !value.match?(/[\\u0000-\\u001f\\u007f]/)
+        value.length <= maximum && !value.match?(/[\u0000-\u001f\u007f]/)
     end
     private_class_method :valid_text?
   end

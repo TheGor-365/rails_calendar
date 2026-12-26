@@ -430,7 +430,7 @@ module OwnerIntelligence
           # The same exact saved rows may be recovered after unrelated revision
           # changes. Validate them under the paid contract that produced them,
           # not under a later, stricter contract for new requests.
-          current = validate!(prepared, selected, contract: old_binding["contract"])
+          current = validate!(prepared.merge(source_disposition_version: nil), selected, contract: old_binding["contract"])
         rescue Unavailable, GuidedDiscovery::AdaptiveEvidenceContext::Invalid, KeyError, TypeError
           invalid = true
           next

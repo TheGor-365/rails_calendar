@@ -552,6 +552,14 @@ en:
         service: "Services"
     evidence:
       action_failed: "Extraction did not complete. Check the operation status below."
+      related_sources: "Related sources: %{ids}"
+      source_dispositions:
+        facts_proposed: "Facts proposed"
+        no_material_fact: "No material fact"
+        duplicate: "Duplicates another source"
+        conflict: "Conflicts with another source"
+        needs_clarification: "Needs clarification"
+        excluded: "Excluded from extraction"
       charged: "Recorded charge: %{amount}."
       status:
         invalid_result: "The result was rejected or is unavailable. No automatic retry."
@@ -891,6 +899,14 @@ hy:
         service: "Ծառայություններ"
     evidence:
       action_failed: "Արտածումը չի ավարտվել։ Ստուգեք գործողության վիճակը ստորև։"
+      related_sources: "Կապված աղբյուրներ՝ %{ids}"
+      source_dispositions:
+        facts_proposed: "Առաջարկված փաստեր"
+        no_material_fact: "Էական փաստեր չկան"
+        duplicate: "Կրկնում է մեկ այլ աղբյուր"
+        conflict: "Հակասում է մեկ այլ աղբյուրի"
+        needs_clarification: "Պահանջվում է հստակեցում"
+        excluded: "Բացառված է արդյունահանումից"
       charged: "Գրանցված արժեքը՝ %{amount}։"
       status:
         invalid_result: "Արդյունքը մերժվել է կամ անհասանելի է։ Ավտոմատ կրկնություն չի լինի։"
@@ -1230,6 +1246,14 @@ es:
         service: "Servicios"
     evidence:
       action_failed: "La extracción no terminó. Revisa el estado de la operación abajo."
+      related_sources: "Fuentes relacionadas: %{ids}"
+      source_dispositions:
+        facts_proposed: "Hechos propuestos"
+        no_material_fact: "Sin hechos relevantes"
+        duplicate: "Duplica otra fuente"
+        conflict: "En conflicto con otra fuente"
+        needs_clarification: "Necesita aclaración"
+        excluded: "Excluida de la extracción"
       charged: "Coste registrado: %{amount}."
       status:
         invalid_result: "El resultado fue rechazado o no está disponible. No se reintentará automáticamente."
