@@ -80,6 +80,13 @@ class E2ClientInvitationBrowserTest < ApplicationSystemTestCase
     fill_in "Password", with: PASSWORD
     click_button "Sign in"
     assert_current_path client_invitation_preview_path
+    # The authenticated recipient must receive the same sanitized preview
+    # before claiming; private owner seed material stays hidden until the
+    # client deliberately claims the invitation and opens their own draft.
+    assert_text "Your project invitation"
+    assert_text version.title
+    assert_no_text "Private fictional source"
+    refute_match(/token=/, page.current_url)
     assert_no_selector "input[name='demo_consent']"
     click_button "Start my project request"
     # Capybara waits for the HTML response; reading the model immediately after
