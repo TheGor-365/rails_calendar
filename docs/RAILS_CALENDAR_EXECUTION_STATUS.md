@@ -135,3 +135,8 @@ The 2026-12-24 consolidation, backup/restore, actual-data rehearsal, deployment 
 - [Rails CI 51959308448](https://github.com/TheGor-365/rails_calendar/actions/runs/51959308448) SUCCESS; [Security Audit 51959308454](https://github.com/TheGor-365/rails_calendar/actions/runs/51959308454) SUCCESS. All six checks SUCCESS: test, PostgreSQL 18 schema, PostgreSQL 18 upgrade-from-deployed, static analysis, Ruby gem audit, JavaScript audit.
 - CODE+CI+SECURITY only; no local install, owner/client role proof, live provider request, production deployment or publication permission.
 - NEXT: conflicting reviewed declarations across autonomy, willingness and evidence must remain contradictory and must not be resolved by candidate order or promote a skill/service. Continue source binding, correction invalidation, historical recovery/no-rebill.
+
+
+## 2026-12-26 — S03 conflicting reviewed declarations regression candidate
+- Test-only commit `d6607bcc45414e008df1bbf36ff7eeab8723a21e` adds a bounded assortment regression with conflicting reviewed autonomy, willingness and evidence declarations. Expected behavior: each affected criterion remains `contradictory`; skill and linked service remain `evaluate_first`; reversed candidate order yields the identical private projection; publication remains disabled.
+- Exact commit CI was queued at last read; no PASS claimed yet. Await Rails CI and Security Audit before closing this slice. No production/local database/provider action.
