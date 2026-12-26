@@ -225,6 +225,7 @@ ru:
         stale: "Данные изменились. Откройте актуальную версию."
         provider_off: "ИИ-провайдер отключён."
         unavailable: "Операция недоступна. Проверьте журнал расходов."
+        no_eligible: "Нет новых сохранённых ответов для обработки. Следующая выборка появится автоматически после изменения или добавления ответа."
       reasons:
         invalid_envelope: "Некорректная структура ответа."
         candidate_source_scope: "Факт не соответствует источнику."
@@ -572,6 +573,7 @@ en:
         stale: "Data changed. Open the current revision."
         provider_off: "The AI provider is disabled."
         unavailable: "The operation is unavailable. Check the spending journal."
+        no_eligible: "No new saved answers are available. A new batch appears automatically after an answer is added or changed."
       reasons:
         invalid_envelope: "Invalid response structure."
         candidate_source_scope: "Fact does not match its source."
@@ -919,6 +921,7 @@ hy:
         stale: "Տվյալները փոխվել են։ Բացեք ընթացիկ տարբերակը։"
         provider_off: "ԱԲ մատակարարն անջատված է։"
         unavailable: "Գործողությունն անհասանելի է։ Ստուգեք ծախսերի մատյանը։"
+        no_eligible: "Մշակման համար նոր պահպանված պատասխաններ չկան։ Նոր փաթեթը կհայտնվի պատասխանի ավելացումից կամ փոփոխությունից հետո։"
       reasons:
         invalid_envelope: "Պատասխանի անվավեր կառուցվածք։"
         candidate_source_scope: "Փաստը չի համապատասխանում աղբյուրին։"
@@ -1266,6 +1269,7 @@ es:
         stale: "Los datos cambiaron. Abre la revisión actual."
         provider_off: "El proveedor de IA está desactivado."
         unavailable: "Operación no disponible. Consulta el registro de gastos."
+        no_eligible: "No hay respuestas guardadas nuevas. Aparecerá un lote nuevo cuando se añada o cambie una respuesta."
       reasons:
         invalid_envelope: "Estructura de respuesta no válida."
         candidate_source_scope: "El hecho no corresponde a su fuente."
