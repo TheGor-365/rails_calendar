@@ -748,7 +748,7 @@ module OwnerIntelligence
         begin
           dispositions = GuidedDiscovery::SourceDisposition.prepare(rows: rows,
             candidates: proposal.fetch("candidates"), entities: proposal.fetch("entities"),
-            dispositions: proposal.fetch("source_dispositions"))
+            dispositions: proposal.fetch("source_dispositions"), sources: prepared.fetch(:basis).fetch(:sources))
         rescue ArgumentError => error
           raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, error.message
         end
