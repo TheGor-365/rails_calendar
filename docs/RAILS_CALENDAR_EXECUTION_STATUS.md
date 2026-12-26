@@ -128,3 +128,10 @@ The 2026-12-24 consolidation, backup/restore, actual-data rehearsal, deployment 
 - [Rails CI 51958611999](https://github.com/TheGor-365/rails_calendar/actions/runs/51958611999) SUCCESS; [Security Audit 51958611997](https://github.com/TheGor-365/rails_calendar/actions/runs/51958611997) SUCCESS. Six checks completed successfully: test, PostgreSQL 18 schema, PostgreSQL 18 upgrade-from-deployed, static analysis, Ruby gem audit and JavaScript audit.
 - CODE+CI+SECURITY only. No local install, owner/client role proof, live provider request, production deployment, publication permission or commercial acceptance.
 - Follow-up test-only commit `b27a2312239db016cce13459bd0e5e42a79a85b0` adds a cross-product of autonomy and willingness to assert conservative deterministic precedence. Its CI status is pending/not yet observed; do not treat as accepted. NEXT remains S03 compatibility/exclusivity and semantic/source-recency fidelity.
+
+
+## 2026-12-26 — S03 autonomy and willingness precedence CODE+CI accepted
+- Test-only functional SHA `b27a2312239db016cce13459bd0e5e42a79a85b0`: ten bounded autonomy × willingness combinations prove direct, conditional, evaluate_first and excluded outcomes remain distinct; explicit exclusions dominate offer intent, conditional autonomy cannot become direct, and no case grants publication.
+- [Rails CI 51959308448](https://github.com/TheGor-365/rails_calendar/actions/runs/51959308448) SUCCESS; [Security Audit 51959308454](https://github.com/TheGor-365/rails_calendar/actions/runs/51959308454) SUCCESS. All six checks SUCCESS: test, PostgreSQL 18 schema, PostgreSQL 18 upgrade-from-deployed, static analysis, Ruby gem audit, JavaScript audit.
+- CODE+CI+SECURITY only; no local install, owner/client role proof, live provider request, production deployment or publication permission.
+- NEXT: conflicting reviewed declarations across autonomy, willingness and evidence must remain contradictory and must not be resolved by candidate order or promote a skill/service. Continue source binding, correction invalidation, historical recovery/no-rebill.
