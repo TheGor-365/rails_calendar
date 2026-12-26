@@ -40,7 +40,7 @@ class ChoiceConditionTest < Minitest::Test
       conditions: { "O-1" => "When a reproducible test case is supplied" }, adaptive: true)
     plan = Plan.append(plan, proposal: { "questions" => [
       { "text" => "Which test framework do you use?", "multiple" => false,
-        "options" => ["RSpec", "Minitest"], "source_ids" => ["Q-1"] }
+        "options" => ["RSpec", "Minitest"], "source_ids" => [] }
     ] }, source_ids: [])
     plan = Plan.answer(plan, question_id: "Q-2", selected: ["O-1"], note: "")
     corrected = Plan.answer(plan, question_id: "Q-1", selected: ["O-2"], note: "", adaptive: true)
@@ -58,7 +58,7 @@ class ChoiceConditionTest < Minitest::Test
     [
       { "O-3" => "Only if tests pass" },
       { "O-1" => "x" * (Condition::MAX_LENGTH + 1) },
-      { "O-1" => "line 1\\nline 2" }
+      { "O-1" => "line 1\nline 2" }
     ].each do |conditions|
       assert_raises(Plan::Invalid) do
         Plan.answer(plan, question_id: "Q-1", selected: ["O-1"], note: "",
