@@ -220,6 +220,46 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "autonomy and commercial willingness precedence is conservative and deterministic" do
+    plan = register(@plan, "skill", "Rails delivery")
+    skill = entity(plan, "skill")
+    prefix = "hard_skills:skill:#{skill}:"
+    base = [
+      fact(prefix + "level", "advanced"),
+      fact(prefix + "complexity", "Bounded Rails changes"),
+      fact(prefix + "recency", "Current practice"),
+      fact(prefix + "methods", ["Rails and PostgreSQL"]),
+      fact(prefix + "limits", "No infrastructure migration"),
+      fact(prefix + "evidence", "Reviewed project sample", "A-1", "supported")
+    ]
+
+    cases = {
+      ["independent", "actively_offer"] => "direct",
+      ["independent", "consider"] => "conditional",
+      ["independent", "only_if_simple"] => "conditional",
+      ["independent", "not_interested"] => "excluded",
+      ["ai_assisted", "actively_offer"] => "conditional",
+      ["supervised", "actively_offer"] => "conditional",
+      ["evaluate_first", "actively_offer"] => "evaluate_first",
+      ["excluded", "actively_offer"] => "excluded",
+      ["excluded", "consider"] => "excluded",
+      ["independent", "not_interested"] => "excluded"
+    }
+
+    cases.each do |(autonomy, willingness), expected|
+      reviewed = accept(plan, base + [
+        fact(prefix + "autonomy", autonomy),
+        fact(prefix + "willingness", willingness)
+      ])
+      row = build(reviewed).fetch("skills").sole
+      assert_equal expected, row.fetch("mode"),
+        "unexpected mode for autonomy=#{autonomy}, willingness=#{willingness}"
+      assert_equal autonomy, row.dig("facts", "autonomy", "value")
+      assert_equal willingness, row.dig("facts", "willingness", "value")
+      refute build(reviewed).fetch("publication_allowed")
+    end
+  end
+
   test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio portrait session", "Q-2")
