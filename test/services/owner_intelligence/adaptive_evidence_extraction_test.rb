@@ -304,7 +304,8 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
         assert_raises(Extraction::Unavailable) { @service.recover!(**fresh, recovery_request_digest: "f" * 64) }
         chosen = options.last
         assert_empty chosen.fetch("entity_proposals")
-        review = fresh.merge(expected_digest: chosen.fetch("digest"), decisions: {}, confirmation: true,
+        source_decisions = chosen.fetch("source_dispositions").to_h { |item| [item.fetch("id"), "accept"] }
+        review = fresh.merge(expected_digest: chosen.fetch("digest"), decisions: source_decisions, confirmation: true,
           recovery_request_digest: second.request_digest)
         assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review.merge(recovery_request_digest: first.request_digest)) }
         applied = @discovery.apply_adaptive_extraction!(**review)
