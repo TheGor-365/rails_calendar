@@ -282,7 +282,12 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     historical = @service.send(:prepare, **args.merge(base_revision: row.version))
     second, = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
       model: OwnerIntelligence::Grok::MODEL, request_digest: historical.fetch(:fingerprint))
-    alternative = { "candidates" => [], "entities" => [] }
+    historical_answers = JSON.parse(historical.fetch(:packet).fetch("input")).fetch("answers")
+    source_dispositions = historical_answers.map do |item|
+      { "source_id" => item.dig("answer", "id"), "disposition" => "no_material_fact",
+        "reason" => "No additional material fact was identified.", "related_source_ids" => [] }
+    end
+    alternative = { "candidates" => [], "entities" => [], "source_dispositions" => source_dispositions }
     AiSpendLedger.settle!(entry: second, response: { "usage" => { "cost_in_usd_ticks" => 100_000 } },
       result: { "binding" => historical.fetch(:binding), "outcome" => "preview", "proposal" => alternative })
     current = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: row.version,
