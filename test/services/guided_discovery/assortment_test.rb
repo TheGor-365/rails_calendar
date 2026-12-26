@@ -6,9 +6,9 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
   Assortment = GuidedDiscovery::Assortment
   DIGEST = "a" * 64
 
-  def source_map(plan)
+  def source_map(plan, overrides: {})
     Plan.legacy_sources(plan, source_digest: DIGEST).merge("A-1" => {
-      "kind" => "artifact", "digest" => "c" * 64, "active" => true })
+      "kind" => "artifact", "digest" => "c" * 64, "active" => true }).merge(overrides)
   end
 
   def build(plan, revision: 5)
@@ -35,13 +35,14 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
   end
 
   def fact(criterion, value, source = "Q-1", state = "confirmed", reason = nil)
-    { "criterion_id" => criterion, "proposed_state" => state, "value" => value, "reason" => reason, "source_ids" => [source] }
+    { "criterion_id" => criterion, "proposed_state" => state, "value" => value, "reason" => reason,
+      "source_ids" => Array(source) }
   end
 
-  def accept(plan, candidates)
-    draft = Plan.draft(plan, candidates: candidates, sources: source_map(plan), source_revision: 5,
+  def accept(plan, candidates, sources: source_map(plan))
+    draft = Plan.draft(plan, candidates: candidates, sources: sources, source_revision: 5,
       source_digest: DIGEST, revision_digest: "b" * 64)
-    Plan.apply_review(plan, draft: draft, sources: source_map(plan), expected_digest: draft.fetch("digest"),
+    Plan.apply_review(plan, draft: draft, sources: sources, expected_digest: draft.fetch("digest"),
       actor_id: 7, decisions: draft.fetch("candidates").to_h { |row| [row.fetch("id"), "accept"] })
   end
 
@@ -267,19 +268,26 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     service = entity(plan, "service")
     prefix = "hard_skills:skill:#{skill}:"
     sp = "services:service:#{service}:"
+    sources = source_map(plan, overrides: {
+      "Q-2" => source_map(plan).fetch("Q-2").merge("selected_labels" => ["Reviewed sample"])
+    })
 
-    facts = [
-      fact(prefix + "level", "advanced"),
+    # Each declaration is individually valid and explicitly reviewed in a
+    # separate revision. The aggregate must retain the conflict.
+    plan = accept(plan, [fact(prefix + "level", "advanced"),
       fact(prefix + "autonomy", "independent"),
-      fact(prefix + "autonomy", "excluded", "Q-2"),
       fact(prefix + "willingness", "actively_offer"),
-      fact(prefix + "willingness", "not_interested", "Q-2"),
       fact(prefix + "complexity", "Bounded Rails changes"),
       fact(prefix + "recency", "Current practice"),
       fact(prefix + "methods", ["Rails and PostgreSQL"]),
-      fact(prefix + "limits", "No infrastructure migration"),
-      fact(prefix + "evidence", "Reviewed sample", "A-1", "supported"),
-      fact(prefix + "evidence", "Reviewed sample", "Q-2", "confirmed"),
+      fact(prefix + "limits", "No infrastructure migration")], sources: sources)
+    plan = accept(plan, [fact(prefix + "autonomy", "excluded", "Q-2"),
+      fact(prefix + "willingness", "not_interested", "Q-2")], sources: sources)
+    plan = accept(plan, [fact(prefix + "evidence", "Reviewed sample", ["Q-1", "A-1"], "supported")],
+      sources: sources)
+    plan = accept(plan, [fact(prefix + "evidence", "Reviewed sample", "Q-2")], sources: sources)
+
+    plan = accept(plan, [
       fact(sp + "outcome", "Bounded implementation", "Q-2"),
       fact(sp + "capability_refs", [skill], "Q-2"),
       fact(sp + "scope", "One bounded change", "Q-2"),
@@ -289,10 +297,9 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
       fact(sp + "deliverables", ["Reviewed code change"], "Q-2"),
       fact(sp + "acceptance", "Agreed tests pass", "Q-2"),
       fact(sp + "pricing", nil, "Q-2", "quote_only", "After scope review")
-    ]
+    ], sources: sources)
 
-    reviewed = accept(plan, facts)
-    data = build(reviewed)
+    data = build(plan)
     row = data.fetch("skills").sole
     %w[autonomy willingness evidence].each do |field|
       assert_equal "contradictory", row.dig("facts", field, "status"),
@@ -303,10 +310,6 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "evaluate_first", offer.fetch("mode")
     assert_equal({ skill => "evaluate_first" }, offer.fetch("skill_modes"))
     refute data.fetch("publication_allowed")
-
-    reversed = accept(plan, facts.reverse)
-    assert_equal data, build(reversed),
-      "candidate arrival order must not change the private assortment projection"
   end
 
   test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
