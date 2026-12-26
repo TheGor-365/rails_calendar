@@ -8,14 +8,16 @@ module GuidedDiscovery
     STATES = %w[facts_proposed no_material_fact duplicate conflict needs_clarification excluded].freeze
     RELATIONAL = %w[duplicate conflict].freeze
 
-    def self.prepare(rows:, candidates:, entities:, dispositions:)
+    def self.prepare(rows:, candidates:, entities:, dispositions:, sources:)
       raise ArgumentError, "Invalid source disposition envelope" unless
         rows.is_a?(Array) && rows.any? && candidates.is_a?(Array) && entities.is_a?(Array) &&
-        dispositions.is_a?(Array) && dispositions.size == rows.size
+        dispositions.is_a?(Array) && dispositions.size == rows.size && sources.is_a?(Hash)
 
       source_rows = rows.to_h { |row| [row.dig("answer", "id"), row] }
       ids = source_rows.keys
-      raise ArgumentError, "Invalid source rows" unless ids.all? { |id| id.is_a?(String) } && ids.uniq == ids
+      raise ArgumentError, "Invalid source rows" unless rows.size == source_rows.size && ids.all? { |id| id.is_a?(String) }
+      raise ArgumentError, "Missing current source binding" unless (ids - sources.keys).empty? &&
+        ids.all? { |id| sources.fetch(id)["active"] == true && /\\A[0-9a-f]{64}\\z/.match?(sources.fetch(id)["digest"].to_s) }
       referenced = (candidates + entities).flat_map { |row| row.fetch("source_ids") }.uniq
       raise ArgumentError, "Candidate source outside packet" unless (referenced - ids).empty?
 
@@ -58,11 +60,10 @@ module GuidedDiscovery
       end
 
       by_id.values.map do |row|
-        source = source_rows.fetch(row.fetch("source_id")).fetch("answer")
-        source_ref = { "id" => row.fetch("source_id"), "digest" => source.fetch("digest") }
-        related = row.fetch("related_source_ids").sort.map do |id|
-          answer = source_rows.fetch(id).fetch("answer")
-          { "id" => id, "digest" => answer.fetch("digest") }
+        id = row.fetch("source_id")
+        source_ref = { "id" => id, "digest" => sources.fetch(id).fetch("digest") }
+        related = row.fetch("related_source_ids").sort.map do |related_id|
+          { "id" => related_id, "digest" => sources.fetch(related_id).fetch("digest") }
         end
         body = { "source_ref" => source_ref, "disposition" => row.fetch("disposition"),
           "reason" => row.fetch("reason").strip, "related_source_refs" => related, "state" => "proposed" }
