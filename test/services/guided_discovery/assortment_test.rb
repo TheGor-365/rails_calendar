@@ -119,11 +119,12 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
   test "rebinding a reviewed profession makes only its linked delivery path stale" do
     plan = register(@plan, "profession", "Photographer")
     plan = register(plan, "profession", "Designer")
+    plan = register(plan, "profession", "Developer")
     declarations = (1..12).map do |number|
       { "kind" => "skill", "label" => "Studio technique #{number}", "source_ids" => ["Q-2"] }
     end
     plan = Plan.register(plan, declarations: declarations, sources: source_map(plan))
-    roles = plan.fetch("entities").select { |row| row.fetch("kind") == "profession" }
+    roles = plan.fetch("entities").select { |row| row.fetch("kind") == "profession" }.sort_by { |row| row.fetch("label") }
     skills = plan.fetch("entities").select { |row| row.fetch("kind") == "skill" }
     plan = accept(plan, [fact("identity:professions", roles.pluck("id")),
       fact("hard_skills:skill_inventory", skills.pluck("id"), "Q-2")])
@@ -143,15 +144,18 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     plan = Plan.append(plan, proposal: { "questions" => [question] }, sources: source_map(plan),
       source_revision: 5, source_digest: DIGEST)
     id = plan.fetch("questions").last.fetch("id")
-    plan = Plan.answer(plan, question_id: id, selected: ["O-1"], note: "")
-    plan = accept(plan, [fact(criterion, [roles.first.fetch("id")], id)])
+    plan = Plan.answer(plan, question_id: id, selected: ["O-1", "O-2"], note: "")
+    linked_roles = roles.first(2)
+    plan = accept(plan, [fact(criterion, linked_roles.pluck("id"), id)])
     plan = register(plan, "service", "Studio session", "Q-2")
     plan = accept(plan, [fact("services:service:#{entity(plan, "service")}:capability_refs", [skill], "Q-2")])
     original = build(plan)
+    assert_equal linked_roles.pluck("id").sort, original.fetch("skills").find { |row| row.fetch("id") == skill }.dig("facts", "profession_refs", "value").sort
     assert_equal "evaluate_first", original.fetch("services").sole.fetch("mode")
-    assert_equal original.fetch("services"), build(register(plan, "profession", roles.last.fetch("label"), "Q-2")).fetch("services")
+    unrelated = roles.last
+    assert_equal original.fetch("services"), build(register(plan, "profession", unrelated.fetch("label"), "Q-2")).fetch("services")
 
-    changed = build(register(plan, "profession", roles.first.fetch("label"), "Q-2"))
+    changed = build(register(plan, "profession", linked_roles.first.fetch("label"), "Q-2"))
     assert_equal "stale", changed.fetch("services").sole.fetch("mode")
     assert_equal [skill], changed.fetch("skills").select { |row| row.fetch("mode") == "stale" }.pluck("id")
     assert_equal({ skill => "stale" }, changed.fetch("services").sole.fetch("skill_modes"))
