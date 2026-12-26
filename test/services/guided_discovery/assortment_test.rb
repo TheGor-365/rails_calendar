@@ -294,4 +294,5 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
 
     refute data.fetch("publication_allowed")
     assert_equal "private", data.fetch("visibility")
-  endend
+  end
+end
