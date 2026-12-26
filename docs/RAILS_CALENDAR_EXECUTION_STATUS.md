@@ -140,3 +140,8 @@ The 2026-12-24 consolidation, backup/restore, actual-data rehearsal, deployment 
 ## 2026-12-26 — S03 conflicting reviewed declarations regression candidate
 - Test-only commit `d6607bcc45414e008df1bbf36ff7eeab8723a21e` adds a bounded assortment regression with conflicting reviewed autonomy, willingness and evidence declarations. Expected behavior: each affected criterion remains `contradictory`; skill and linked service remain `evaluate_first`; reversed candidate order yields the identical private projection; publication remains disabled.
 - Exact commit CI was queued at last read; no PASS claimed yet. Await Rails CI and Security Audit before closing this slice. No production/local database/provider action.
+
+
+## 2026-12-26 — S03 conflicting-facts test harness correction
+- The first test-only attempt `d6607bcc45414e008df1bbf36ff7eeab8723a21e` failed in `EvidenceReview.prepare`: the test incorrectly submitted contradictory declarations in one candidate batch and included an evidence candidate that did not satisfy its source predicate. This was a test-construction error, not evidence of a production-code regression.
+- Corrected test-only candidate `0f227ec407b2c07a73814d386ac4d479cb915db4` now submits individually valid, explicitly reviewed declarations across separate revisions, binds the supported evidence to both owner and artifact sources, and supplies an exact owner-reported example for the conflicting confirmed evidence. It asserts the aggregate contradiction and conservative linked-service projection. Exact CI pending; no PASS claimed.
