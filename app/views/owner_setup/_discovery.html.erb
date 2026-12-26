@@ -6,24 +6,24 @@
   </div>
   <% if @discovery_quality %>
     <div class="ws-owner-progress" id="wa-discovery-quality">
-      <div class="row row-cols-1 row-cols-sm-3 g-2 mb-3" id="wa-discovery-summary" aria-label="<%= t("wa_profile_discovery.summary.title") %>">
+      <div class="row row-cols-1 row-cols-sm-3 g-2 mb-3" id="wa-discovery-summary" aria-label="<%= t("wa_profile_discovery.adaptive.summary.title") %>">
         <div class="col">
           <div class="ws-owner-question-panel h-100 p-2" data-discovery-metric="answers">
-            <span class="d-block small text-muted"><%= t("wa_profile_discovery.summary.answers") %></span>
+            <span class="d-block small text-muted"><%= t("wa_profile_discovery.adaptive.summary.answers") %></span>
             <strong class="ws-owner-progress-value"><%= @discovery_summary.fetch(:answered) %> / <%= @discovery_summary.fetch(:total) %></strong>
           </div>
         </div>
         <div class="col">
           <div class="ws-owner-question-panel h-100 p-2" data-discovery-metric="pending-reviews">
-            <span class="d-block small text-muted"><%= t("wa_profile_discovery.summary.pending_reviews") %></span>
+            <span class="d-block small text-muted"><%= t("wa_profile_discovery.adaptive.summary.pending_reviews") %></span>
             <strong class="ws-owner-progress-value"><%= @discovery_summary.fetch(:pending_reviews) %></strong>
           </div>
         </div>
         <div class="col">
           <div class="ws-owner-question-panel h-100 p-2" data-discovery-metric="quality">
-            <span class="d-block small text-muted"><%= t("wa_profile_discovery.summary.quality") %></span>
+            <span class="d-block small text-muted"><%= t("wa_profile_discovery.adaptive.summary.quality") %></span>
             <strong class="ws-owner-progress-value"><%= number_to_percentage(@discovery_quality.fetch("quality_percent"), precision: 1, strip_insignificant_zeros: true) %></strong>
-            <progress class="w-100 mt-2" max="100" value="<%= @discovery_quality.fetch("quality_percent") %>" aria-label="<%= t("wa_profile_discovery.summary.quality") %>"></progress>
+            <progress class="w-100 mt-2" max="100" value="<%= @discovery_quality.fetch("quality_percent") %>" aria-label="<%= t("wa_profile_discovery.adaptive.summary.quality") %>"></progress>
           </div>
         </div>
       </div>
