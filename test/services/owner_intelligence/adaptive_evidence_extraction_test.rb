@@ -1263,7 +1263,8 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     record = row.payload.dig("extraction_reviews", preview.fetch("packet_digest"))
     assert_equal "accept", record.fetch("source_dispositions").sole.fetch("decision")
     assert_equal @owner.id, record.fetch("source_dispositions").sole.fetch("actor_id")
-    assert_equal "a" * 64, record.fetch("source_dispositions").sole.dig("source_ref", "digest")
+    source = @discovery.evidence_context!(source_digest: @digest, base_revision: row.version).fetch("answer_sources").find { |item| item.fetch("id") == "Q-1" }
+    assert_equal source.fetch("digest"), record.fetch("source_dispositions").sole.dig("source_ref", "digest")
   end
 
   test "missing source disposition coverage settles actual cost and blocks retry" do
