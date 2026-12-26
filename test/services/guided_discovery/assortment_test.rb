@@ -479,4 +479,77 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     refute data.fetch("publication_allowed")
     assert_equal "private", data.fetch("visibility")
   end
+
+  test "conditional choice invalidates only its reviewed fact and cannot promote linked skill or service" do
+    plan = register(@plan, "skill", "Rails delivery", "Q-2")
+    plan = register(plan, "service", "Bounded Rails implementation", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    prefix = "hard_skills:skill:#{skill}:"
+    service_prefix = "services:service:#{service}:"
+
+    card = plan.fetch("questions").find { |row| row.fetch("id") == "Q-1" }
+    card["criterion_id"] = prefix + "autonomy"
+    card["text"] = "How independently can you deliver bounded Rails work?"
+    card["options"] = [
+      { "id" => "O-1", "label" => "Independently when a reproducible test case is supplied" },
+      { "id" => "O-2", "label" => "Independently for bounded Rails fixes" }
+    ]
+
+    facts = [
+      fact(prefix + "level", "advanced", "Q-2"),
+      fact(prefix + "autonomy", "independent", "Q-1"),
+      fact(prefix + "willingness", "actively_offer", "Q-2"),
+      fact(prefix + "complexity", "Bounded Rails changes", "Q-2"),
+      fact(prefix + "recency", "Current practice", "Q-2"),
+      fact(prefix + "methods", ["Rails and PostgreSQL"], "Q-2"),
+      fact(prefix + "limits", "No infrastructure migration", "Q-2"),
+      fact(prefix + "evidence", "Reviewed sample", ["Q-2", "A-1"], "supported"),
+      fact(service_prefix + "outcome", "Bounded implementation", "Q-2"),
+      fact(service_prefix + "capability_refs", [skill], "Q-2"),
+      fact(service_prefix + "scope", "One bounded change", "Q-2"),
+      fact(service_prefix + "exclusions", nil, "Q-2", "excluded", "No infrastructure migration"),
+      fact(service_prefix + "prerequisites", "Repository access", "Q-2"),
+      fact(service_prefix + "inputs", ["Acceptance criteria"], "Q-2"),
+      fact(service_prefix + "deliverables", ["Reviewed code change"], "Q-2"),
+      fact(service_prefix + "acceptance", "Agreed tests pass", "Q-2"),
+      fact(service_prefix + "pricing", nil, "Q-2", "quote_only", "After scope review")
+    ]
+    reviewed = accept(plan, facts)
+    assert_equal "satisfied", build(reviewed).fetch("skills").sole.dig("facts", "autonomy", "status")
+
+    conditioned = Plan.answer(reviewed, question_id: "Q-1", selected: ["O-1"], note: "",
+      conditions: { "O-1" => "Only when a reproducible test case is supplied" })
+    conditioned_data = build(conditioned)
+    skill_row = conditioned_data.fetch("skills").sole
+    service_row = conditioned_data.fetch("services").sole
+    assert_equal "stale", skill_row.dig("facts", "autonomy", "status")
+    assert_equal "satisfied", skill_row.dig("facts", "level", "status")
+    assert_equal "evaluate_first", skill_row.fetch("mode")
+    assert_equal "evaluate_first", service_row.fetch("mode")
+    assert_equal "evaluate_first", service_row.dig("skill_modes", skill)
+
+    assert_raises(Plan::Invalid) do
+      accept(conditioned, [fact(prefix + "autonomy", "independent", "Q-1")])
+    end
+
+    corrected = Plan.answer(conditioned, question_id: "Q-1", selected: ["O-2"], note: "")
+    source = Plan.legacy_sources(corrected, source_digest: DIGEST).fetch("Q-1")
+    assert_equal "selected", source.fetch("disposition")
+    refute source.key?("choice_conditions")
+    corrected_data = build(corrected)
+    assert_equal "stale", corrected_data.fetch("skills").sole.dig("facts", "autonomy", "status")
+    assert_equal "evaluate_first", corrected_data.fetch("skills").sole.fetch("mode")
+    assert_equal "evaluate_first", corrected_data.fetch("services").sole.fetch("mode")
+
+    refreshed = accept(corrected, [fact(prefix + "autonomy", "independent", "Q-1")])
+    refreshed_data = build(refreshed)
+    assert_equal "satisfied", refreshed_data.fetch("skills").sole.dig("facts", "autonomy", "status")
+    assert_equal "satisfied", refreshed_data.fetch("skills").sole.dig("facts", "level", "status")
+    refute_equal "evaluate_first", refreshed_data.fetch("skills").sole.fetch("mode")
+    refute_equal "evaluate_first", refreshed_data.fetch("services").sole.fetch("mode")
+    refute refreshed_data.fetch("publication_allowed")
+  end
+
+
 end

@@ -123,4 +123,21 @@ class GuidedDiscoveryAdaptiveEvidenceContextTest < Minitest::Test
     assert_raises(Context::Invalid) { Context.build(**args(plan)) }
     assert_raises(Context::Invalid) { Context.build(**args(plan, %w[Q-1 Q-1])) }
   end
+
+  def test_choice_condition_survives_extraction_and_blocks_confirmation
+    plan = Plan.answer(draft, question_id: "Q-1", selected: ["O-1"], note: "Studio work",
+      conditions: { "O-1" => "Only when a studio is available" })
+
+    packet = Context.build(**args(plan))
+    answer = JSON.parse(packet.fetch("input")).fetch("answers").sole.fetch("answer")
+    assert_equal "conditional", answer.fetch("disposition")
+    assert_equal "choice_condition_pending", answer.fetch("status")
+    assert_equal "O-1", answer.fetch("choice_conditions").sole.fetch("option_id")
+    assert_equal "Only when a studio is available", answer.fetch("choice_conditions").sole.fetch("condition")
+
+    error = assert_raises(Context::Invalid) { preview(plan) }
+    assert_equal "unresolved_source", error.reason_code
+  end
+
+
 end
