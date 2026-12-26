@@ -653,6 +653,11 @@ class OwnerSetupController < ApplicationController
     end
     @discovery_questions = @discovery.dig("plan", "questions") || []
     @discovery_answers = @discovery.dig("plan", "answers") || {}
+    @discovery_summary = {
+      answered: @discovery_answers.size,
+      total: @discovery_questions.size,
+      pending_reviews: @discovery.dig("plan", "reviews").to_h.values.count { |review| review["decision"] == "pending" }
+    }
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
     if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page].any? { |key| params.key?(key) }
       raise ActiveRecord::RecordNotFound if (params.key?(:replacement_review) || params.key?(:replacement_page)) && params[:commercial] != "candidates"

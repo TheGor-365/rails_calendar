@@ -855,6 +855,41 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "adaptive discovery summary separates saved answers pending review and confirmed quality" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    payload = row.payload.deep_dup
+    payload["reviews"] = { "pending-test-candidate" => { "decision" => "pending", "review_sources" => {}, "fact" => nil } }
+    version = row.version + 1
+    digest = GuidedDiscovery::Plan.digest([@profile.id, @owner.id, version, @source, payload])
+    @profile.professional_discovery_revisions.create!(author: @owner, version: version,
+      source_digest: @source, payload: payload, digest: digest)
+
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Summary GET must not call provider" }) do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: workflow }
+          get workflow
+          assert_response :success
+          assert_select "#wa-discovery-summary [data-discovery-metric=answers] strong", text: "2 / 2"
+          assert_select "#wa-discovery-summary [data-discovery-metric=pending-reviews] strong", text: "1"
+          assert_select "#wa-discovery-summary [data-discovery-metric=quality] strong",
+            text: number_to_percentage(@service.adaptive_context!(source_digest: @source, base_revision: version).dig("projection", "quality", "quality_percent"), precision: 1, strip_insignificant_zeros: true)
+          %w[title answers pending_reviews quality].each do |key|
+            assert I18n.exists?("wa_profile_discovery.summary.#{key}", lang)
+          end
+          refute_includes response.body, "translation missing"
+        end
+      end
+    end
+    delete sign_out_path
+    login(make_test_client("guided-summary-client@example.test"))
+    get workflow
+    assert_redirected_to sign_in_path
+  end
+
   test "profession association is an actual owner-private localized quality gap, not inferred from identities" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
