@@ -192,6 +192,34 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "commercial willingness keeps active, conditional and excluded modes distinct" do
+    plan = register(@plan, "skill", "Rails delivery")
+    skill = entity(plan, "skill")
+    prefix = "hard_skills:skill:#{skill}:"
+    base = [
+      fact(prefix + "level", "advanced"),
+      fact(prefix + "autonomy", "independent"),
+      fact(prefix + "complexity", "Bounded Rails changes"),
+      fact(prefix + "recency", "Current practice"),
+      fact(prefix + "methods", ["Rails and PostgreSQL"]),
+      fact(prefix + "limits", "No infrastructure migration"),
+      fact(prefix + "evidence", "Reviewed project sample", "A-1", "supported")
+    ]
+
+    {
+      "actively_offer" => "direct",
+      "consider" => "conditional",
+      "only_if_simple" => "conditional",
+      "not_interested" => "excluded"
+    }.each do |willingness, expected|
+      reviewed = accept(plan, base + [fact(prefix + "willingness", willingness)])
+      row = build(reviewed).fetch("skills").sole
+      assert_equal willingness, row.dig("facts", "willingness", "value")
+      assert_equal expected, row.fetch("mode"), "unexpected delivery mode for #{willingness}"
+      refute build(reviewed).fetch("publication_allowed")
+    end
+  end
+
   test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio portrait session", "Q-2")
