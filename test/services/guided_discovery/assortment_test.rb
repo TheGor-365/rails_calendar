@@ -529,7 +529,7 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     assert_equal "evaluate_first", service_row.fetch("mode")
     assert_equal "evaluate_first", service_row.dig("skill_modes", skill)
 
-    assert_raises(Plan::Invalid) do
+    assert_raises(GuidedDiscovery::EvidenceReview::Invalid) do
       accept(conditioned, [fact(prefix + "autonomy", "independent", "Q-1")])
     end
 
