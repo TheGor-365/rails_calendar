@@ -260,6 +260,55 @@ class GuidedDiscoveryAssortmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "conflicting reviewed autonomy willingness and evidence never resolve by arrival order or promote service" do
+    plan = register(@plan, "skill", "Rails delivery")
+    plan = register(plan, "service", "Bounded Rails implementation", "Q-2")
+    skill = entity(plan, "skill")
+    service = entity(plan, "service")
+    prefix = "hard_skills:skill:#{skill}:"
+    sp = "services:service:#{service}:"
+
+    facts = [
+      fact(prefix + "level", "advanced"),
+      fact(prefix + "autonomy", "independent"),
+      fact(prefix + "autonomy", "excluded", "Q-2"),
+      fact(prefix + "willingness", "actively_offer"),
+      fact(prefix + "willingness", "not_interested", "Q-2"),
+      fact(prefix + "complexity", "Bounded Rails changes"),
+      fact(prefix + "recency", "Current practice"),
+      fact(prefix + "methods", ["Rails and PostgreSQL"]),
+      fact(prefix + "limits", "No infrastructure migration"),
+      fact(prefix + "evidence", "Reviewed sample", "A-1", "supported"),
+      fact(prefix + "evidence", "Reviewed sample", "Q-2", "confirmed"),
+      fact(sp + "outcome", "Bounded implementation", "Q-2"),
+      fact(sp + "capability_refs", [skill], "Q-2"),
+      fact(sp + "scope", "One bounded change", "Q-2"),
+      fact(sp + "exclusions", nil, "Q-2", "excluded", "No infrastructure migration"),
+      fact(sp + "prerequisites", "Repository access", "Q-2"),
+      fact(sp + "inputs", ["Acceptance criteria"], "Q-2"),
+      fact(sp + "deliverables", ["Reviewed code change"], "Q-2"),
+      fact(sp + "acceptance", "Agreed tests pass", "Q-2"),
+      fact(sp + "pricing", nil, "Q-2", "quote_only", "After scope review")
+    ]
+
+    reviewed = accept(plan, facts)
+    data = build(reviewed)
+    row = data.fetch("skills").sole
+    %w[autonomy willingness evidence].each do |field|
+      assert_equal "contradictory", row.dig("facts", field, "status"),
+        "conflicting #{field} declarations must remain unresolved"
+    end
+    assert_equal "evaluate_first", row.fetch("mode")
+    offer = data.fetch("services").sole
+    assert_equal "evaluate_first", offer.fetch("mode")
+    assert_equal({ skill => "evaluate_first" }, offer.fetch("skill_modes"))
+    refute data.fetch("publication_allowed")
+
+    reversed = accept(plan, facts.reverse)
+    assert_equal data, build(reversed),
+      "candidate arrival order must not change the private assortment projection"
+  end
+
   test "reviewed exact self-reported skill example leaves the linked candidate conditional and private" do
     plan = register(@plan, "skill", "Portrait lighting")
     plan = register(plan, "service", "Studio portrait session", "Q-2")
