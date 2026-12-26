@@ -28,7 +28,7 @@
       </div>
     <% end %>
     <% if @discovery_evidence_preview %>
-      <% preview = @discovery_evidence_preview; lineage = preview["recovered_from"]; facts = preview.fetch("draft").fetch("candidates"); entities = preview.fetch("entity_proposals"); entity_labels = preview.fetch("draft").fetch("entities").to_h { |entity| [entity.fetch("id"), entity.fetch("label")] } %>
+      <% preview = @discovery_evidence_preview; lineage = preview["recovered_from"]; facts = preview.fetch("draft").fetch("candidates"); entities = preview.fetch("entity_proposals"); source_dispositions = preview.fetch("source_dispositions", []); entity_labels = preview.fetch("draft").fetch("entities").to_h { |entity| [entity.fetch("id"), entity.fetch("label")] } %>
       <% if lineage %>
         <p class="rc-notice rc-notice--neutral"><%= t("wa_profile_discovery.evidence.recovered", revision: lineage.fetch("base_revision")) %>
           <% if lineage["omitted_question_ids"].present? %><%= t("wa_profile_discovery.evidence.omitted", count: lineage.fetch("omitted_question_ids").size) %><% end %></p>
@@ -43,8 +43,26 @@
         <% end %>
         <%= hidden_field_tag :expected_digest, preview.fetch("digest"), id: "evidence_preview_digest" %>
         <% if lineage %><%= hidden_field_tag :recovery_request_digest, lineage.fetch("request_digest") %><% end %>
-        <% if facts.empty? && entities.empty? %>
+        <% if facts.empty? && entities.empty? && source_dispositions.empty? %>
           <p class="rc-notice rc-notice--neutral"><%= t("wa_profile_discovery.evidence.empty") %></p>
+        <% end %>
+        <% source_dispositions.each do |disposition| %>
+          <% key = disposition.fetch("id") %>
+          <fieldset class="border-0 p-0 mb-3" data-evidence-source-disposition="<%= key %>">
+            <legend class="h6 text-break"><%= disposition.dig("source_ref", "id") %> · <%= t("wa_profile_discovery.evidence.source_dispositions.#{disposition.fetch("disposition")}") %></legend>
+            <p class="text-break"><%= disposition.fetch("reason") %></p>
+            <% if disposition.fetch("related_source_refs").any? %>
+              <p class="rc-hint"><%= t("wa_profile_discovery.evidence.related_sources", ids: disposition.fetch("related_source_refs").map { |ref| ref.fetch("id") }.join(" · ")) %></p>
+            <% end %>
+            <div class="d-grid gap-2">
+              <% %w[accept reject].each do |decision| %>
+                <label class="wa-contextual-choice">
+                  <%= radio_button_tag "decisions[#{key}]", decision, false, id: "#{key}-#{decision}", required: true %>
+                  <span><%= t("wa_profile_discovery.evidence.#{decision}") %></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
         <% end %>
         <% (facts + entities).each do |candidate| %>
           <% key = candidate.fetch("id"); value = candidate["value"] %>

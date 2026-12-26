@@ -205,6 +205,14 @@ ru:
         service: "Услуги"
     evidence:
       action_failed: "Извлечение не завершено. Проверьте состояние операции ниже."
+      related_sources: "Связанные источники: %{ids}"
+      source_dispositions:
+        facts_proposed: "Предложены факты"
+        no_material_fact: "Существенных фактов нет"
+        duplicate: "Повторяет другой источник"
+        conflict: "Конфликтует с другим источником"
+        needs_clarification: "Требуется уточнение"
+        excluded: "Исключён из извлечения"
       charged: "Учтённая стоимость: %{amount}."
       status:
         invalid_result: "Результат отклонён или недоступен. Повторный запрос автоматически не выполняется."

@@ -1,6 +1,7 @@
 require "net/http"
 require "json"
 require "set"
+require_relative "../guided_discovery/source_disposition"
 
 module OwnerIntelligence
   # Paid extraction returns an unapproved, exact-source preview. The settled
@@ -35,6 +36,18 @@ module OwnerIntelligence
     SKILL_SCOPE_CONTRACT = "criterion_skill_scope_v1".freeze
     SKILL_AUTONOMY_CONTRACT = "criterion_skill_autonomy_v1".freeze
     SKILL_WILLINGNESS_CONTRACT = "criterion_skill_willingness_v1".freeze
+    SOURCE_DISPOSITION_VERSION = "source_disposition_v1".freeze
+    SOURCE_DISPOSITION_INSTRUCTIONS = <<~PROMPT.freeze
+      Return exactly one source disposition for every supplied answer ID, with no omissions or duplicates.
+      Use facts_proposed only when that source is cited by at least one candidate or entity.
+      Use no_material_fact when the answer adds no material extractable fact.
+      Use duplicate when it repeats another supplied source; identify that source.
+      Use conflict when it conflicts with another supplied source; identify that source.
+      Use needs_clarification when meaning is materially ambiguous.
+      Use excluded only when the source should not be used for extraction; explain why.
+      Every disposition needs a concise source-grounded reason. Related IDs are required only for duplicate/conflict.
+      These are proposals for explicit owner review, never facts, approvals or publication instructions.
+    PROMPT
     TYPED_SYSTEM = (SYSTEM + <<~PROMPT).freeze
       Each candidate must use the exact value type in its criterion-specific schema.
       For list fields return a nonempty array of distinct short strings, not a sentence.
@@ -244,12 +257,17 @@ module OwnerIntelligence
       current = prepare_basis(basis)
       return current if scope.exists?(request_digest: current.fetch(:fingerprint)) ||
         AiSpendCarryforward.exists?(request_digest: current.fetch(:fingerprint))
-      predecessors = case current.fetch(:binding)["contract"]
-      when SKILL_WILLINGNESS_CONTRACT then [SKILL_AUTONOMY_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
-      when SKILL_AUTONOMY_CONTRACT then [SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
-      when SKILL_SCOPE_CONTRACT then [SKILL_EXAMPLE_CONTRACT, CONTRACT]
-      when SKILL_EXAMPLE_CONTRACT then [CONTRACT]
-      else []
+      predecessors = if current[:source_disposition_version]
+        [SKILL_WILLINGNESS_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_SCOPE_CONTRACT,
+          SKILL_EXAMPLE_CONTRACT, CONTRACT]
+      else
+        case current.fetch(:binding)["contract"]
+        when SKILL_WILLINGNESS_CONTRACT then [SKILL_AUTONOMY_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
+        when SKILL_AUTONOMY_CONTRACT then [SKILL_SCOPE_CONTRACT, SKILL_EXAMPLE_CONTRACT, CONTRACT]
+        when SKILL_SCOPE_CONTRACT then [SKILL_EXAMPLE_CONTRACT, CONTRACT]
+        when SKILL_EXAMPLE_CONTRACT then [CONTRACT]
+        else []
+        end
       end
       predecessors.each do |contract|
         predecessor = prepare_basis(basis, contract: contract)
@@ -267,6 +285,7 @@ module OwnerIntelligence
     end
 
     def prepare_basis(basis, contract: :current)
+      include_source_dispositions = contract == :current
       raise Unavailable, "Unknown extraction contract" unless [nil, :current, CONTRACT, SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       begin
         packet = GuidedDiscovery::AdaptiveEvidenceContext.build(**basis)
@@ -295,8 +314,10 @@ module OwnerIntelligence
       allow_skill_examples = [SKILL_EXAMPLE_CONTRACT, SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       exact_skill_scope = [SKILL_SCOPE_CONTRACT, SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
       schema = contract ? typed_schema_for(rows, allow_skill_examples: allow_skill_examples,
-        exact_skill_scope: exact_skill_scope, autonomy_modes: autonomy_modes.merge(willingness_modes)) : schema_for(rows)
+        exact_skill_scope: exact_skill_scope, autonomy_modes: autonomy_modes.merge(willingness_modes),
+        source_dispositions: include_source_dispositions) : schema_for(rows)
       system = contract ? TYPED_SYSTEM : SYSTEM
+      system += SOURCE_DISPOSITION_INSTRUCTIONS if include_source_dispositions
       system += SKILL_EXAMPLE_INSTRUCTIONS if allow_skill_examples
       system += SKILL_SCOPE_INSTRUCTIONS if exact_skill_scope
       system += SKILL_AUTONOMY_INSTRUCTIONS if [SKILL_AUTONOMY_CONTRACT, SKILL_WILLINGNESS_CONTRACT].include?(contract)
@@ -315,12 +336,14 @@ module OwnerIntelligence
         "revision_digest" => packet.fetch("revision_digest"), "question_ids" => packet.fetch("question_ids"),
         "locale" => context.fetch("locale") }
       binding["contract"] = contract if contract
+      binding["source_disposition_version"] = SOURCE_DISPOSITION_VERSION if include_source_dispositions
       if rows.any? { |row| row.fetch("field") == "profession_refs" }
         binding["profession_link_policy_version"] = GuidedDiscovery::Quality::PROFESSION_LINK_VERSION
       end
       fingerprint = GuidedDiscovery::Plan.digest([VERSION, Grok::MODEL, @profile.id, binding,
         system, MAX_OUTPUT_TOKENS, JSON.generate(schema)])
       { basis: basis, packet: packet, binding: binding, fingerprint: fingerprint, schema: schema, system: system,
+        source_disposition_version: include_source_dispositions ? SOURCE_DISPOSITION_VERSION : nil,
         review_state: reviewed_answer_state(basis.fetch(:plan), rows) }
     end
 
@@ -395,8 +418,14 @@ module OwnerIntelligence
         begin
           preview!(entry, original)
           original_proposal = stored.fetch("proposal")
-          selected = original_proposal.transform_values do |rows|
-            rows.select { |row| (row.fetch("source_ids") - selected_ids).empty? }
+          selected = {
+            "candidates" => original_proposal.fetch("candidates").select { |row| (row.fetch("source_ids") - selected_ids).empty? },
+            "entities" => original_proposal.fetch("entities").select { |row| (row.fetch("source_ids") - selected_ids).empty? }
+          }
+          if original_proposal.key?("source_dispositions")
+            selected["source_dispositions"] = original_proposal.fetch("source_dispositions").select do |row|
+              selected_ids.include?(row.fetch("source_id"))
+            end
           end
           # The same exact saved rows may be recovered after unrelated revision
           # changes. Validate them under the paid contract that produced them,
@@ -495,7 +524,7 @@ module OwnerIntelligence
       end
     end
 
-    def typed_schema_for(rows, allow_skill_examples: false, exact_skill_scope: false, autonomy_modes: {})
+    def typed_schema_for(rows, allow_skill_examples: false, exact_skill_scope: false, autonomy_modes: {}, source_dispositions: false)
       quality = GuidedDiscovery::Quality
       text = { type: "string", minLength: 1, maxLength: 1000 }
       short = { type: "string", minLength: 1, maxLength: 180 }
@@ -583,12 +612,29 @@ module OwnerIntelligence
       # Preserve the legacy empty-array schema shape when no entity is eligible.
       empty_items = { type: "object", additionalProperties: false, required: %w[kind label source_ids],
         properties: { kind: { type: "string", enum: quality::ENTITY_FIELDS.keys }, label: short, source_ids: source_schema(rows) } }
-      { type: "object", additionalProperties: false, required: %w[candidates entities],
+      schema = { type: "object", additionalProperties: false, required: %w[candidates entities],
         properties: {
           candidates: { type: "array", maxItems: GuidedDiscovery::EvidenceReview::MAX_BATCH, items: { anyOf: branches } },
           entities: { type: "array", maxItems: entities.empty? ? 0 : GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH,
             items: entities.empty? ? empty_items : { anyOf: entities } }
         } }
+      if source_dispositions
+        ids = rows.map { |row| row.fetch("answer").fetch("id") }
+        schema[:required] << "source_dispositions"
+        schema[:properties][:source_dispositions] = {
+          type: "array", minItems: ids.size, maxItems: ids.size,
+          items: { type: "object", additionalProperties: false,
+            required: %w[source_id disposition reason related_source_ids],
+            properties: {
+              source_id: { type: "string", enum: ids },
+              disposition: { type: "string", enum: GuidedDiscovery::SourceDisposition::STATES },
+              reason: { type: "string", minLength: 1, maxLength: 300 },
+              related_source_ids: { type: "array", maxItems: ids.size, uniqueItems: true,
+                items: { type: "string", enum: ids } }
+            } }
+        }
+      end
+      schema
     end
 
     def source_schema(rows)
@@ -687,8 +733,27 @@ module OwnerIntelligence
           end
         end
       end
-      GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
-        expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: proposal)
+      if prepared[:source_disposition_version]
+        unless proposal.is_a?(Hash) && proposal.keys.sort == %w[candidates entities source_dispositions]
+          raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, "Invalid source disposition envelope"
+        end
+        rows = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+        begin
+          dispositions = GuidedDiscovery::SourceDisposition.prepare(rows: rows,
+            candidates: proposal.fetch("candidates"), entities: proposal.fetch("entities"),
+            dispositions: proposal.fetch("source_dispositions"))
+        rescue ArgumentError => error
+          raise GuidedDiscovery::AdaptiveEvidenceContext::Invalid, error.message
+        end
+        base_proposal = proposal.slice("candidates", "entities")
+        result = GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
+          expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: base_proposal)
+        body = result.except("digest").merge("source_dispositions" => dispositions)
+        body.merge("digest" => GuidedDiscovery::Plan.digest(body))
+      else
+        GuidedDiscovery::AdaptiveEvidenceContext.preview(**prepared.fetch(:basis),
+          expected_digest: prepared.fetch(:packet).fetch("digest"), proposal: proposal)
+      end
     end
 
     def preview!(entry, prepared)

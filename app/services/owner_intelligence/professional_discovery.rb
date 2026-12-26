@@ -314,8 +314,9 @@ module OwnerIntelligence
         draft = preview.fetch("draft")
         facts = draft.fetch("candidates")
         entities = preview.fetch("entity_proposals")
-        expected_ids = (facts + entities).map { |candidate| candidate.fetch("id") }
-        raise Invalid, "Review every extraction proposal" unless decisions.keys.sort == expected_ids.sort
+        source_dispositions = preview.fetch("source_dispositions", [])
+        expected_ids = (facts + entities + source_dispositions).map { |candidate| candidate.fetch("id") }
+        raise Invalid, "Review every extraction proposal and source disposition" unless decisions.keys.sort == expected_ids.sort
         accepted_entities = entities.select { |entity| decisions.fetch(entity.fetch("id")) == "accept" }
         declarations = accepted_entities.map do |entity|
           { "kind" => entity.fetch("kind"), "label" => entity.fetch("label"),
@@ -337,6 +338,11 @@ module OwnerIntelligence
           "revision_digest" => row.digest, "actor_id" => @owner.id,
           "answer_refs" => question_ids.sort.map { |id| { "id" => id, "digest" => sources.fetch(id).fetch("digest") } },
           "decisions" => GuidedDiscovery::Plan.canonical(decisions) }
+        if source_dispositions.any?
+          reviews.fetch(packet_digest)["source_dispositions"] = source_dispositions.map do |disposition|
+            disposition.merge("decision" => decisions.fetch(disposition.fetch("id")), "actor_id" => @owner.id)
+          end
+        end
         if preview.key?("recovered_from")
           reviews.fetch(packet_digest)["recovered_from"] = preview.fetch("recovered_from")
         end

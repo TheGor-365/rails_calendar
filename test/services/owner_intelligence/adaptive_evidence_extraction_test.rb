@@ -38,6 +38,21 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
   def proposal
     { "candidates" => [], "entities" => [{ "kind" => "profession", "label" => "Photographer", "source_ids" => ["Q-1"] }] }
   end
+  def disposition_decisions(preview, decisions = {})
+    preview.fetch("source_dispositions").to_h { |row| [row.fetch("id"), "accept"] }.merge(decisions)
+  end
+
+  def source_complete(result, prepared)
+    return result unless prepared[:source_disposition_version]
+    answers = JSON.parse(prepared.fetch(:packet).fetch("input")).fetch("answers")
+    cited = (result.fetch("candidates") + result.fetch("entities")).flat_map { |row| row.fetch("source_ids") }.uniq
+    result.merge("source_dispositions" => answers.map do |row|
+      id = row.dig("answer", "id")
+      { "source_id" => id, "disposition" => cited.include?(id) ? "facts_proposed" : "no_material_fact",
+        "reason" => cited.include?(id) ? "Supports a proposed item." : "No additional material fact was identified.",
+        "related_source_ids" => [] }
+    end)
+  end
 
   def mock_provider(result, requests, before_response: nil)
     response = Struct.new(:code, :body).new("200", JSON.generate(
@@ -156,12 +171,12 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
             assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
             assert_equal original.fetch("packet_digest"), recovered.dig("recovered_from", "packet_digest")
             assert_empty row.reload.payload.fetch("entities")
-            decisions = { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" }
+            decisions = disposition_decisions(recovered, { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" })
             assert_raises(Discovery::Conflict) do
               @discovery.apply_adaptive_extraction!(**fresh, expected_digest: original.fetch("digest"), decisions: decisions, confirmation: true)
             end
           end
-          decisions = { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" }
+          decisions = disposition_decisions(recovered, { recovered.fetch("entity_proposals").sole.fetch("id") => "accept" })
           review = fresh.merge(expected_digest: recovered.fetch("digest"), decisions: decisions, confirmation: true)
           assert_difference "ProfessionalDiscoveryRevision.count", 1 do
             applied = @discovery.apply_adaptive_extraction!(**review)
@@ -219,7 +234,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
           assert_equal original.fetch("packet_digest"), preview.dig("recovered_from", "packet_digest")
           assert_empty preview.dig("draft", "candidates")
           assert_empty changed.reload.payload.fetch("entities")
-          decisions = { preview.fetch("entity_proposals").sole.fetch("id") => "accept" }
+          decisions = disposition_decisions(preview, { preview.fetch("entity_proposals").sole.fetch("id") => "accept" })
           review = fresh.merge(expected_digest: preview.fetch("digest"), decisions: decisions, confirmation: true,
             recovery_request_digest: entry.request_digest)
           assert_raises(Discovery::Invalid) { @discovery.apply_adaptive_extraction!(**review.merge(recovery_request_digest: "f" * 64)) }
@@ -533,10 +548,10 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     result = { "candidates" => [claim], "entities" => [] }
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) { @service.send(:validate!, prior, result) }
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => "Invented client portrait")]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("value" => "Invented client portrait")]), current))
     end
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("proposed_state" => "supported")]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("proposed_state" => "supported")]), current))
     end
 
     requests = []
@@ -556,7 +571,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
         assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
           assert_difference "ProfessionalDiscoveryRevision.count", 1 do
             applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
-              decisions: { id => "accept" }, confirmation: true)
+              decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
           end
         end
       end
@@ -627,7 +642,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       claim.merge("proposed_state" => "excluded", "value" => nil, "reason" => "No restrictions")
     ].each do |bad|
       assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-        @service.send(:validate!, current, result.merge("candidates" => [bad]))
+        @service.send(:validate!, current, source_complete(result.merge("candidates" => [bad]), current))
       end
     end
     requests = []
@@ -636,7 +651,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
     assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
     applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "accept" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     assert_equal value, applied.payload.dig("reviews", id, "fact", "value")
     assert_equal "confirmed", applied.payload.dig("reviews", id, "fact", "state")
     corrected = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: applied.version,
@@ -658,11 +673,11 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     claim = { "criterion_id" => criterion, "proposed_state" => "confirmed",
       "value" => value, "reason" => nil, "source_ids" => ["Q-3"] }
     result = { "candidates" => [claim], "entities" => [] }
-    assert_equal value, @service.send(:validate!, current, result).dig("draft", "candidates").sole.fetch("value")
+    assert_equal value, @service.send(:validate!, current, source_complete(result, current)).dig("draft", "candidates").sole.fetch("value")
     old = result.merge("candidates" => [claim.merge("value" => "Practiced in a personal project")])
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) { @service.send(:validate!, current, old) }
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => "Used in December 2026")]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("value" => "Used in December 2026")]), current))
     end
     original = @service.send(:validate!, prior, old)
     entry, fresh = AiSpendLedger.reserve!(professional_profile: @profile, operation: Extraction::VERSION,
@@ -726,14 +741,14 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     result = { "candidates" => [claim], "entities" => [] }
     %w[independent ai_assisted supervised evaluate_first].each do |mode|
       assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-        @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => mode)]))
+        @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("value" => mode)]), current))
       end
     end
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("source_ids" => ["Q-2"])]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("source_ids" => ["Q-2"])]), current))
     end
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("reason" => "Actually independent")]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("reason" => "Actually independent")]), current))
     end
     requests = []
     preview = nil
@@ -741,7 +756,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
     assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
     applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "accept" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     assert_equal "excluded", applied.payload.dig("reviews", id, "fact", "value")
     assortment = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: applied.version)
     assert_equal "excluded", assortment.fetch("skills").sole.fetch("mode")
@@ -767,7 +782,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       "value" => "independent", "reason" => nil, "source_ids" => ["Q-3"] }
     result = { "candidates" => [claim], "entities" => [] }
     unknown = result.merge("candidates" => [claim.merge("proposed_state" => "unknown", "value" => nil)])
-    assert_equal "unknown", @service.send(:validate!, current, unknown).dig("draft", "candidates").sole.fetch("proposed_state")
+    assert_equal "unknown", @service.send(:validate!, current, source_complete(unknown, current)).dig("draft", "candidates").sole.fetch("proposed_state")
     requests = []
     mock_provider(result, requests) do
       assert_no_difference "ProfessionalDiscoveryRevision.count" do
@@ -857,11 +872,11 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     result = { "candidates" => [claim], "entities" => [] }
     %w[actively_offer consider only_if_simple].each do |mode|
       assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-        @service.send(:validate!, current, result.merge("candidates" => [claim.merge("value" => mode)]))
+        @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("value" => mode)]), current))
       end
     end
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, current, result.merge("candidates" => [claim.merge("proposed_state" => "excluded", "value" => nil, "reason" => "Invented reason")]))
+      @service.send(:validate!, current, source_complete(result.merge("candidates" => [claim.merge("proposed_state" => "excluded", "value" => nil, "reason" => "Invented reason")]), current))
     end
     requests = []
     preview = nil
@@ -869,7 +884,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     id = preview.fetch("draft").fetch("candidates").sole.fetch("id")
     assert_equal "proposed", preview.dig("projection", "facts").sole.fetch("state")
     applied = @discovery.apply_adaptive_extraction!(**extraction_args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "accept" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     assert_equal "not_interested", applied.payload.dig("reviews", id, "fact", "value")
     assortment = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: applied.version)
     assert_equal "excluded", assortment.fetch("skills").sole.fetch("mode")
@@ -882,9 +897,9 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     updated_args = extraction_args.merge(base_revision: corrected.version)
     updated = @service.send(:prepare_basis, @discovery.adaptive_extraction_basis!(**updated_args))
     new_claim = claim.merge("value" => "only_if_simple")
-    assert_equal "only_if_simple", @service.send(:validate!, updated, result.merge("candidates" => [new_claim])).dig("draft", "candidates").sole.fetch("value")
+    assert_equal "only_if_simple", @service.send(:validate!, updated, source_complete(result.merge("candidates" => [new_claim]), updated)).dig("draft", "candidates").sole.fetch("value")
     assert_raises(GuidedDiscovery::AdaptiveEvidenceContext::Invalid) do
-      @service.send(:validate!, updated, result.merge("candidates" => [claim.merge("value" => "actively_offer")]))
+      @service.send(:validate!, updated, source_complete(result.merge("candidates" => [claim.merge("value" => "actively_offer")]), updated))
     end
     assert_equal 1, requests.size
   end
@@ -962,7 +977,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     preview = nil
     mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
     id = preview.fetch("entity_proposals").sole.fetch("id")
-    review_args = args.merge(expected_digest: preview.fetch("digest"), decisions: { id => "accept" }, confirmation: true)
+    review_args = args.merge(expected_digest: preview.fetch("digest"), decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     Extraction.stub(:enabled?, false) do
       Net::HTTP.stub(:start, ->(*) { flunk "Review must not call provider" }) do
         assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ProfessionalContextSnapshot.count", "ServiceOffering.count"] do
@@ -981,11 +996,11 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
             record = row.payload.fetch("extraction_reviews").fetch(preview.fetch("packet_digest"))
             assert_equal @owner.id, record.fetch("actor_id")
             assert_equal @row.digest, record.fetch("revision_digest")
-            assert_equal({ id => "accept" }, record.fetch("decisions"))
+            assert_equal review_args.fetch(:decisions), record.fetch("decisions")
             assert_equal row.id, @discovery.apply_adaptive_extraction!(**review_args).id
             state = @discovery.adaptive_context!(source_digest: @digest, base_revision: row.version)
             assert_equal 0.0, state.dig("projection", "quality", "quality_percent")
-            assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: { id => "reject" })) }
+            assert_raises(Discovery::Conflict) { @discovery.apply_adaptive_extraction!(**review_args.merge(decisions: disposition_decisions(preview, { id => "reject" }))) }
           end
         end
       end
@@ -1001,7 +1016,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
     id = preview.fetch("entity_proposals").sole.fetch("id")
     row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "accept" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     original_ref = row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "answer_refs").sole
     reviewed_args = args.merge(base_revision: row.version)
     mock_provider(proposal, requests) do
@@ -1071,7 +1086,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     accepted = fact_candidates.find { |candidate| candidate["proposed_state"] == "confirmed" }.fetch("id")
     rejected = fact_candidates.find { |candidate| candidate["proposed_state"] == "unknown" }.fetch("id")
     entity_id = preview.fetch("entity_proposals").sole.fetch("id")
-    decisions = { accepted => "accept", rejected => "reject", entity_id => "accept" }
+    decisions = disposition_decisions(preview, { accepted => "accept", rejected => "reject", entity_id => "accept" })
     review_args = mixed_args.merge(expected_digest: preview.fetch("digest"), decisions: decisions, confirmation: true)
     applied = nil
     Extraction.stub(:enabled?, false) do
@@ -1127,7 +1142,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
     id = preview.fetch("entity_proposals").sole.fetch("id")
     row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "reject" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "reject" }), confirmation: true)
     assert_empty row.payload.fetch("entities")
     assert_equal "reject", row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions", id)
     mock_provider(proposal, requests) do
@@ -1143,9 +1158,9 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
       question_id: "Q-1", selected: ["O-2"], note: "")
     mock_provider({ "candidates" => [], "entities" => [] }, requests) { preview = @service.extract!(**args, paid_consent: true) }
     row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
-      decisions: {}, confirmation: true)
+      decisions: disposition_decisions(preview), confirmation: true)
     assert_empty row.payload.fetch("entities")
-    assert_empty row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions")
+    assert_equal ["accept"], row.payload.dig("extraction_reviews", preview.fetch("packet_digest"), "decisions").values.uniq
     assert_equal 2, row.payload.fetch("extraction_reviews").size
     mock_provider(proposal, requests) do
       assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
@@ -1168,11 +1183,11 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
       assert_raises(Discovery::Conflict) do
         @discovery.apply_adaptive_extraction!(**old_args, expected_digest: preview.fetch("digest"),
-          decisions: { id => "accept" }, confirmation: true)
+          decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
       end
       assert_raises(Discovery::Invalid) do
         @discovery.apply_adaptive_extraction!(**old_args.merge(base_revision: changed.version), expected_digest: preview.fetch("digest"),
-          decisions: { id => "accept" }, confirmation: true)
+          decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
       end
     end
     assert_empty @discovery.read.dig("plan", "entities")
@@ -1183,7 +1198,7 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     mock_provider(proposal, []) { preview = @service.extract!(**args, paid_consent: true) }
     id = preview.fetch("entity_proposals").sole.fetch("id")
     row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
-      decisions: { id => "accept" }, confirmation: true)
+      decisions: disposition_decisions(preview, { id => "accept" }), confirmation: true)
     entity_id = row.payload.fetch("entities").sole.fetch("id")
     inventory_args = { source_digest: @digest, base_revision: row.version, kind: "profession",
       entity_ids: [entity_id], question_ids: ["Q-1"] }
@@ -1227,4 +1242,44 @@ class AdaptiveEvidenceExtractionTest < ActiveSupport::TestCase
     end
     assert_equal "draft", @profile.reload.onboarding_state
   end
+  test "current extraction binds every answer to a reviewed source disposition" do
+    prepared = @service.send(:prepare_basis, @discovery.adaptive_extraction_basis!(**args))
+    assert_equal Extraction::SOURCE_DISPOSITION_VERSION, prepared.fetch(:source_disposition_version)
+    assert_equal Extraction::SOURCE_DISPOSITION_VERSION, prepared.dig(:binding, "source_disposition_version")
+    assert_includes prepared.fetch(:schema).fetch(:required), "source_dispositions"
+    assert_equal 1, prepared.dig(:schema, :properties, :source_dispositions, :minItems)
+
+    requests = []
+    preview = nil
+    mock_provider(proposal, requests) { preview = @service.extract!(**args, paid_consent: true) }
+    disposition = preview.fetch("source_dispositions").sole
+    assert_equal "Q-1", disposition.dig("source_ref", "id")
+    assert_equal "facts_proposed", disposition.fetch("disposition")
+    assert_equal "proposed", disposition.fetch("state")
+
+    decisions = disposition_decisions(preview, { preview.fetch("entity_proposals").sole.fetch("id") => "accept" })
+    row = @discovery.apply_adaptive_extraction!(**args, expected_digest: preview.fetch("digest"),
+      decisions: decisions, confirmation: true)
+    record = row.payload.dig("extraction_reviews", preview.fetch("packet_digest"))
+    assert_equal "accept", record.fetch("source_dispositions").sole.fetch("decision")
+    assert_equal @owner.id, record.fetch("source_dispositions").sole.fetch("actor_id")
+    assert_equal "a" * 64, record.fetch("source_dispositions").sole.dig("source_ref", "digest")
+  end
+
+  test "missing source disposition coverage settles actual cost and blocks retry" do
+    requests = []
+    mock_provider(proposal, requests, source_dispositions: false) do
+      assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) }
+      assert_equal "invalid_result", @service.attempt_state(**args)
+      assert_raises(Extraction::Unavailable) { @service.extract!(**args, paid_consent: true) }
+    end
+    assert_equal 1, requests.size
+    entry = @profile.ai_spend_entries.sole
+    assert_equal "settled", entry.status
+    assert_equal 100_000, entry.charged_ticks
+    assert_equal "invalid_result", entry.result.fetch("outcome")
+    assert_equal "validation_failed", entry.result.fetch("reason_code")
+    refute entry.result.key?("proposal")
+  end
+
 end

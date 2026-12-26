@@ -308,8 +308,8 @@ class OwnerSetupController < ApplicationController
     raw = params[:decisions]
     return head :unprocessable_entity unless raw.nil? || raw.is_a?(ActionController::Parameters)
     decisions = raw ? raw.each_pair.to_h : {}
-    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::EvidenceReview::MAX_BATCH + GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH
-    return head :unprocessable_entity unless decisions.keys.all? { |id| id.match?(/\A[FP]-[0-9a-f]{64}\z/) } &&
+    return head :unprocessable_entity unless decisions.size <= GuidedDiscovery::EvidenceReview::MAX_BATCH + GuidedDiscovery::AdaptivePlan::MAX_ENTITY_BATCH + GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS
+    return head :unprocessable_entity unless decisions.keys.all? { |id| id.match?(/\A(?:[FP]|SD)-[0-9a-f]{64}\z/) } &&
       decisions.values.all? { |decision| %w[accept reject].include?(decision) }
     allowed = params.permit(:expected_digest, :recovery_request_digest)
     discovery_service.apply_adaptive_extraction!(**binding, expected_digest: allowed[:expected_digest],
