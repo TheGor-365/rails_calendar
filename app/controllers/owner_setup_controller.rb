@@ -507,10 +507,16 @@ class OwnerSetupController < ApplicationController
   end
 
   def load_adaptive_evidence
+    explicit = params.key?(:evidence_question_id) || params.key?(:evidence_question_ids)
+    if !explicit && (params[:question_id].present? || params[:inventory_kind].present? || params[:commercial].present?)
+      @discovery_evidence_cards = nil
+      @discovery_evidence_selected = []
+      @discovery_evidence_state = nil
+      return
+    end
     @discovery_evidence_cards = @discovery_questions.select do |card|
       card["criterion_id"].present? && @discovery_answers.key?(card.fetch("id"))
     end
-    explicit = params.key?(:evidence_question_id) || params.key?(:evidence_question_ids)
     ids = if explicit
       evidence_selection
     else

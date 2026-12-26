@@ -228,7 +228,7 @@
   <% if @discovery_evidence_cards.present? && !@discovery_inventory_group %>
     <%= render "owner_setup/adaptive_evidence" %>
   <% end %>
-  <% if @discovery_inventory_groups.present? && !@discovery_evidence_selected.present? %>
+  <% if @discovery_inventory_groups.present? && !@discovery_inventory_group %>
     <%= render "owner_setup/adaptive_inventory" %>
   <% end %>
   <% if @discovery_generate_available && !@discovery_question && !@discovery_evidence_selected.present? && !@discovery_inventory_group %>
