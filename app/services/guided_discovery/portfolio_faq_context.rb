@@ -53,20 +53,8 @@ module GuidedDiscovery
         raise Invalid, "Invalid portfolio or FAQ proposal"
       end
       cases = packet.fetch("cases").select { |row| proposal.fetch("case_ids").include?(row.fetch("id")) }.map do |row|
-        facts = row.fetch("facts")
-        state = if row.fetch("state") == "private_only"
-          "private_only"
-        elsif facts.dig("evidence", "state") != "supported"
-          "evidence_gap"
-        elsif facts.dig("sharing_rights", "state") != "confirmed" && facts.dig("sharing_rights", "state") != "supported"
-          "rights_review_required"
-        elsif row.fetch("gaps").any?
-          "incomplete"
-        else
-          "review_required"
-        end
         row.merge("id" => "PF-#{Plan.digest([VERSION, row.fetch("id")])}",
-          "case_id" => row.fetch("id"), "state" => state, "visibility" => "private",
+          "case_id" => row.fetch("id"), "state" => case_state(row), "visibility" => "private",
           "publication_allowed" => false)
       end
       services = packet.fetch("services").index_by { |row| row.fetch("id") }
@@ -105,6 +93,23 @@ module GuidedDiscovery
       result.merge("digest" => Plan.digest(result))
     rescue JSON::GeneratorError, KeyError, TypeError, ArgumentError => error
       raise Invalid, error.message
+    end
+
+    # Reuse the exact preview classification in the free owner-only case view.
+    # This does not change packet/preview fingerprints, authority or selection.
+    def self.case_state(row)
+      facts = row.fetch("facts")
+      if row.fetch("state") == "private_only"
+        "private_only"
+      elsif facts.dig("evidence", "state") != "supported"
+        "evidence_gap"
+      elsif facts.dig("sharing_rights", "state") != "confirmed" && facts.dig("sharing_rights", "state") != "supported"
+        "rights_review_required"
+      elsif row.fetch("gaps").any?
+        "incomplete"
+      else
+        "review_required"
+      end
     end
 
     def self.select_rows(rows, selected)

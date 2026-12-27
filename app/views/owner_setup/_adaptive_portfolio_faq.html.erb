@@ -62,15 +62,14 @@
     <%= form_with url: owner_practice_path, method: :get, id: "adaptive-portfolio-faq-select-form" do %>
       <%= hidden_field_tag :workflow, "profile_discovery" %><%= hidden_field_tag :commercial, "portfolio_faq" %><%= hidden_field_tag :commercial_select, "1" %>
       <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.select", count: GuidedDiscovery::PortfolioFaqContext::MAX_SELECTION) %></p>
-      <% { case_ids: @discovery_pf_cases, service_ids: @discovery_pf_services }.each do |key, records| %>
-        <% if records.any? %>
-          <fieldset class="border-0 p-0 mb-3">
-            <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.#{key}") %></legend>
-            <div class="d-grid gap-2">
-              <% records.each do |row| %><label class="wa-contextual-choice"><%= check_box_tag "#{key}[]", row.fetch("id"), false, id: "pf-#{key}-#{row.fetch("id")}" %><span class="text-break"><%= row.fetch("label") %></span></label><% end %>
-            </div>
-          </fieldset>
-        <% end %>
+      <%= render "owner_setup/adaptive_portfolio_cases", selectable: true %>
+      <% if @discovery_pf_services.any? %>
+        <fieldset class="border-0 p-0 mb-3">
+          <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.service_ids") %></legend>
+          <div class="d-grid gap-2">
+            <% @discovery_pf_services.each do |row| %><label class="wa-contextual-choice"><%= check_box_tag "service_ids[]", row.fetch("id"), false, id: "pf-service_ids-#{row.fetch("id")}" %><span class="text-break"><%= row.fetch("label") %></span></label><% end %>
+          </div>
+        </fieldset>
       <% end %>
       <% if @discovery_pf_policy.any? %>
         <fieldset class="border-0 p-0 mb-3">
@@ -83,6 +82,7 @@
       <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.commercial.preview")), type: "submit", class: "rc-action rc-action--primary" %>
     <% end %>
   <% else %>
+    <%= render "owner_setup/adaptive_portfolio_cases", selectable: false %>
     <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.no_targets") %></p>
   <% end %>
   <div class="mt-3"><%= link_to rc_icon_label("arrow-left", t("contextual_intake.review_decisions")), owner_practice_path(workflow: "profile_discovery", review: 1), class: "rc-action rc-action--quiet" %></div>

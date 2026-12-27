@@ -821,7 +821,19 @@ class OwnerSetupController < ApplicationController
     binding = { source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision") }
     assortment = discovery_service.adaptive_assortment!(**binding)
     reviewed_fact = ->(fact) { fact.fetch("status") == "satisfied" && %w[confirmed supported excluded quote_only].include?(fact["state"]) }
-    @discovery_pf_cases = assortment.fetch("cases").select { |row| row.fetch("source_state") == "current" && row.fetch("state") != "private_only" }
+    case_rows = assortment.fetch("cases")
+    @discovery_pf_case_rows = case_rows.select { |row| row.fetch("source_state") == "current" }
+    @discovery_pf_stale_case_count = case_rows.count { |row| row.fetch("source_state") != "current" }
+    @discovery_pf_inventory = assortment.fetch("inventory").fetch("portfolio:case_inventory")
+    # Restricted cases are visible to their owner, but not added to the existing
+    # selectable AI set. The same current source/role checks still gate it.
+    @discovery_pf_cases = @discovery_pf_case_rows.reject { |row| row.fetch("state") == "private_only" }
+    portfolio_checks = @discovery_quality.fetch("checks").select { |check| check.fetch("rubric") == "portfolio" }
+    @discovery_pf_case_pages = @discovery_pf_case_rows.to_h do |row|
+      criterion = row.fetch("gaps").first || row.fetch("facts").values.first.fetch("criterion_id")
+      index = portfolio_checks.index { |check| check.fetch("id") == criterion }
+      [row.fetch("id"), index / DISCOVERY_QUALITY_PAGE_SIZE + 1]
+    end
     @discovery_pf_services = assortment.fetch("services").select do |row|
       row.fetch("source_state") == "current" && !%w[excluded stale].include?(row.fetch("mode")) &&
         row.fetch("facts").slice(*GuidedDiscovery::PortfolioFaqContext::FAQ_FIELDS).values.any?(&reviewed_fact)

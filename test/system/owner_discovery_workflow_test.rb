@@ -496,6 +496,54 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "private portfolio case disclosure is compact and navigates to canonical quality without AI" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "Product photography practice, permission to share is denied")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "Personal lighting trial in the studio")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Restricted product catalogue photography practice", "source_ids" => ["Q-1"] },
+        { "kind" => "case", "label" => "Personal studio lighting trial", "source_ids" => ["Q-2"] }])
+    id = row.payload.fetch("entities").find { |entity| entity.fetch("label").start_with?("Restricted") }.fetch("id")
+    candidates = [{ "criterion_id" => "portfolio:case:#{id}:sharing_rights", "proposed_state" => "excluded",
+      "value" => nil, "reason" => "Permission to share is denied", "source_ids" => ["Q-1"] }]
+    draft = @service.preview_evidence!(source_digest: source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq")
+    card = "[data-pf-case-row='#{id}'][data-pf-case-state='private_only']"
+    assert_selector card, text: "Restricted product catalogue photography practice"
+    assert_no_selector "#{card} input[type=checkbox]"
+    assert_selector "#adaptive-portfolio-faq-select-form input[name='case_ids[]']", count: 1
+    assert_no_selector "#{card} details[open]"
+    assert_no_selector "#{card} [data-pf-fact]"
+    [1280, 400, 320].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector "#{card} summary"
+      assert page.evaluate_script(<<~JS), "private case disclosure fits at #{width}px"
+        (() => {
+          const card = document.querySelector(#{card.to_json});
+          const summary = card.querySelector("summary");
+          const rect = summary.getBoundingClientRect();
+          return rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth + 1 &&
+            card.scrollWidth <= card.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+      assert_selector ".rc-mobile-dock--owner", count: 1 if width < 768
+    end
+    find("#{card} summary").click
+    assert_selector "#{card} details[open] [data-pf-fact='portfolio:case:#{id}:sharing_rights']", text: "Permission to share is denied"
+    find("#{card} summary").click
+    assert_no_selector "#{card} details[open]"
+    find("#{card} summary").click
+    assert_selector "#{card} details[open]"
+    find("#{card} a[data-pf-case-quality='#{id}']").click
+    assert_selector "#wa-quality-drilldown [data-quality-criterion='portfolio:case:#{id}:sharing_rights']"
+    assert_equal row.version, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
   test "paid question footer fits one row and disclosure and cancel are free" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")

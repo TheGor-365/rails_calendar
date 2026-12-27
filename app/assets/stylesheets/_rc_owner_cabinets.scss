@@ -214,6 +214,7 @@
 .ws-owner-details { margin: .55rem 0 1rem; font-size: .82rem; color: #4f6b73; max-width: 930px; }
 .ws-owner-details summary { cursor: pointer; font-weight: 760; color: var(--account-teal); display: inline-flex; align-items: center; gap: .45rem; padding: .35rem 0; }
 .ws-owner-details[open] summary > .bi { transform: rotate(180deg); }
+.wa-portfolio-case-details > summary { display: flex; min-height: 44px; }
 .ws-owner-details p { margin: .65rem 0 0; white-space: pre-line; line-height: 1.65; }
 .ws-owner-profile-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin: 1rem 0 .75rem; }
 .ws-owner-practice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }

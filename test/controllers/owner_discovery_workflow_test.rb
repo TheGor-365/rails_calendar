@@ -1298,6 +1298,132 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     ENV["XAI_API_KEY"] = old_key
   end
 
+  test "owner can inspect current B1 portfolio evidence and restricted rights before AI and source edits hide stale cases" do
+    owner = make_test_owner("guided-b1-private-portfolio@example.test")
+    profile = owner.create_owner_workspace!.create_professional_profile!
+    discovery = OwnerIntelligence::ProfessionalDiscovery.new(owner: owner, profile: profile)
+    source = discovery.read.fetch("source_digest")
+    row = discovery.append_round!(source_digest: source, base_revision: 0, locale: "en", proposal: {
+      "questions" => [
+        { "text" => "Which work did you personally perform on a restricted booking project?", "multiple" => false,
+          "options" => ["Local duplicate booking reproduction", "No such work"], "source_ids" => [] },
+        { "text" => "Which booking practice case can you document?", "multiple" => false,
+          "options" => ["Synthetic concurrent booking regression", "No practice case"], "source_ids" => [] }
+      ] })
+    row = discovery.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-1", selected: ["O-1"],
+      note: "Reproduced duplicate submissions using local disposable data. Not permitted to share the project.")
+    row = discovery.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"],
+      note: "Designed a concurrent booking regression example; no linked artifact yet.")
+    row = discovery.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    private_label = "Restricted booking reproduction"
+    practice_label = "Synthetic booking regression"
+    row = discovery.register_adaptive_entities!(source_digest: source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => private_label, "source_ids" => ["Q-1"] },
+        { "kind" => "case", "label" => practice_label, "source_ids" => ["Q-2"] }])
+    private_case = row.payload.fetch("entities").find { |entity| entity.fetch("label") == private_label }.fetch("id")
+    practice_case = row.payload.fetch("entities").find { |entity| entity.fetch("label") == practice_label }.fetch("id")
+    candidates = [
+      { "criterion_id" => "portfolio:case:#{private_case}:contribution", "proposed_state" => "confirmed",
+        "value" => "Reproduced duplicate submissions locally", "reason" => nil, "source_ids" => ["Q-1"] },
+      { "criterion_id" => "portfolio:case:#{private_case}:sharing_rights", "proposed_state" => "excluded",
+        "value" => nil, "reason" => "Not permitted to share the project", "source_ids" => ["Q-1"] },
+      { "criterion_id" => "portfolio:case:#{practice_case}:contribution", "proposed_state" => "confirmed",
+        "value" => "Designed a concurrent booking regression example", "reason" => nil, "source_ids" => ["Q-2"] }
+    ]
+    draft = discovery.preview_evidence!(source_digest: source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = discovery.save_adaptive_review!(source_digest: source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+    path = workflow(commercial: "portfolio_faq")
+    foreign = make_test_owner("guided-b1-private-portfolio-foreign@example.test")
+    foreign.create_owner_workspace!.create_professional_profile!
+    client = make_test_client("guided-b1-private-portfolio-client@example.test")
+    login(owner)
+    Net::HTTP.stub(:start, ->(*) { flunk "Case inspection must not call provider" }) do
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)",
+        "ActivityEvent.count", "DomainOutboxEvent.count", "ServiceOffering.count"] do
+        %w[ru en hy es].each do |lang|
+          post language_path, params: { locale: lang, return_to: path }
+          get path
+          assert_response :success
+          assert_equal "private, no-store", response.headers["Cache-Control"]
+          assert_select "[data-pf-case-row='#{private_case}'][data-pf-case-state='private_only']", text: /#{private_label}/ do
+            assert_select "input[type=checkbox]", count: 0
+            assert_select "details:not([open]) summary", text: I18n.t("wa_profile_discovery.portfolio_faq.states.private_only", locale: lang)
+            assert_select "[data-pf-fact='portfolio:case:#{private_case}:sharing_rights']", text: /Not permitted to share/
+            assert_select "a[href='#{workflow(question_id: "Q-1")}']"
+            assert_select "a[data-pf-case-quality='#{private_case}']", text: I18n.t("wa_profile_discovery.portfolio_faq.case_details", locale: lang)
+          end
+          assert_select "[data-pf-case-row='#{practice_case}'][data-pf-case-state='evidence_gap']", text: /#{practice_label}/ do
+            assert_select "input[type=checkbox][name='case_ids[]'][value='#{practice_case}']:not([checked])"
+            assert_select "[data-pf-fact='portfolio:case:#{practice_case}:evidence']", text: /#{Regexp.escape(I18n.t("wa_profile_discovery.quality_details.statuses.missing", locale: lang))}/
+          end
+          assert_select "#adaptive-portfolio-faq-select-form input[name='case_ids[]']", count: 1
+          assert_select "#adaptive-portfolio-faq-generate-form", count: 0
+        end
+        get workflow(commercial: "portfolio_faq", case_ids: [private_case])
+        assert_response :not_found
+      end
+
+      row = discovery.save_adaptive_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-2"], note: "")
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+        get path
+        assert_response :success
+        assert_select "[data-pf-stale-cases='1']"
+        assert_select "[data-pf-case-row='#{practice_case}']", count: 0
+        refute_includes response.body, practice_label
+        assert_select "[data-pf-case-row='#{private_case}'][data-pf-case-state='private_only']"
+        assert_select "#adaptive-portfolio-faq-select-form", count: 0
+        assert_select "#adaptive-portfolio-faq-generate-form", count: 0
+      end
+      row = discovery.save_adaptive_answer!(source_digest: source, base_revision: row.version, question_id: "Q-1", selected: ["O-2"], note: "")
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+        get path
+        assert_response :success
+        assert_select "[data-pf-stale-cases='2']"
+        assert_select "[data-pf-case-row]", count: 0
+        refute_includes response.body, private_label
+        refute_includes response.body, "Not permitted to share the project"
+        delete sign_out_path
+        login(foreign)
+        get workflow(commercial: "portfolio_faq", case_ids: [practice_case])
+        assert_response :not_found
+        refute_includes response.body, practice_label
+        delete sign_out_path
+        login(client)
+        get path
+        assert_redirected_to sign_in_path
+      end
+    end
+  end
+
+  test "portfolio distinguishes documented absence from missing inventory without requiring AI" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"], note: "No portfolio cases yet"))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    path = workflow(commercial: "portfolio_faq")
+    Net::HTTP.stub(:start, ->(*) { flunk "Empty portfolio must not call provider" }) do
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+        get path
+        assert_response :success
+        assert_select "[data-pf-inventory-status='missing']"
+        assert_select "#adaptive-portfolio-faq-select-form", count: 0
+      end
+      candidates = [{ "criterion_id" => "portfolio:case_inventory", "proposed_state" => "excluded",
+        "value" => nil, "reason" => "No portfolio cases yet", "source_ids" => ["Q-1"] }]
+      draft = @service.preview_evidence!(source_digest: @source, base_revision: row.version, candidates: candidates).fetch("draft")
+      row = @service.save_adaptive_review!(source_digest: @source, base_revision: row.version, candidates: candidates,
+        expected_digest: draft.fetch("digest"), decisions: draft.fetch("candidates").to_h { |candidate| [candidate.fetch("id"), "accept"] }, confirmation: true)
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        get path
+        assert_response :success
+        assert_select "[data-pf-inventory-status='satisfied'][data-pf-inventory-state='excluded']", text: /No portfolio cases yet/
+        assert_select "[data-pf-case-row]", count: 0
+        assert_select "#adaptive-portfolio-faq-select-form", count: 0
+        assert_select "a[data-pf-inventory-quality][href='#{workflow(quality_rubric: "portfolio")}']"
+      end
+    end
+  end
+
   test "portfolio FAQ HTTP flow sends metadata only and keeps reviewed facts private" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

@@ -1,0 +1,52 @@
+<section class="mb-3" aria-labelledby="wa-pf-cases-title" id="wa-pf-cases">
+  <h4 class="h6" id="wa-pf-cases-title"><%= t("wa_profile_discovery.portfolio_faq.case_ids") %></h4>
+  <% if @discovery_pf_case_rows.any? %>
+    <div class="d-grid gap-2">
+      <% @discovery_pf_case_rows.each do |row| %>
+        <% id = row.fetch("id"); state = GuidedDiscovery::PortfolioFaqContext.case_state(row) %>
+        <div class="surface-panel p-2" data-pf-case-row="<%= id %>" data-pf-case-state="<%= state %>">
+          <% if selectable && state != "private_only" %>
+            <label class="wa-contextual-choice">
+              <%= check_box_tag "case_ids[]", id, false, id: "pf-case_ids-#{id}" %>
+              <span class="text-break"><%= row.fetch("label") %></span>
+            </label>
+          <% else %>
+            <div class="d-flex align-items-center gap-2 px-2 py-1">
+              <i class="bi bi-lock" aria-hidden="true"></i><strong class="text-break"><%= row.fetch("label") %></strong>
+            </div>
+          <% end %>
+          <details class="ws-owner-details wa-portfolio-case-details m-0 px-2" data-controller="wa-accordion">
+            <summary data-action="click->wa-accordion#toggle">
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+              <span class="text-break"><%= t("wa_profile_discovery.portfolio_faq.states.#{state}") %></span>
+            </summary>
+            <div data-wa-accordion-target="content">
+              <% row.fetch("facts").each_value do |fact| %>
+                <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
+              <% end %>
+              <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
+                owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: @discovery_pf_case_pages.fetch(id)), class: "rc-action rc-action--quiet mb-2", data: { pf_case_quality: id } %>
+            </div>
+          </details>
+        </div>
+      <% end %>
+    </div>
+  <% else %>
+    <% inventory = @discovery_pf_inventory %>
+    <div class="rc-hint" data-pf-inventory-status="<%= inventory.fetch("status") %>" data-pf-inventory-state="<%= inventory["state"] %>">
+      <% if inventory.fetch("status") == "satisfied" && inventory["state"] == "excluded" %>
+        <span><%= t("wa_profile_discovery.portfolio_faq.no_cases_confirmed") %></span>
+        <span class="d-block text-break"><%= inventory.fetch("reason") %></span>
+      <% else %>
+        <span><%= t("wa_profile_discovery.quality_details.fields.case_inventory") %> · <%= t("wa_profile_discovery.quality_details.statuses.#{inventory.fetch("status")}") %></span>
+      <% end %>
+    </div>
+  <% end %>
+  <% if @discovery_pf_stale_case_count.positive? %>
+    <p class="rc-hint mt-2 mb-0" data-pf-stale-cases="<%= @discovery_pf_stale_case_count %>"><%= t("wa_profile_discovery.portfolio_faq.stale_cases", count: @discovery_pf_stale_case_count) %></p>
+  <% end %>
+  <% if @discovery_pf_case_rows.empty? || @discovery_pf_stale_case_count.positive? %>
+    <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
+      owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio"), class: "rc-action rc-action--quiet mt-2", data: { pf_inventory_quality: true } %>
+  <% end %>
+</section>
