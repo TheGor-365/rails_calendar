@@ -128,6 +128,7 @@ Rails.application.routes.draw do
   post "/workspace/practice/discovery/inventory/confirm", to: "owner_setup#confirm_discovery_inventory", as: :confirm_owner_discovery_inventory
   post "/workspace/practice/discovery/opportunities/generate", to: "owner_setup#generate_discovery_opportunities", as: :generate_owner_discovery_opportunities
   post "/workspace/practice/discovery/opportunities/review", to: "owner_setup#review_discovery_opportunities", as: :review_owner_discovery_opportunities
+  patch "/workspace/practice/discovery/portfolio_faq/case_source", to: "owner_setup#save_discovery_case_source_link", as: :owner_discovery_case_source_link
   post "/workspace/practice/discovery/portfolio_faq/generate", to: "owner_setup#generate_discovery_portfolio_faq", as: :generate_owner_discovery_portfolio_faq
   post "/workspace/practice/discovery/portfolio_faq/review", to: "owner_setup#review_discovery_portfolio_faq", as: :review_owner_discovery_portfolio_faq
   post "/workspace/practice/discovery/commercial_candidates/revoke", to: "owner_setup#revoke_discovery_commercial_candidate", as: :revoke_owner_discovery_commercial_candidate

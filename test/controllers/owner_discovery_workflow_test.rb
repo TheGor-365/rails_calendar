@@ -1396,6 +1396,111 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "private case URL is explicit versioned unverified and never included in paid packets" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    declaration = { "kind" => "case", "label" => "Studio portrait lighting practice", "source_ids" => ["Q-1"] }
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true, declarations: [declaration])
+    id = row.payload.fetch("entities").sole.fetch("id")
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+    url = "https://example.com/lighting-practice-private-canary"
+    args = { source_digest: @source, base_revision: row.version, case_id: id, case_source_url: url, confirmation: "1" }
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality", "quality_ratio")
+    Net::HTTP.stub(:start, ->(*) { flunk "Private source link must not call a provider or fetch URL" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          get path
+          assert_response :success
+          assert_select "[data-pf-source-state='missing']"
+          get workflow(commercial: "portfolio_faq", case_detail_id: id, case_ids: [id])
+          assert_response :not_found
+          get workflow(commercial: "portfolio_faq", case_detail_id: "E-#{"f" * 64}")
+          assert_response :not_found
+          patch owner_discovery_case_source_link_path, params: args.except(:confirmation)
+          assert_response :unprocessable_entity
+          ["http://example.com/x", "https://name:pass@example.com/x", "https://example.com/x?token=bad",
+            "https://example.com/x#fragment", "https://127.0.0.1/x", "https://host.local/x", "https://example.com:8443/x",
+            "javascript:alert(1)", "https://example.com/%0a", "https://example.com/#{'x' * 501}"].each do |bad|
+            patch owner_discovery_case_source_link_path, params: args.merge(case_source_url: bad)
+            assert_redirected_to path
+          end
+          patch owner_discovery_case_source_link_path, params: args.merge(case_source_url: ["https://example.com"])
+          assert_response :unprocessable_entity
+          patch owner_discovery_case_source_link_path, params: args.merge(case_id: "E-#{"f" * 64}")
+          assert_response :not_found
+        end
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"], 1 do
+          patch owner_discovery_case_source_link_path, params: args
+          assert_redirected_to path
+          follow_redirect!
+          assert_select "[data-pf-source-state='self_reported']"
+          assert_select "input[name='case_source_url'][value='#{url}']"
+          assert_select "a[href='#{url}'][rel='noopener noreferrer'][data-turbo-prefetch='false']"
+        end
+        linked = @profile.professional_discovery_revisions.order(version: :desc).first
+        assert_equal url, linked.payload.dig("case_source_links", id, "url")
+        assert_equal quality, @service.adaptive_context!(source_digest: @source, base_revision: linked.version).dig("projection", "quality", "quality_ratio")
+        packet = @service.adaptive_portfolio_faq_context!(source_digest: @source, base_revision: linked.version,
+          case_ids: [id], service_ids: [], policy_ids: [])
+        assert_equal "evidence_gap", packet.fetch("cases").sole.fetch("state")
+        refute_includes packet.to_json, url
+        refute_includes @service.adaptive_provider_context!(source_digest: @source, base_revision: linked.version).fetch("input"), url
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          patch owner_discovery_case_source_link_path, params: args
+          assert_redirected_to path
+          patch owner_discovery_case_source_link_path, params: args.merge(base_revision: linked.version)
+          assert_redirected_to path
+          patch owner_discovery_case_source_link_path, params: args.merge(case_source_url: "https://example.com/different")
+          assert_response :see_other
+          get workflow(commercial: "portfolio_faq")
+          refute_includes response.body, url
+        end
+
+        row = @service.save_adaptive_answer!(source_digest: @source, base_revision: linked.version, question_id: "Q-1", selected: ["O-2"], note: "")
+        assert_equal "stale", row.payload.dig("case_source_links", id, "state")
+        refute_includes row.payload.to_json, url
+        assert_equal url, @service.historical_revision!(id: linked.id).payload.dig("case_source_links", id, "url")
+        get path
+        assert_response :not_found
+        row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true, declarations: [declaration])
+        get path
+        assert_response :success
+        assert_select "[data-pf-source-state='stale']"
+        refute_includes response.body, url
+        args = args.merge(base_revision: row.version)
+        patch owner_discovery_case_source_link_path, params: args
+        assert_redirected_to path
+        current = @service.read.fetch("revision")
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          patch owner_discovery_case_source_link_path, params: args.merge(base_revision: current, case_source_url: "")
+          assert_redirected_to path
+          follow_redirect!
+          assert_select "[data-pf-source-state='missing']"
+        end
+      end
+    end
+    delete sign_out_path
+    client = make_test_client("guided-case-source-client@example.test")
+    login(client)
+    get path
+    assert_redirected_to sign_in_path
+    patch owner_discovery_case_source_link_path, params: args
+    assert_redirected_to sign_in_path
+    delete sign_out_path
+    foreign = make_test_owner("guided-case-source-foreign@example.test")
+    foreign.create_owner_workspace!.create_professional_profile!
+    login(foreign)
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      get path
+      assert_response :not_found
+      patch owner_discovery_case_source_link_path, params: args
+      assert_response :see_other
+      refute_includes response.body, url
+    end
+  end
+
   test "portfolio distinguishes documented absence from missing inventory without requiring AI" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"], note: "No portfolio cases yet"))

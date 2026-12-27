@@ -188,6 +188,24 @@ module OwnerIntelligence
       false
     end
 
+    # An owner-only link edit does not modify discovery prompt material. Do
+    # not advance its revision past an existing exact paid question attempt.
+    # Other commercial/evidence adapters retain their own material recovery.
+    def revision_change_blocked?(source_digest:, base_revision:, locale:)
+      @profile.with_lock do
+        return true if unresolved?
+        prepared = prepare(source_digest: source_digest, base_revision: base_revision, locale: locale)
+        request_recorded?(prepared.fetch(:fingerprint)) ||
+          prepared.fetch(:previous_fingerprints).any? { |digest| request_recorded?(digest) }
+      end
+    rescue ProfessionalDiscovery::Invalid
+      false
+    rescue Unavailable
+      # If a relevant packet cannot be reconstructed safely, do not advance
+      # the binding past a potentially recoverable paid result.
+      true
+    end
+
     def recoverable?(source_digest:, base_revision:, locale:)
       @profile.with_lock do
         entry, prepared = recovery_pair(source_digest: source_digest, base_revision: base_revision, locale: locale)

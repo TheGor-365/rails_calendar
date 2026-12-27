@@ -24,8 +24,12 @@
               <% row.fetch("facts").each_value do |fact| %>
                 <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
               <% end %>
-              <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
-                owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: @discovery_pf_case_pages.fetch(id)), class: "rc-action rc-action--quiet mb-2", data: { pf_case_quality: id } %>
+              <div class="wa-action-rail mb-2">
+                <%= link_to rc_icon_label("link-45deg", t("wa_profile_discovery.portfolio_faq.source_title")),
+                  owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id), class: "rc-action rc-action--quiet", data: { pf_case_source: id } %>
+                <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
+                  owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: @discovery_pf_case_pages.fetch(id)), class: "rc-action rc-action--quiet", data: { pf_case_quality: id } %>
+              </div>
             </div>
           </details>
         </div>

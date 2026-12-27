@@ -3,7 +3,9 @@
     <span class="ws-owner-data-icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
     <h3 id="wa-adaptive-portfolio-faq-title"><%= t("wa_profile_discovery.portfolio_faq.title") %></h3>
   </div>
-  <% if @discovery_pf_selection %>
+  <% if @discovery_pf_case_detail %>
+    <%= render "owner_setup/adaptive_portfolio_case_source", detail: @discovery_pf_case_detail %>
+  <% elsif @discovery_pf_selection %>
     <div class="ws-owner-skill-list mb-3">
       <% (@discovery_pf_selected_cases + @discovery_pf_selected_services).each do |row| %>
         <span class="ws-owner-skill-chip"><i class="bi bi-check-circle" aria-hidden="true"></i><%= row.fetch("label") %></span>

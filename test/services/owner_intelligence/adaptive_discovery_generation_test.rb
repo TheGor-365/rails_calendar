@@ -572,6 +572,7 @@ class AdaptiveDiscoveryGenerationTest < ActiveSupport::TestCase
       Net::HTTP.stub(:start, ->(*) { flunk "Recovery must not call provider" }) do
         assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
           assert @service.recoverable?(**recovery)
+          assert @service.revision_change_blocked?(**recovery)
           refute @service.recoverable?(**recovery.merge(locale: "ru"))
           assert_difference "ProfessionalDiscoveryRevision.count", 1 do
             assert_equal args.fetch(:base_revision) + 1, @service.recover!(**recovery).version

@@ -121,6 +121,28 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
   end
 
+  test "private source URL edits preserve material portfolio request recovery and don't imply evidence" do
+    url = "https://example.com/private-tailoring-source"
+    @row = @discovery.save_adaptive_case_source_link!(source_digest: @digest, base_revision: @row.version,
+      case_id: @case, url: url, confirmation: true)
+    requests = []
+    mock_provider(proposal, requests) { @service.generate!(**args, paid_consent: true) }
+    assert_equal 1, requests.size
+    refute_includes requests.sole.to_json, url
+    entry = @profile.ai_spend_entries.sole
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      @row = @discovery.save_adaptive_case_source_link!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, url: "https://example.com/revised-private-source", confirmation: true)
+      Net::HTTP.stub(:start, ->(*) { flunk "Private metadata must not rebill" }) do
+        assert_equal "recoverable", @service.attempt_state(**args)
+        recovered = @service.recover!(**args)
+        assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
+        assert_equal "evidence_gap", recovered.fetch("cases").sole.fetch("state")
+        refute recovered.fetch("publication_allowed")
+      end
+    end
+  end
+
   test "foreign aliases are billed as invalid without replay or persistence" do
     requests = []
     bad = proposal.merge("case_ids" => ["C999"])
@@ -162,6 +184,12 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     [OwnerIntelligence::AdaptiveOpportunityGeneration, OwnerIntelligence::AdaptiveDiscoveryGeneration,
       OwnerIntelligence::AdaptiveEvidenceExtraction].each do |klass|
       assert klass.new(owner: @owner, profile: @profile).send(:unresolved?)
+    end
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+      assert_raises(OwnerIntelligence::ProfessionalDiscovery::Conflict) do
+        @discovery.save_adaptive_case_source_link!(source_digest: @digest, base_revision: @row.version,
+          case_id: @case, url: "https://example.com/private-source", confirmation: true)
+      end
     end
   end
 

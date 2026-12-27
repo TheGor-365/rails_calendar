@@ -1,0 +1,26 @@
+<section id="wa-pf-case-source" aria-labelledby="wa-pf-case-source-title" data-pf-source-state="<%= detail.fetch("state") %>">
+  <h4 id="wa-pf-case-source-title" class="h6 text-break"><%= detail.fetch("label") %></h4>
+  <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.source_states.#{detail.fetch("state")}") %></p>
+  <%= form_with url: owner_discovery_case_source_link_path, method: :patch, id: "adaptive-case-source-form" do %>
+    <%= hidden_field_tag :case_id, detail.fetch("case_id") %>
+    <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest") %>
+    <%= hidden_field_tag :base_revision, @discovery.fetch("revision") %>
+    <div class="mb-3">
+      <%= label_tag :case_source_url, t("wa_profile_discovery.portfolio_faq.source_title"), class: "rc-field-label" %>
+      <%= url_field_tag :case_source_url, detail["url"], maxlength: GuidedDiscovery::CaseSourceLink::MAX_BYTES,
+        autocomplete: "off", class: "form-control", placeholder: "https://", aria: { describedby: "wa-case-source-hint" } %>
+      <p id="wa-case-source-hint" class="rc-hint mt-2 mb-0"><%= t("wa_profile_discovery.portfolio_faq.source_hint") %></p>
+    </div>
+    <div class="wa-action-rail">
+      <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.portfolio_faq.source_save")), type: "submit",
+        name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
+      <% if detail["url"] %>
+        <%= link_to rc_icon_label("box-arrow-up-right", t("wa_profile_discovery.portfolio_faq.source_open")),
+          detail.fetch("url"), class: "rc-action rc-action--quiet", target: "_blank", rel: "noopener noreferrer",
+          data: { turbo: false, turbo_prefetch: false } %>
+      <% end %>
+      <%= link_to rc_icon_label("arrow-left", t("wa_profile_discovery.portfolio_faq.case_ids")),
+        owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"), class: "rc-action rc-action--quiet" %>
+    </div>
+  <% end %>
+</section>

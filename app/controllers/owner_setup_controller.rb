@@ -141,7 +141,7 @@ class OwnerSetupController < ApplicationController
     if params[:workflow] == "profile_discovery"
       response.headers["Cache-Control"] = "private, no-store"
       if params.key?(:revision_id) || params[:history] == "1"
-        raise ActiveRecord::RecordNotFound if %i[quality_rubric quality_page commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page].any? { |key| params.key?(key) }
+        raise ActiveRecord::RecordNotFound if %i[quality_rubric quality_page commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page case_detail_id].any? { |key| params.key?(key) }
         load_discovery_history
       else
         load_discovery
@@ -368,6 +368,28 @@ class OwnerSetupController < ApplicationController
   rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
     redirect_to opportunity_destination(binding[:skill_ids]), status: :see_other,
       alert: t("wa_profile_discovery.commercial.unavailable")
+  end
+
+  def save_discovery_case_source_link
+    id = params[:case_id]
+    source = params[:source_digest]
+    version = discovery_base_revision
+    url = params[:case_source_url]
+    return head :unprocessable_entity unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+      source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
+      version&.positive? && url.is_a?(String) && params[:confirmation] == "1"
+
+    destination = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    discovery_service.save_adaptive_case_source_link!(source_digest: source, base_revision: version,
+      case_id: id, url: url, confirmation: true)
+    redirect_to destination, status: :see_other, notice: t("wa_profile_discovery.commercial.saved")
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to destination, status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.source_invalid")
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"),
+      status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.source_conflict")
   end
 
   def generate_discovery_portfolio_faq
@@ -673,7 +695,10 @@ class OwnerSetupController < ApplicationController
       pending_reviews: @discovery_pending_reviews || 0
     }
     @discovery_locale = @discovery.dig("plan", "locale") || I18n.locale.to_s
-    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page].any? { |key| params.key?(key) }
+    if params.key?(:case_detail_id) && params[:commercial] != "portfolio_faq"
+      raise ActiveRecord::RecordNotFound
+    end
+    if %i[commercial skill_ids case_ids service_ids policy_ids commercial_select candidate_id commercial_page replacement_review replacement_page case_detail_id].any? { |key| params.key?(key) }
       raise ActiveRecord::RecordNotFound if (params.key?(:replacement_review) || params.key?(:replacement_page)) && params[:commercial] != "candidates"
       case params[:commercial]
       when "portfolio_faq" then load_portfolio_faq
@@ -784,7 +809,7 @@ class OwnerSetupController < ApplicationController
   end
 
   def portfolio_faq_selection
-    return if params.key?(:skill_ids)
+    return if params.key?(:skill_ids) || params.key?(:case_detail_id)
     scope = {}
     %i[case_ids service_ids policy_ids].each do |key|
       ids = params.fetch(key, [])
@@ -839,6 +864,13 @@ class OwnerSetupController < ApplicationController
         row.fetch("facts").slice(*GuidedDiscovery::PortfolioFaqContext::FAQ_FIELDS).values.any?(&reviewed_fact)
     end
     @discovery_pf_policy = assortment.fetch("policy").select { |_id, fact| reviewed_fact.call(fact) }
+    if params.key?(:case_detail_id)
+      id = params[:case_detail_id]
+      raise ActiveRecord::RecordNotFound if %i[case_ids service_ids policy_ids commercial_select replacement_review replacement_page].any? { |key| params.key?(key) }
+      raise ActiveRecord::RecordNotFound unless id.is_a?(String) && @discovery_pf_case_rows.any? { |row| row.fetch("id") == id }
+      @discovery_pf_case_detail = discovery_service.adaptive_case_source_link!(**binding, case_id: id)
+      return
+    end
     return unless %i[case_ids service_ids policy_ids].any? { |key| params.key?(key) } || params[:commercial_select] == "1"
 
     selection = portfolio_faq_selection

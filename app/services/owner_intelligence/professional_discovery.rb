@@ -117,6 +117,37 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # An explicit private source reference is not an artifact source and is
+    # never fed into the existing provider packets or quality score.
+    def adaptive_case_source_link!(source_digest:, base_revision:, case_id:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::CaseSourceLink.read(plan: row.payload, sources: adaptive_sources(context, row), case_id: case_id)
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    end
+
+    def save_adaptive_case_source_link!(source_digest:, base_revision:, case_id:, url:, confirmation:)
+      raise Invalid, "Explicit save required" unless confirmation == true
+      raise Invalid, "Invalid private source link" unless url.is_a?(String) && url.valid_encoding? &&
+        url.bytesize <= GuidedDiscovery::CaseSourceLink::MAX_BYTES &&
+        case_id.is_a?(String) && case_id.match?(/\AE-[0-9a-f]{64}\z/)
+      adaptive_change!(source_digest, base_revision, "case_source_link", [case_id, url]) do |row, sources|
+        candidate = GuidedDiscovery::CaseSourceLink.write(plan: row.payload, sources: sources, case_id: case_id, url: url)
+        if candidate != row.payload && AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+            .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+          raise Conflict, "Resolve previous discovery request first"
+        end
+        candidate
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    rescue GuidedDiscovery::CaseSourceLink::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Owner-private portfolio/FAQ review only. No external disclosure or
     # provider request follows from building or previewing this packet.
     def adaptive_portfolio_faq_context!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:)
@@ -771,7 +802,11 @@ module OwnerIntelligence
     end
 
     def adaptive_sources(context, row)
-      sources = GuidedDiscovery::AdaptivePlan.legacy_sources(row.payload, source_digest: context.fetch("digest"))
+      adaptive_sources_for(context, row.payload)
+    end
+
+    def adaptive_sources_for(context, payload)
+      sources = GuidedDiscovery::AdaptivePlan.legacy_sources(payload, source_digest: context.fetch("digest"))
       context.fetch("sources").each do |source|
         sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
           "digest" => source.fetch("digest") }
@@ -845,6 +880,9 @@ module OwnerIntelligence
     end
 
     def persist!(row, context, payload)
+      if payload.key?("case_source_links")
+        payload = GuidedDiscovery::CaseSourceLink.reconcile(payload, sources: adaptive_sources_for(context, payload))
+      end
       revision = ProfessionalDiscoveryRevision.new(professional_profile: @profile, author: @owner,
         version: (row&.version || 0) + 1, source_digest: context.fetch("digest"), payload: payload)
       revision.digest = revision.expected_digest
