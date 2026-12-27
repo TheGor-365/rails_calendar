@@ -1,4 +1,5 @@
 require "test_helper"
+require "tempfile"
 require_relative "../../support/owner_service_catalogue_test_data"
 
 class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
@@ -189,6 +190,44 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
       assert_raises(OwnerIntelligence::ProfessionalDiscovery::Conflict) do
         @discovery.save_adaptive_case_source_link!(source_digest: @digest, base_revision: @row.version,
           case_id: @case, url: "https://example.com/private-source", confirmation: true)
+      end
+    end
+    Tempfile.create(["synthetic-blocked", ".txt"]) do |file|
+      file.write("Private fictional work note.\n")
+      file.flush
+      upload = ActionDispatch::Http::UploadedFile.new(tempfile: file, filename: "blocked.txt", type: "text/plain")
+      assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Blob.count", "ActiveStorage::Attachment.count", "AiSpendEntry.count"] do
+        assert_raises(Discovery::Conflict) do
+          @discovery.save_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+            case_id: @case, upload: upload, remove: false, permission: true, confirmation: true)
+        end
+      end
+    end
+  end
+
+  test "private case files never enter paid portfolio input and metadata revision recovers without rebill" do
+    Tempfile.create(["synthetic-sewing", ".txt"]) do |file|
+      file.write("Fictional sewing sample, private file canary.\n")
+      file.flush
+      upload = ActionDispatch::Http::UploadedFile.new(tempfile: file, filename: "private-sewing-notes.txt", type: "text/plain")
+      @row = @discovery.save_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, upload: upload, remove: false, permission: true, confirmation: true)
+      requests = []
+      mock_provider(proposal, requests) { @service.generate!(**args, paid_consent: true) }
+      assert_equal 1, requests.size
+      refute_includes requests.sole.to_json, "private-sewing-notes.txt"
+      refute_includes requests.sole.to_json, "private file canary"
+      entry = @profile.ai_spend_entries.sole
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ActiveStorage::Attachment.count"] do
+        @row = @discovery.save_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+          case_id: @case, upload: nil, remove: true, permission: false, confirmation: true)
+        Net::HTTP.stub(:start, ->(*) { flunk "Private file metadata must not rebill" }) do
+          assert_equal "recoverable", @service.attempt_state(**args)
+          recovered = @service.recover!(**args)
+          assert_equal entry.request_digest, recovered.dig("recovered_from", "request_digest")
+          assert_equal "evidence_gap", recovered.fetch("cases").sole.fetch("state")
+          refute recovered.fetch("publication_allowed")
+        end
       end
     end
   end

@@ -66,7 +66,6 @@ module GuidedDiscovery
     def self.current_entity!(plan, sources, id)
       current_entity(plan, sources, id) || raise(UnknownCase, "Unknown or stale case")
     end
-    private_class_method :current_entity!
 
     def self.current_entity(plan, sources, id)
       return unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/)

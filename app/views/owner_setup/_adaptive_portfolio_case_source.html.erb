@@ -23,4 +23,7 @@
         owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"), class: "rc-action rc-action--quiet" %>
     </div>
   <% end %>
+  <% if @discovery_pf_case_artifact %>
+    <%= render "owner_setup/adaptive_case_artifact", detail: detail, artifact: @discovery_pf_case_artifact %>
+  <% end %>
 </section>

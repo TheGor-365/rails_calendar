@@ -7,6 +7,9 @@ class ProfessionalProfile < ApplicationRecord
   has_many :professional_capability_corrections, dependent: :restrict_with_exception
   has_many :work_policies, dependent: :restrict_with_exception
   has_many :ai_spend_entries, dependent: :restrict_with_exception
+  # Private local-pilot case files: current access is decided by the immutable
+  # discovery revision, never by a signed blob URL or by attachment ID alone.
+  has_many_attached :discovery_case_files
 
   validates :workspace_id, uniqueness: true
   validates :onboarding_state, inclusion: { in: %w[draft approved] }

@@ -148,6 +148,56 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Owner-private storage pilot. The attachment is never inserted into
+    # adaptive_sources; upload is not evidence review or AI access consent.
+    def adaptive_case_artifact!(source_digest:, base_revision:, case_id:)
+      require_case_artifact_pilot!
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::CaseArtifact.read(plan: row.payload, sources: adaptive_sources(context, row),
+          profile: @profile, case_id: case_id)
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    end
+
+    def save_adaptive_case_artifact!(source_digest:, base_revision:, case_id:, upload:, remove:, permission:, confirmation:)
+      require_case_artifact_pilot!
+      authorize!
+      unless confirmation == true && [true, false].include?(remove) &&
+          case_id.is_a?(String) && case_id.match?(/\AE-[0-9a-f]{64}\z/) &&
+          ((remove && upload.nil?) || (!remove && permission == true))
+        raise Invalid, "Explicit private file permission required"
+      end
+      prepared = GuidedDiscovery::CaseArtifact.prepare(upload) unless remove
+      identity = prepared&.slice(:filename, :type, :digest)&.stringify_keys
+      adaptive_change!(source_digest, base_revision, "case_artifact", [case_id, remove, identity]) do |row, sources|
+        GuidedDiscovery::CaseArtifact.write(plan: row.payload, sources: sources, profile: @profile,
+            case_id: case_id, prepared: prepared) do
+          if AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+              .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+            raise Conflict, "Resolve previous discovery request first"
+          end
+        end
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    rescue GuidedDiscovery::CaseArtifact::Invalid, ActiveStorage::IntegrityError, ActiveStorage::FileNotFoundError => error
+      raise Invalid, "Invalid or unavailable private case file"
+    end
+
+    def adaptive_case_artifact_download!(case_id:, attachment_id:)
+      require_case_artifact_pilot!
+      scoped do |context, row|
+        raise ActiveRecord::RecordNotFound unless row && row.source_digest == context.fetch("digest") && adaptive?(row)
+        GuidedDiscovery::CaseArtifact.download(plan: row.payload, sources: adaptive_sources(context, row),
+          profile: @profile, case_id: case_id, attachment_id: attachment_id)
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase, Conflict
+      raise ActiveRecord::RecordNotFound
+    end
+
     # Owner-private portfolio/FAQ review only. No external disclosure or
     # provider request follows from building or previewing this packet.
     def adaptive_portfolio_faq_context!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:)
@@ -830,6 +880,10 @@ module OwnerIntelligence
       end.first(GuidedDiscovery::AdaptiveEvidenceContext::MAX_ANSWERS)
     end
 
+    def require_case_artifact_pilot!
+      raise ActiveRecord::RecordNotFound unless Rails.env.test? || Rails.env.development?
+    end
+
     def authorize!
       unless @owner&.persisted? && @profile&.persisted? &&
           User.where(id: @owner.id, role: "owner").exists? &&
@@ -882,6 +936,9 @@ module OwnerIntelligence
     def persist!(row, context, payload)
       if payload.key?("case_source_links")
         payload = GuidedDiscovery::CaseSourceLink.reconcile(payload, sources: adaptive_sources_for(context, payload))
+      end
+      if payload.key?("case_artifacts")
+        payload = GuidedDiscovery::CaseArtifact.reconcile(payload, sources: adaptive_sources_for(context, payload))
       end
       revision = ProfessionalDiscoveryRevision.new(professional_profile: @profile, author: @owner,
         version: (row&.version || 0) + 1, source_digest: context.fetch("digest"), payload: payload)

@@ -392,6 +392,45 @@ class OwnerSetupController < ApplicationController
       status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.source_conflict")
   end
 
+  def save_discovery_case_artifact
+    return head :not_found unless case_artifact_pilot?
+    id = params[:case_id]
+    source = params[:source_digest]
+    version = discovery_base_revision
+    action = params[:artifact_action]
+    return head :unprocessable_entity unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+      source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
+      version&.positive? && %w[upload remove].include?(action) && params[:confirmation] == "1"
+
+    destination = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    discovery_service.save_adaptive_case_artifact!(source_digest: source, base_revision: version,
+      case_id: id, upload: params[:artifact_file], remove: action == "remove",
+      permission: params[:artifact_permission] == "1", confirmation: true)
+    redirect_to destination, status: :see_other, notice: t("wa_profile_discovery.commercial.saved")
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    redirect_to destination, status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.artifact_invalid")
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"),
+      status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.source_conflict")
+  end
+
+  def discovery_case_artifact_file
+    return head :not_found unless case_artifact_pilot?
+    id = params[:case_id]
+    attachment_id = params[:attachment_id]
+    return head :not_found unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+      attachment_id.is_a?(String) && attachment_id.match?(/\A[1-9]\d{0,18}\z/)
+    file = discovery_service.adaptive_case_artifact_download!(case_id: id, attachment_id: attachment_id.to_i)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_data file.fetch(:bytes), type: "application/octet-stream", disposition: "attachment",
+      filename: file.fetch(:filename)
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  end
+
   def generate_discovery_portfolio_faq
     binding = portfolio_faq_binding
     return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
@@ -838,6 +877,10 @@ class OwnerSetupController < ApplicationController
     owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", **selection)
   end
 
+  def case_artifact_pilot?
+    Rails.env.test? || (Rails.env.development? && request.local?)
+  end
+
   def load_portfolio_faq
     raise ActiveRecord::RecordNotFound unless @discovery_quality && @discovery["state"] == "draft"
     raise ActiveRecord::RecordNotFound if %i[question_id review quality_rubric quality_page inventory_kind evidence_question_id evidence_question_ids evidence_select skill_ids candidate_id commercial_page].any? { |key| params.key?(key) }
@@ -869,6 +912,9 @@ class OwnerSetupController < ApplicationController
       raise ActiveRecord::RecordNotFound if %i[case_ids service_ids policy_ids commercial_select replacement_review replacement_page].any? { |key| params.key?(key) }
       raise ActiveRecord::RecordNotFound unless id.is_a?(String) && @discovery_pf_case_rows.any? { |row| row.fetch("id") == id }
       @discovery_pf_case_detail = discovery_service.adaptive_case_source_link!(**binding, case_id: id)
+      if case_artifact_pilot?
+        @discovery_pf_case_artifact = discovery_service.adaptive_case_artifact!(**binding, case_id: id)
+      end
       return
     end
     return unless %i[case_ids service_ids policy_ids].any? { |key| params.key?(key) } || params[:commercial_select] == "1"

@@ -1,4 +1,5 @@
 require "test_helper"
+require "stringio"
 require_relative "../support/owner_service_catalogue_test_data"
 
 class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
@@ -1392,6 +1393,131 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         login(client)
         get path
         assert_redirected_to sign_in_path
+      end
+    end
+  end
+
+  test "private case file persists real bytes without raising quality, replacement and rights revocation are scoped" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    declaration = { "kind" => "case", "label" => "Studio portrait lighting practice", "source_ids" => ["Q-1"] }
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true, declarations: [declaration])
+    id = row.payload.fetch("entities").sole.fetch("id")
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+    args = { source_digest: @source, base_revision: row.version, case_id: id,
+      artifact_action: "upload", artifact_permission: "1", confirmation: "1" }
+    bytes = "Synthetic portrait lighting test: diffuser moved to camera left. No client data.\n"
+    upload = ->(body = bytes, name = "lighting-notes.txt", type = "text/plain") do
+      Rack::Test::UploadedFile.new(StringIO.new(body), type, original_filename: name)
+    end
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality", "quality_ratio")
+    Net::HTTP.stub(:start, ->(*) { flunk "File binding must not invoke AI or network" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"] do
+          get path
+          assert_select "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+          patch owner_discovery_case_artifact_path, params: args.except(:confirmation).merge(artifact_file: upload.call)
+          assert_response :unprocessable_entity
+          patch owner_discovery_case_artifact_path, params: args.except(:artifact_permission).merge(artifact_file: upload.call)
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call("plain text", "fake.png", "image/png"))
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call("not permitted", "file.html", "text/html"))
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call("x" * (GuidedDiscovery::CaseArtifact::MAX_BYTES + 1)))
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call, case_id: "E-#{"f" * 64}")
+          assert_response :not_found
+        end
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count", "ActiveStorage::Blob.count", "ActivityEvent.count", "DomainOutboxEvent.count"], 1 do
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call)
+          assert_redirected_to path
+          follow_redirect!
+          assert_select "[data-pf-artifact-state='attached']"
+          assert_includes response.body, "lighting-notes.txt"
+          refute_includes response.body, bytes
+        end
+        linked = @profile.professional_discovery_revisions.order(version: :desc).first
+        binding = linked.payload.fetch("case_artifacts").fetch(id)
+        attachment = @profile.discovery_case_files_attachments.find(binding.fetch("attachment_id"))
+        assert_equal bytes, attachment.blob.download
+        assert_equal Digest::SHA256.hexdigest(bytes), binding.fetch("sha256")
+        assert_equal "private_storage", binding.fetch("permission")
+        download = owner_discovery_case_artifact_file_path(case_id: id, attachment_id: attachment.id)
+        assert_select "a[href=?]", download
+        get download
+        assert_response :success
+        assert_equal bytes, response.body
+        assert_equal "application/octet-stream", response.media_type
+        assert_equal "nosniff", response.headers["X-Content-Type-Options"]
+        assert_includes response.headers["Cache-Control"], "no-store"
+        assert_includes response.headers["Content-Disposition"], "attachment"
+        assert_equal quality, @service.adaptive_context!(source_digest: @source, base_revision: linked.version).dig("projection", "quality", "quality_ratio")
+        packet = @service.adaptive_portfolio_faq_context!(source_digest: @source, base_revision: linked.version,
+          case_ids: [id], service_ids: [], policy_ids: [])
+        assert_equal "evidence_gap", packet.fetch("cases").sole.fetch("state")
+        refute_includes packet.to_json, "lighting-notes.txt"
+        refute_includes packet.to_json, binding.fetch("sha256")
+        refute_includes @service.adaptive_provider_context!(source_digest: @source, base_revision: linked.version).fetch("input"), "lighting-notes.txt"
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"] do
+          patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call)
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: args.merge(base_revision: linked.version, artifact_file: upload.call)
+          assert_redirected_to path
+        end
+        delete sign_out_path
+        foreign = make_test_owner("guided-file-foreign@example.test")
+        foreign.create_owner_workspace!.create_professional_profile!
+        login(foreign)
+        get download
+        assert_response :not_found
+        patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call)
+        assert_response :see_other
+        delete sign_out_path
+        login(make_test_client("guided-file-client@example.test"))
+        get download
+        assert_redirected_to sign_in_path
+        delete sign_out_path
+        login(@owner)
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"], 1 do
+          patch owner_discovery_case_artifact_path, params: args.merge(base_revision: linked.version, artifact_file: upload.call("Revised fictional setup.\n"))
+          assert_redirected_to path
+        end
+        current = @profile.professional_discovery_revisions.order(version: :desc).first
+        new_id = current.payload.dig("case_artifacts", id, "attachment_id")
+        refute_equal attachment.id, new_id
+        get download
+        assert_response :not_found
+        assert_equal bytes, attachment.blob.download
+        new_download = owner_discovery_case_artifact_file_path(case_id: id, attachment_id: new_id)
+        get new_download
+        assert_equal "Revised fictional setup.\n", response.body
+        current = @service.save_adaptive_answer!(source_digest: @source, base_revision: current.version, question_id: "Q-1", selected: ["O-2"], note: "")
+        assert_equal "stale", current.payload.dig("case_artifacts", id, "state")
+        assert_nil current.payload.dig("case_artifacts", id, "attachment_id")
+        get new_download
+        assert_response :not_found
+        current = @service.register_adaptive_entities!(source_digest: @source, base_revision: current.version, confirmation: true, declarations: [declaration])
+        get path
+        assert_select "[data-pf-artifact-state='stale']"
+        get new_download
+        assert_response :not_found
+        patch owner_discovery_case_artifact_path, params: args.merge(base_revision: current.version, artifact_file: upload.call)
+        assert_redirected_to path
+        current = @profile.professional_discovery_revisions.order(version: :desc).first
+        fresh_id = current.payload.dig("case_artifacts", id, "attachment_id")
+        assert_no_difference ["ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"] do
+          patch owner_discovery_case_artifact_path, params: args.except(:artifact_permission).merge(base_revision: current.version, artifact_action: "remove")
+          assert_redirected_to path
+          follow_redirect!
+          assert_select "[data-pf-artifact-state='missing']"
+        end
+        get owner_discovery_case_artifact_file_path(case_id: id, attachment_id: fresh_id)
+        assert_response :not_found
+        assert ActiveStorage::Attachment.exists?(fresh_id)
+        assert_equal attachment.id, @service.historical_revision!(id: linked.id).payload.dig("case_artifacts", id, "attachment_id")
       end
     end
   end

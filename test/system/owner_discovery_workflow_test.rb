@@ -1,4 +1,5 @@
 require "application_system_test_case"
+require "tempfile"
 require_relative "../support/owner_service_catalogue_test_data"
 
 class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
@@ -541,6 +542,36 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     find("#{card} a[data-pf-case-quality='#{id}']").click
     assert_selector "#wa-quality-drilldown [data-quality-criterion='portfolio:case:#{id}:sharing_rights']"
     assert_equal row.version, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
+  test "owner attaches and revokes a private work file on the mobile case detail" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Studio product lighting sample", "source_ids" => ["Q-1"] }])
+    id = row.payload.fetch("entities").sole.fetch("id")
+    visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    page.current_window.resize_to(320, 844)
+    assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+    Tempfile.create(["synthetic-lighting", ".txt"]) do |file|
+      file.write("Fictional product photography test, no customer details.\n")
+      file.flush
+      attach_file "Choose file", file.path
+      check "I have permission to store this file in my private profile."
+      find("#adaptive-case-artifact-form button[name=confirmation]").click
+      assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='attached']"
+      assert_link "Download file"
+      assert_text "Evidence has not been reviewed."
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      assert_selector ".rc-mobile-dock--owner", count: 1
+      find("#adaptive-case-artifact-remove button[name=confirmation]").click
+      assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+      assert_no_link "Download file"
+    end
+    assert_equal row.version + 2, @service.read.fetch("revision")
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
