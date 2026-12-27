@@ -513,22 +513,30 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       [1440, 1280, 768, 430, 400, 390, 320].each do |width|
         page.current_window.resize_to(width, 844)
         assert_selector button
-        assert page.evaluate_script(<<~JS), "three peer actions fit at #{width}px"
+        geometry = page.evaluate_script(<<~JS)
           (() => {
             const rail = document.querySelector("#wa-discovery-footer-actions");
             const actions = [...rail.querySelectorAll(".rc-action")];
             const rects = actions.map(action => action.getBoundingClientRect());
             const bounds = rail.getBoundingClientRect();
             const mobile = matchMedia("(max-width: 767.98px)").matches;
-            return rects.length === 3 &&
+            const pass = rects.length === 3 &&
               rects.every(r => r.height >= 44 && r.width >= 44 &&
                 Math.abs(r.top - rects[0].top) <= 1 && Math.abs(r.height - rects[0].height) <= 1 &&
+                Math.abs(r.width - rects[0].width) <= 1 &&
                 r.left >= bounds.left && r.right <= bounds.right + 1) &&
               actions.every(action => action.scrollWidth <= action.clientWidth + 1 &&
                 (!mobile || getComputedStyle(action).flexDirection === "column")) &&
               document.documentElement.scrollWidth <= window.innerWidth + 1;
+            return { pass, mobile, viewport: window.innerWidth, documentWidth: document.documentElement.scrollWidth,
+              bounds: { left: bounds.left, width: bounds.width },
+              actions: actions.map((action, i) => ({ top: rects[i].top, left: rects[i].left,
+                height: rects[i].height, width: rects[i].width, scrollWidth: action.scrollWidth,
+                clientWidth: action.clientWidth, minHeight: getComputedStyle(action).minHeight,
+                direction: getComputedStyle(action).flexDirection })) };
           })()
         JS
+        assert geometry.fetch("pass"), "three peer actions fit at #{width}px: #{geometry.inspect}"
         assert_selector ".rc-mobile-dock--owner", count: 1 if width < 768
       end
 
