@@ -496,6 +496,70 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "paid question footer fits one row and disclosure and cancel are free" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    info = "#wa-discovery-generation-info"
+    rail = "#wa-discovery-footer-actions"
+    button = "#profile-discovery-generate-form button[name=paid_consent]"
+    OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, true) do
+      visit owner_practice_path(workflow: "profile_discovery")
+      assert_selector "#{rail} > form#profile-discovery-generate-form"
+      assert_selector "#{rail} > a", count: 2
+      assert_selector "#{info}:not([open]) summary"
+      assert_no_selector "#{info} p"
+      [1440, 1280, 768, 430, 400, 390, 320].each do |width|
+        page.current_window.resize_to(width, 844)
+        assert_selector button
+        assert page.evaluate_script(<<~JS), "three peer actions fit at #{width}px"
+          (() => {
+            const rail = document.querySelector("#wa-discovery-footer-actions");
+            const actions = [...rail.querySelectorAll(".rc-action")];
+            const rects = actions.map(action => action.getBoundingClientRect());
+            const bounds = rail.getBoundingClientRect();
+            const mobile = matchMedia("(max-width: 767.98px)").matches;
+            return rects.length === 3 &&
+              rects.every(r => r.height >= 44 && r.width >= 44 &&
+                Math.abs(r.top - rects[0].top) <= 1 && Math.abs(r.height - rects[0].height) <= 1 &&
+                r.left >= bounds.left && r.right <= bounds.right + 1) &&
+              actions.every(action => action.scrollWidth <= action.clientWidth + 1 &&
+                (!mobile || getComputedStyle(action).flexDirection === "column")) &&
+              document.documentElement.scrollWidth <= window.innerWidth + 1;
+          })()
+        JS
+        assert_selector ".rc-mobile-dock--owner", count: 1 if width < 768
+      end
+
+      find("#{info} summary").click
+      assert_selector "#{info}[open] p", text: I18n.t("wa_profile_discovery.generation_consent")
+      find("#{info} summary").click
+      assert_no_selector "#{info}[open]"
+      assert_no_selector "#{info} p"
+      begin
+        page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [
+          { name: "prefers-reduced-motion", value: "reduce" }
+        ])
+        find("#{info} summary").send_keys(:space)
+        assert_selector "#{info}[open] p"
+        find("#{info} summary").send_keys(:space)
+        assert_no_selector "#{info}[open]"
+      ensure
+        page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
+      end
+
+      find(button).click
+      dialog = "dialog.wa-confirm-dialog[open][data-wa-confirm-kind='paid']"
+      assert_selector dialog, text: I18n.t("wa_profile_discovery.generation_consent")
+      find("#{dialog} [data-wa-page-dialog-target='keepEditing']").click
+      assert_no_selector dialog
+      assert_selector button
+      assert_equal row.version, @service.read.fetch("revision")
+      assert_equal 0, @profile.ai_spend_entries.count
+    end
+  end
+
   test "typed service capability refs render as multi-select and preserve per-choice state" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1,

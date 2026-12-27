@@ -194,3 +194,40 @@
   .wa-discovery-question-nav .rc-action-label--full { display: none; }
   .wa-discovery-question-nav .rc-action-label--compact { display: inline; }
 }
+
+// S05: the paid action and the two free destinations share one White Atlas
+// rail. Keep native form ownership, equal heights and localized wrapping.
+#wa-profile-discovery .wa-discovery-footer-actions--generation {
+  flex-wrap: nowrap; align-items: stretch; width: 100%; overflow-x: auto;
+  padding: .3rem .3rem .45rem;
+}
+#wa-profile-discovery .wa-discovery-footer-actions--generation > * {
+  flex: 1 0 5rem; min-width: 5rem; max-width: none;
+}
+#wa-profile-discovery .wa-discovery-footer-actions--generation > form {
+  display: flex; margin: 0;
+}
+#wa-profile-discovery .wa-discovery-footer-actions--generation > form > .rc-action {
+  flex: 1 1 auto; width: 100%; min-width: 0; max-width: none;
+}
+#wa-profile-discovery .wa-discovery-footer-actions--generation .rc-action {
+  justify-content: center; text-align: center;
+}
+#wa-profile-discovery .wa-discovery-footer-actions--generation .rc-action-label {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
+#wa-profile-discovery .wa-discovery-generation-info summary {
+  min-height: 44px; padding: .25rem .3rem; border-radius: var(--rc-radius-sm);
+}
+#wa-profile-discovery .wa-discovery-generation-info summary:focus-visible {
+  outline: 2px solid var(--ws-teal); outline-offset: -2px;
+}
+.wa-discovery-generation-info__icon { display: inline-flex; flex: 0 0 auto; font-size: 1rem; }
+.wa-discovery-generation-info summary > span:not(.wa-discovery-generation-info__icon) {
+  min-width: 0; overflow-wrap: anywhere;
+}
+@media (max-width: 767.98px) {
+  #wa-profile-discovery .wa-discovery-footer-actions--generation .rc-action { padding-inline: .35rem; }
+  .wa-discovery-footer-actions--generation .rc-action-label--full { display: none; }
+  .wa-discovery-footer-actions--generation .rc-action-label--compact { display: inline; }
+}

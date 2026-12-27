@@ -294,16 +294,25 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         generation.stub(:enabled?, false) do
           get workflow
           assert_select "#profile-discovery-generate-form", count: 0
+          assert_select "#wa-discovery-generation-info", count: 0
+          assert_select "#wa-discovery-footer-actions > a", count: 2
           post generate_owner_discovery_path, params: args.merge(paid_consent: "1")
           assert_redirected_to workflow
         end
         generation.stub(:enabled?, true) do
           get workflow
           assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1'][data-wa-confirm-kind=paid][data-turbo-confirm]"
+          assert_select "#wa-discovery-footer-actions > form#profile-discovery-generate-form"
+          assert_select "#wa-discovery-footer-actions > a", count: 2
+          assert_select "#wa-discovery-generation-info:not([open]) summary .bi-info-circle"
+          assert_select "#wa-discovery-generation-info [data-wa-accordion-target=content] p", text: I18n.t("wa_profile_discovery.generation_consent", locale: :en)
+          assert_select "#profile-discovery-generate-form button[data-turbo-confirm=?]", I18n.t("wa_profile_discovery.generation_consent", locale: :en)
+          assert_select "#profile-discovery-generate-form button[aria-describedby=wa-discovery-generation-info-label]"
           DevelopmentAiPolicy.stub(:uncapped?, true) do
             get workflow
             assert_response :success
             assert_select "#profile-discovery-generate-form button[name=paid_consent][value='1']:not([data-wa-confirm-kind]):not([data-turbo-confirm])"
+            assert_select "#wa-discovery-generation-info:not([open]) #wa-discovery-generation-info-label", text: I18n.t("wa_profile_discovery.generation_info", locale: :en)
             assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
           end
           assert_select "#profile-discovery-generate-form input[name=paid_consent]", count: 0
@@ -311,6 +320,29 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_response :unprocessable_entity
           post generate_owner_discovery_path, params: args.merge(paid_consent: "1", base_revision: 2)
           assert_redirected_to workflow
+        end
+      end
+    end
+  end
+
+  test "paid generation footer keeps localized disclosure and complete confirmation without writes" do
+    login(@owner)
+    @service.save_answer!(source_digest: @source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    @service.save_answer!(source_digest: @source, base_revision: 2, question_id: "Q-2", selected: ["O-1"], note: "")
+    assert_no_difference ["AiSpendEntry.count", "ProfessionalDiscoveryRevision.count", "IntakeAiQuota.sum(:call_count)"] do
+      Net::HTTP.stub(:start, ->(*) { flunk "Unexpected provider call" }) do
+        OwnerIntelligence::DiscoveryGeneration.stub(:enabled?, true) do
+          %w[ru en hy es].each do |lang|
+            post language_path, params: { locale: lang, return_to: workflow }
+            assert_response :see_other
+            get workflow
+            assert_response :success
+            assert_select "#wa-discovery-generation-info:not([open]) #wa-discovery-generation-info-label", text: I18n.t("wa_profile_discovery.generation_info", locale: lang)
+            assert_select "#wa-discovery-generation-info p", text: I18n.t("wa_profile_discovery.generation_consent", locale: lang)
+            assert_select "#profile-discovery-generate-form button[aria-label=?][data-turbo-confirm=?]",
+              I18n.t("wa_profile_discovery.generate", locale: lang), I18n.t("wa_profile_discovery.generation_consent", locale: lang)
+            assert_select "#profile-discovery-generate-form .rc-action-label--compact", text: I18n.t("wa_profile_discovery.mobile_generate", locale: lang)
+          end
         end
       end
     end
