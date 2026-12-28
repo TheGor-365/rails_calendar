@@ -115,12 +115,6 @@ module GuidedDiscovery
         state = "proposed"
         if decision == "accept"
           state = candidate.fetch("proposed_state")
-      private_cases = candidate.fetch("source_ids").filter_map { |id| sources.fetch(id)["private_case_id"] }
-      if private_cases.any? && (private_cases.size != 1 || candidate.fetch("source_ids").size != 1 ||
-          candidate.fetch("criterion_id") != "portfolio:case:#{private_cases.sole}:evidence" || state != "supported" ||
-          candidate.fetch("value") != CaseArtifact::REVIEW_VALUE || candidate["reason"].present?)
-        raise Invalid, "Private artifact is scoped to its exact case evidence"
-      end
           review_digest = Plan.digest([VERSION, expected_digest, actor_id, candidate.fetch("id"), decision])
           review_id = "R-#{review_digest}"
           raise Invalid, "Conflicting review identity" if sources.key?(review_id)
@@ -156,6 +150,12 @@ module GuidedDiscovery
         raise Invalid, "Invalid typed candidate"
       end
       state = candidate.fetch("proposed_state")
+      private_cases = candidate.fetch("source_ids").filter_map { |id| sources.fetch(id)["private_case_id"] }
+      if private_cases.any? && (private_cases.size != 1 || candidate.fetch("source_ids").size != 1 ||
+          candidate.fetch("criterion_id") != "portfolio:case:#{private_cases.sole}:evidence" || state != "supported" ||
+          candidate.fetch("value") != CaseArtifact::REVIEW_VALUE || candidate["reason"].present?)
+        raise Invalid, "Private artifact is scoped to its exact case evidence"
+      end
       raise Invalid, "Disposition cannot assert a value" if EMPTY_VALUE.include?(state) && !candidate["value"].nil?
       raise Invalid, "Disposition requires a reason" if DISPOSITIONS.include?(state) && !candidate["reason"]
       # An unresolved answer cannot assert a fact or commercial agreement.
