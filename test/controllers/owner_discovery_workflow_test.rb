@@ -1438,9 +1438,14 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_equal gap_pages.uniq, gap_pages
             gap_criteria = gap_actions.flat_map { |node| node["data-pf-draft-gap-criteria"].to_s.split(" ") }
             assert_equal gap_criteria.uniq, gap_criteria
-            assert_operator gap_criteria.length, :>, 0
-            rendered_criteria = css_select("[data-pf-case-draft] [data-pf-fact]").map { |node| node["data-pf-fact"] }
-            assert_empty gap_criteria - rendered_criteria
+            expected_criteria = %w[case_problem contribution case_solution outcome case_methods evidence sharing_rights].map { |field| "portfolio:case:#{id}:#{field}" }
+            assert_equal expected_criteria.sort, gap_criteria.sort
+            gap_actions.each do |node|
+              node["data-pf-draft-gap-criteria"].split.each do |criterion|
+                assert_includes node.text, I18n.t("wa_profile_discovery.quality_details.fields.#{criterion.split(":").last}", locale: lang)
+              end
+              assert_equal workflow(quality_rubric: "portfolio", quality_page: node["data-pf-draft-gap-page"]), node["href"]
+            end
           end
           delete sign_out_path
           foreign = make_test_owner("guided-foreign-case-draft@example.test")

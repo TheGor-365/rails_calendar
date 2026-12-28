@@ -19,7 +19,8 @@
       <div class="wa-action-rail mt-2" data-pf-gap-actions>
         <% gap_actions.each do |page, rows| %>
           <% criteria = rows.map { |_page, fact| fact.fetch("criterion_id") } %>
-          <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
+          <% field_labels = criteria.map { |id| t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}") } %>
+          <%= link_to rc_icon_label("clipboard-check", "#{t("wa_profile_discovery.portfolio_faq.case_details")}: #{field_labels.join(" · ")}"),
             owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: page),
             class: "rc-action rc-action--quiet", data: { pf_draft_gap_page: page, pf_draft_gap_criteria: criteria.join(" ") } %>
         <% end %>

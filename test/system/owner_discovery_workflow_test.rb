@@ -560,7 +560,13 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_no_selector "[data-pf-case-draft]"
     click_button "Prepare case draft"
     assert_selector "[data-pf-case-draft]"
-    assert_selector "[data-pf-draft-gap]", count: 7
+    assert_selector "[data-pf-gap-actions] a[data-pf-draft-gap-page]", minimum: 1
+    initial_actions = all("[data-pf-gap-actions] a[data-pf-draft-gap-page]")
+    initial_pages = initial_actions.map { |link| link["data-pf-draft-gap-page"] }
+    assert_equal initial_pages.uniq, initial_pages
+    initial_criteria = initial_actions.flat_map { |link| link["data-pf-draft-gap-criteria"].split }
+    assert_equal %w[case_problem contribution case_solution outcome case_methods evidence sharing_rights].map { |field| "portfolio:case:#{id}:#{field}" }.sort,
+      initial_criteria.sort
     assert_equal row.version + 1, @service.read.fetch("revision")
     row = @profile.professional_discovery_revisions.order(:version).last
     candidates = {
@@ -582,8 +588,13 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_text "Diffused the light and measured exposure"
       assert_selector "[data-pf-case-methods] .ws-owner-skill-chip", count: 2
       assert_selector "[data-pf-draft-evidence] [data-pf-fact]", count: 2
-      assert_selector "[data-pf-draft-gap]", count: 3
-      assert_selector "[data-pf-draft-gap='portfolio:case:#{id}:outcome']"
+      assert_selector "[data-pf-gap-actions] a[data-pf-draft-gap-page]", minimum: 1
+      actions = all("[data-pf-gap-actions] a[data-pf-draft-gap-page]")
+      pages = actions.map { |link| link["data-pf-draft-gap-page"] }
+      assert_equal pages.uniq, pages
+      assert_equal %w[outcome evidence sharing_rights].map { |field| "portfolio:case:#{id}:#{field}" }.sort,
+        actions.flat_map { |link| link["data-pf-draft-gap-criteria"].split }.sort
+      assert_selector "[data-pf-draft-gap-criteria~='portfolio:case:#{id}:outcome']", text: "Outcome"
     end
     [320, 400, 1280].each do |width|
       page.current_window.resize_to(width, 844)
@@ -591,6 +602,15 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     end
     page.current_window.resize_to(320, 844)
     assert_selector ".rc-mobile-dock--owner", count: 1
+    destinations = all("[data-pf-gap-actions] a[data-pf-draft-gap-page]").map do |link|
+      [link["data-pf-draft-gap-page"], link["data-pf-draft-gap-criteria"].split]
+    end
+    destinations.each do |quality_page, criteria|
+      find("[data-pf-gap-actions] a[data-pf-draft-gap-page='#{quality_page}']").click
+      assert_selector "#wa-quality-drilldown"
+      criteria.each { |criterion| assert_selector "#wa-quality-drilldown [data-quality-criterion='#{criterion}']" }
+      visit path
+    end
     click_link "Propose case draft with AI"
     assert_no_selector "#adaptive-case-draft-form"
     assert_current_path owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_ids: [id])
