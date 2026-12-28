@@ -553,6 +553,11 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     row = @service.register_adaptive_entities!(source_digest: source, base_revision: row.version, confirmation: true,
       declarations: [{ "kind" => "case", "label" => "Studio product lighting sample", "source_ids" => ["Q-1"] }])
     id = row.payload.fetch("entities").sole.fetch("id")
+    candidates = [{ "criterion_id" => "portfolio:case:#{id}:sharing_rights", "proposed_state" => "confirmed",
+      "value" => "Owner-created sample; limited private review allowed", "reason" => nil, "source_ids" => ["Q-1"] }]
+    draft = @service.preview_evidence!(source_digest: source, base_revision: row.version, candidates: candidates).fetch("draft")
+    row = @service.save_adaptive_review!(source_digest: source, base_revision: row.version, candidates: candidates,
+      expected_digest: draft.fetch("digest"), decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true)
     visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
     page.current_window.resize_to(320, 844)
     assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
@@ -572,13 +577,27 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='reviewed']"
       assert_text "Owner-reviewed private case evidence."
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      find("[data-pf-ai-grant] summary").click
+      fill_in "Exact file excerpt", with: "Fictional product photography test"
+      check "I have checked this excerpt and authorize sending it to xAI for selecting this case. It contains no confidential data."
+      click_button "Authorize excerpt"
+      assert_selector "[data-pf-ai-grant='authorized']"
+      find("[data-pf-ai-grant] summary").click
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      click_link "Use excerpt with AI"
+      assert_selector "[data-pf-selected-excerpt]", text: "Fictional product photography test"
+      assert_no_text "no customer details"
+      visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+      find("[data-pf-ai-grant] summary").click
+      click_button "Withdraw AI permission"
+      assert_selector "[data-pf-ai-grant='none']"
       click_button "Withdraw evidence review"
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='unreviewed']"
       find("#adaptive-case-artifact-remove button[name=confirmation]").click
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
       assert_no_link "Download file"
     end
-    assert_equal row.version + 4, @service.read.fetch("revision")
+    assert_equal row.version + 6, @service.read.fetch("revision")
     assert_equal 0, @profile.ai_spend_entries.count
   end
 

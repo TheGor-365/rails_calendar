@@ -53,7 +53,7 @@ module OwnerIntelligence
           AiSpendLedger.cancelled!(entry: entry)
           raise Unavailable, "Daily call quota exhausted"
         end
-        raw = request(prepared)
+        raw = dispatch_request(prepared, entry)
         begin
           proposal = parse_proposal(raw)
           validate!(prepared, proposal)
@@ -220,6 +220,10 @@ module OwnerIntelligence
       prepared.fetch(:provider_input) { prepared.fetch(:packet).fetch("input") }
     end
 
+    def dispatch_request(prepared, _entry)
+      request(prepared)
+    end
+
     def request(prepared)
       endpoint = Grok::ENDPOINT
       req = Net::HTTP::Post.new(endpoint.request_uri)
@@ -227,7 +231,7 @@ module OwnerIntelligence
       req["Content-Type"] = "application/json"
       req.body = JSON.generate(model: Grok::MODEL, store: false, tools: [],
         max_output_tokens: self.class::MAX_OUTPUT_TOKENS,
-        input: [{ role: "system", content: self.class::SYSTEM }, { role: "user", content: provider_input(prepared) }],
+        input: [{ role: "system", content: prepared.fetch(:system, self.class::SYSTEM) }, { role: "user", content: provider_input(prepared) }],
         text: { format: { type: "json_schema", name: self.class::VERSION, schema: prepared.fetch(:schema), strict: true } })
       response = Net::HTTP.start(endpoint.host, endpoint.port, use_ssl: true,
         open_timeout: 8, read_timeout: 45) { |http| http.request(req) }

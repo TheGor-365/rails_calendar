@@ -32,6 +32,50 @@
           type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
       <% end %>
     <% end %>
+    <% if artifact["ai_eligible"] || artifact["ai_grant_recorded"] %>
+      <details class="ws-owner-details mb-3" data-controller="wa-accordion" data-pf-ai-grant="<%= artifact["ai_excerpt"] ? "authorized" : "none" %>">
+        <summary data-action="click->wa-accordion#toggle"><i class="bi bi-chevron-down" aria-hidden="true"></i><%= t("wa_profile_discovery.portfolio_faq.artifact_ai_title") %></summary>
+        <div data-wa-accordion-target="content">
+          <% if artifact["ai_eligible"] %>
+            <%= form_with url: owner_discovery_case_artifact_path, method: :patch, id: "adaptive-case-ai-grant", class: "mb-2" do %>
+              <%= hidden_field_tag :case_id, detail.fetch("case_id"), id: "artifact_ai_case_id" %>
+              <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "artifact_ai_source_digest" %>
+              <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "artifact_ai_base_revision" %>
+              <%= hidden_field_tag :attachment_id, artifact.fetch("attachment_id"), id: "artifact_ai_attachment_id" %>
+              <%= hidden_field_tag :artifact_action, "ai_grant", id: "artifact_ai_action" %>
+              <%= label_tag :artifact_ai_excerpt, t("wa_profile_discovery.portfolio_faq.artifact_ai_excerpt_label"), class: "rc-field-label" %>
+              <%= text_area_tag :artifact_ai_excerpt, artifact["ai_excerpt"], required: true, rows: 3,
+                maxlength: GuidedDiscovery::CaseArtifact::MAX_EXCERPT_BYTES, class: "form-control", aria: { describedby: "artifact-ai-hint" } %>
+              <p class="rc-hint mt-2" id="artifact-ai-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_ai_hint") %></p>
+              <div class="form-check mb-2">
+                <%= check_box_tag :artifact_ai_permission, "1", false, required: true, class: "form-check-input" %>
+                <%= label_tag :artifact_ai_permission, t("wa_profile_discovery.portfolio_faq.artifact_ai_permission"), class: "form-check-label" %>
+              </div>
+              <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.portfolio_faq.artifact_ai_save")),
+                type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--quiet" %>
+            <% end %>
+          <% end %>
+          <% if artifact["ai_excerpt"] %>
+            <%= link_to rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.artifact_ai_use")),
+              owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_ids: [detail.fetch("case_id")],
+                evidence_case_ids: [detail.fetch("case_id")]), class: "rc-action rc-action--primary mb-2" %>
+          <% end %>
+          <% if artifact["ai_grant_recorded"] %>
+            <%= form_with url: owner_discovery_case_artifact_path, method: :patch, id: "adaptive-case-ai-revoke" do %>
+              <%= hidden_field_tag :case_id, detail.fetch("case_id"), id: "artifact_ai_revoke_case_id" %>
+              <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "artifact_ai_revoke_source_digest" %>
+              <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "artifact_ai_revoke_base_revision" %>
+              <%= hidden_field_tag :attachment_id, artifact.fetch("attachment_id"), id: "artifact_ai_revoke_attachment_id" %>
+              <%= hidden_field_tag :artifact_action, "revoke_ai_grant", id: "artifact_ai_revoke_action" %>
+              <%= button_tag rc_icon_label("x-circle", t("wa_profile_discovery.portfolio_faq.artifact_ai_revoke")),
+                type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--quiet" %>
+            <% end %>
+          <% end %>
+        </div>
+      </details>
+    <% elsif artifact["review_state"] == "reviewed" %>
+      <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_ai_unavailable") %></p>
+    <% end %>
   <% end %>
   <%= form_with url: owner_discovery_case_artifact_path, method: :patch, multipart: true,
       id: "adaptive-case-artifact-form", data: { turbo: false } do %>

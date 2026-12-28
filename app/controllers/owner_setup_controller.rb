@@ -400,10 +400,18 @@ class OwnerSetupController < ApplicationController
     action = params[:artifact_action]
     return head :unprocessable_entity unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
       source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
-      version&.positive? && %w[upload remove review revoke_review].include?(action) && params[:confirmation] == "1"
+      version&.positive? && %w[upload remove review revoke_review ai_grant revoke_ai_grant].include?(action) && params[:confirmation] == "1"
 
     destination = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
-    if %w[review revoke_review].include?(action)
+    if %w[ai_grant revoke_ai_grant].include?(action)
+      attachment_id = params[:attachment_id]
+      excerpt = params[:artifact_ai_excerpt]
+      revoke = action == "revoke_ai_grant"
+      return head :unprocessable_entity unless attachment_id.is_a?(String) && attachment_id.match?(/\A[1-9]\d{0,18}\z/) &&
+        params[:artifact_file].nil? && (revoke ? excerpt.nil? : params[:artifact_ai_permission] == "1" && excerpt.is_a?(String))
+      discovery_service.save_adaptive_case_ai_grant!(source_digest: source, base_revision: version,
+        case_id: id, attachment_id: attachment_id.to_i, excerpt: excerpt, revoke: revoke, confirmation: true)
+    elsif %w[review revoke_review].include?(action)
       attachment_id = params[:attachment_id]
       return head :unprocessable_entity unless attachment_id.is_a?(String) && attachment_id.match?(/\A[1-9]\d{0,18}\z/) &&
         params[:artifact_file].nil? && (action == "revoke_review" || params[:artifact_review_permission] == "1")
@@ -467,7 +475,7 @@ class OwnerSetupController < ApplicationController
 
     discovery_service.apply_adaptive_commercial_review!(source_digest: binding.fetch(:source_digest),
       base_revision: binding.fetch(:base_revision), kind: "portfolio_faq",
-      selection: binding.slice(:case_ids, :service_ids, :policy_ids).stringify_keys,
+      selection: binding.slice(:case_ids, :service_ids, :policy_ids, :evidence_case_ids).stringify_keys,
       expected_digest: params[:expected_digest], decisions: decisions, confirmation: true)
     redirect_to portfolio_faq_destination(binding), status: :see_other,
       notice: t("wa_profile_discovery.commercial.saved"), flash: { wa_dialog_outcome: "advance" }
@@ -867,6 +875,12 @@ class OwnerSetupController < ApplicationController
       end
       scope[key] = ids.sort
     end
+    if params.key?(:evidence_case_ids)
+      ids = params[:evidence_case_ids]
+      return unless case_artifact_pilot? && ids.is_a?(Array) && ids.size == 1 &&
+        scope.fetch(:case_ids).include?(ids.first) && scope.fetch(:service_ids).empty? && scope.fetch(:policy_ids).empty?
+      scope[:evidence_case_ids] = ids
+    end
     scope if scope.values.any?(&:any?)
   end
 
@@ -881,7 +895,7 @@ class OwnerSetupController < ApplicationController
 
   def portfolio_faq_destination(binding = nil)
     # HTML forms omit unselected groups; canonical links do the same.
-    selection = binding ? binding.slice(:case_ids, :service_ids, :policy_ids).reject { |_key, ids| ids.empty? } : {}
+    selection = binding ? binding.slice(:case_ids, :service_ids, :policy_ids, :evidence_case_ids).reject { |_key, ids| ids.empty? } : {}
     owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", **selection)
   end
 
@@ -917,7 +931,7 @@ class OwnerSetupController < ApplicationController
     @discovery_pf_policy = assortment.fetch("policy").select { |_id, fact| reviewed_fact.call(fact) }
     if params.key?(:case_detail_id)
       id = params[:case_detail_id]
-      raise ActiveRecord::RecordNotFound if %i[case_ids service_ids policy_ids commercial_select replacement_review replacement_page].any? { |key| params.key?(key) }
+      raise ActiveRecord::RecordNotFound if %i[case_ids service_ids policy_ids evidence_case_ids commercial_select replacement_review replacement_page].any? { |key| params.key?(key) }
       raise ActiveRecord::RecordNotFound unless id.is_a?(String) && @discovery_pf_case_rows.any? { |row| row.fetch("id") == id }
       @discovery_pf_case_detail = discovery_service.adaptive_case_source_link!(**binding, case_id: id)
       if case_artifact_pilot?
@@ -925,7 +939,7 @@ class OwnerSetupController < ApplicationController
       end
       return
     end
-    return unless %i[case_ids service_ids policy_ids].any? { |key| params.key?(key) } || params[:commercial_select] == "1"
+    return unless %i[case_ids service_ids policy_ids evidence_case_ids].any? { |key| params.key?(key) } || params[:commercial_select] == "1"
 
     selection = portfolio_faq_selection
     unless selection
@@ -941,6 +955,11 @@ class OwnerSetupController < ApplicationController
     @discovery_pf_selection = selection
     @discovery_pf_selected_cases = selection.fetch(:case_ids).map { |id| cases.fetch(id) }
     @discovery_pf_selected_services = selection.fetch(:service_ids).map { |id| services.fetch(id) }
+    if selection.key?(:evidence_case_ids)
+      @discovery_pf_excerpt = discovery_service.adaptive_case_artifact!(**binding,
+        case_id: selection.fetch(:evidence_case_ids).sole)["ai_excerpt"]
+      raise OwnerIntelligence::ProfessionalDiscovery::Invalid unless @discovery_pf_excerpt
+    end
     args = binding.merge(selection)
     adapter = portfolio_faq_adapter
     @discovery_pf_state = adapter.attempt_state(**args)

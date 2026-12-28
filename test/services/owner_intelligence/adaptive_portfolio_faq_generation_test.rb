@@ -255,6 +255,84 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "exact owner excerpt is separately authorized selected and revocable without automatic publication" do
+    excerpt = "Measured sleeve fit on synthetic sample"
+    other = "Unrelated private material not selected"
+    Tempfile.create(["synthetic-excerpt", ".txt"]) do |file|
+      file.write("#{excerpt}\n#{other}\ncontact@example.test\n")
+      file.flush
+      upload = ActionDispatch::Http::UploadedFile.new(tempfile: file, filename: "private-excerpt-source.txt", type: "text/plain")
+      @row = @discovery.save_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, upload: upload, remove: false, permission: true, confirmation: true)
+      attachment = @row.payload.dig("case_artifacts", @case, "attachment_id")
+      @row = @discovery.review_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, attachment_id: attachment, revoke: false, confirmation: true)
+      grant = ->(text, confirmation = true) do
+        @discovery.save_adaptive_case_ai_grant!(source_digest: @digest, base_revision: @row.version,
+          case_id: @case, attachment_id: attachment, excerpt: text, revoke: false, confirmation: confirmation)
+      end
+      scope = -> { args.merge(service_ids: [], evidence_case_ids: [@case]) }
+      assert_raises(Discovery::Invalid) { grant.call(excerpt) }
+      @row = review(@row, [fact("portfolio:case:#{@case}:sharing_rights", "Limited permission for private case review")])
+      rights_review = @row.payload.fetch("reviews").values.find { |r| r.dig("candidate", "criterion_id") == "portfolio:case:#{@case}:sharing_rights" }
+      rights_id = @row.payload.fetch("reviews").key(rights_review)
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+        assert_raises(Discovery::Invalid) { grant.call(excerpt, false) }
+        assert_raises(Discovery::Invalid) { grant.call("Not in this file") }
+        assert_raises(Discovery::Invalid) { grant.call("contact@example.test") }
+        assert_equal "unavailable", @service.attempt_state(**scope.call)
+        @row = grant.call(excerpt)
+        assert_equal @row.id, grant.call(excerpt).id
+        refute_includes @row.payload.to_json, excerpt
+        assert_equal excerpt, @discovery.adaptive_case_artifact!(source_digest: @digest,
+          base_revision: @row.version, case_id: @case).fetch("ai_excerpt")
+        assert_equal "unavailable", @service.attempt_state(**scope.call.merge(service_ids: [@service_id]))
+      end
+      old_grant = @row.payload.dig("case_artifacts", @case, "ai_grant", "grant_id")
+      requests = []
+      mock_provider(proposal, requests) { @service.generate!(**args, paid_consent: true) }
+      refute_includes requests.sole.to_json, excerpt
+      result = nil
+      mock_provider({ "case_ids" => ["C1"], "faq" => [] }, requests) do
+        assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+          result = @service.generate!(**scope.call, paid_consent: true)
+          assert_equal result, @service.generate!(**scope.call, paid_consent: true)
+        end
+      end
+      assert_equal 2, requests.size
+      assert_includes requests.last.to_json, excerpt
+      [other, "contact@example.test", "private-excerpt-source.txt", old_grant, @case, "PRIVATE_CONTRIBUTION_CANARY"].each do |value|
+        refute_includes requests.last.to_json, value
+      end
+      assert_equal @case, result.fetch("cases").sole.fetch("case_id")
+      assert_equal "incomplete", result.fetch("cases").sole.fetch("state")
+      refute result.fetch("publication_allowed")
+      assert_equal [], result.fetch("faq")
+      refute_includes @profile.ai_spend_entries.map(&:result).to_json, excerpt
+      Net::HTTP.stub(:start, ->(*) { flunk "Review and withdrawal must be free" }) do
+        assert_equal result, @service.recover!(**scope.call)
+        assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"] do
+          candidate_id = result.fetch("cases").sole.fetch("id")
+          @row = @discovery.apply_adaptive_commercial_review!(source_digest: @digest, base_revision: @row.version,
+            kind: "portfolio_faq", selection: scope.call.slice(:case_ids, :service_ids, :policy_ids, :evidence_case_ids).stringify_keys,
+            expected_digest: result.fetch("digest"), decisions: { candidate_id => "accept" }, confirmation: true)
+          refute_includes @row.payload.to_json, excerpt
+          @row = @discovery.revoke_adaptive_review!(source_digest: @digest, base_revision: @row.version,
+            candidate_id: rights_id, confirmation: true)
+          assert_nil @row.payload.dig("case_artifacts", @case, "ai_grant")
+          assert_equal "unavailable", @service.attempt_state(**scope.call)
+          @row = review(@row, [fact("portfolio:case:#{@case}:sharing_rights", "Limited permission for private case review")])
+          assert_nil @row.payload.dig("case_artifacts", @case, "ai_grant")
+          @row = grant.call(excerpt)
+          refute_equal old_grant, @row.payload.dig("case_artifacts", @case, "ai_grant", "grant_id")
+          @row = @discovery.save_adaptive_case_ai_grant!(source_digest: @digest, base_revision: @row.version,
+            case_id: @case, attachment_id: attachment, excerpt: nil, revoke: true, confirmation: true)
+          assert_equal "unavailable", @service.attempt_state(**scope.call)
+        end
+      end
+    end
+  end
+
   test "explicit portfolio FAQ review retains private gap and preserves existing manual FAQ" do
     requests = []
     preview = nil

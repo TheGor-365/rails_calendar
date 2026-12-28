@@ -208,6 +208,31 @@ module OwnerIntelligence
       raise ActiveRecord::RecordNotFound
     end
 
+    def save_adaptive_case_ai_grant!(source_digest:, base_revision:, case_id:, attachment_id:, excerpt:, revoke:, confirmation:)
+      require_case_artifact_pilot!
+      authorize!
+      unless confirmation == true && [true, false].include?(revoke) &&
+          case_id.is_a?(String) && case_id.match?(/\AE-[0-9a-f]{64}\z/) &&
+          attachment_id.is_a?(Integer) && attachment_id.positive? &&
+          (revoke ? excerpt.nil? : excerpt.is_a?(String) && excerpt.bytesize <= GuidedDiscovery::CaseArtifact::MAX_EXCERPT_BYTES)
+        raise Invalid, "Explicit bounded case excerpt permission required"
+      end
+      identity = excerpt && Digest::SHA256.hexdigest(excerpt)
+      adaptive_change!(source_digest, base_revision, "case_artifact_ai_grant", [case_id, attachment_id, identity, revoke]) do |row, sources|
+        GuidedDiscovery::CaseArtifact.save_ai_grant(plan: row.payload, sources: sources, profile: @profile,
+          case_id: case_id, attachment_id: attachment_id, excerpt: excerpt, revoke: revoke, revision: row.version) do
+          if AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+              .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+            raise Conflict, "Resolve previous discovery request first"
+          end
+        end
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    rescue GuidedDiscovery::CaseArtifact::Invalid
+      raise Invalid, "Invalid or unavailable private case excerpt"
+    end
+
     def adaptive_case_artifact_download!(case_id:, attachment_id:)
       require_case_artifact_pilot!
       scoped do |context, row|
@@ -229,19 +254,17 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
-    def adaptive_portfolio_faq_basis!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:)
+    def adaptive_portfolio_faq_basis!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:, evidence_case_ids: [])
       scoped do |context, row|
         check_current!(context, row, source_digest, base_revision)
         require_adaptive!(row)
-        { plan: row.payload, sources: adaptive_sources(context, row),
-          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
-          case_ids: case_ids, service_ids: service_ids, policy_ids: policy_ids }
+        portfolio_basis(context, row, case_ids, service_ids, policy_ids, evidence_case_ids)
       end
     rescue GuidedDiscovery::AnswerSources::Invalid => error
       raise Invalid, error.message
     end
 
-    def historical_adaptive_portfolio_faq_basis!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:)
+    def historical_adaptive_portfolio_faq_basis!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:, evidence_case_ids: [])
       scoped do |context, current|
         check_source!(context, current, source_digest)
         require_adaptive!(current)
@@ -253,13 +276,37 @@ module OwnerIntelligence
           raise Conflict, "Historical portfolio FAQ source changed"
         end
         require_adaptive!(row)
-        { plan: row.payload, sources: adaptive_sources(context, row),
-          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest,
-          case_ids: case_ids, service_ids: service_ids, policy_ids: policy_ids }
+        basis = portfolio_basis(context, row, case_ids, service_ids, policy_ids, evidence_case_ids)
+        if evidence_case_ids.present?
+          live = portfolio_basis(context, current, case_ids, service_ids, policy_ids, evidence_case_ids)
+          raise Conflict, "Private excerpt authorization changed" unless live[:evidence] == basis[:evidence]
+        end
+        basis
       end
     rescue GuidedDiscovery::AnswerSources::Invalid => error
       raise Invalid, error.message
     end
+
+    def portfolio_basis(context, row, case_ids, service_ids, policy_ids, evidence_case_ids)
+      sources = adaptive_sources(context, row)
+      basis = { plan: row.payload, sources: sources, source_revision: row.version,
+        source_digest: row.source_digest, revision_digest: row.digest,
+        case_ids: case_ids, service_ids: service_ids, policy_ids: policy_ids }
+      unless evidence_case_ids == []
+        require_case_artifact_pilot!
+        unless evidence_case_ids.is_a?(Array) && evidence_case_ids.size == 1 &&
+            evidence_case_ids.all? { |id| id.is_a?(String) && case_ids.is_a?(Array) && case_ids.include?(id) } &&
+            service_ids == [] && policy_ids == []
+          raise Invalid, "Private excerpt requires an explicitly selected case-only review"
+        end
+        id = evidence_case_ids.sole
+        excerpt = GuidedDiscovery::CaseArtifact.authorized_excerpt(plan: row.payload, sources: sources, profile: @profile, case_id: id)
+        raise Invalid, "Current private excerpt authorization required" unless excerpt
+        basis[:evidence] = { id => excerpt }
+      end
+      basis
+    end
+    private :portfolio_basis
 
     def preview_adaptive_portfolio_faq!(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:, expected_digest:, proposal:)
       GuidedDiscovery::PortfolioFaqContext.preview(**adaptive_portfolio_faq_basis!(
@@ -487,7 +534,7 @@ module OwnerIntelligence
     def apply_adaptive_commercial_review!(source_digest:, base_revision:, kind:, selection:, expected_digest:, decisions:, confirmation:)
       keys = case kind
       when "services" then %w[skill_ids]
-      when "portfolio_faq" then %w[case_ids policy_ids service_ids]
+      when "portfolio_faq" then selection.is_a?(Hash) && selection.key?("evidence_case_ids") ? %w[case_ids evidence_case_ids policy_ids service_ids] : %w[case_ids policy_ids service_ids]
       else []
       end
       unless confirmation == true && keys.any? && selection.is_a?(Hash) &&
@@ -962,7 +1009,9 @@ module OwnerIntelligence
         payload = GuidedDiscovery::CaseSourceLink.reconcile(payload, sources: adaptive_sources_for(context, payload))
       end
       if payload.key?("case_artifacts")
-        payload = GuidedDiscovery::CaseArtifact.reconcile(payload, sources: adaptive_sources_for(context, payload))
+        sources = adaptive_sources_for(context, payload)
+        payload = GuidedDiscovery::CaseArtifact.reconcile(payload, sources: sources)
+        payload = GuidedDiscovery::CaseArtifact.reconcile_ai(payload, sources: sources, profile: @profile)
       end
       revision = ProfessionalDiscoveryRevision.new(professional_profile: @profile, author: @owner,
         version: (row&.version || 0) + 1, source_digest: context.fetch("digest"), payload: payload)

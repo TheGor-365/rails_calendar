@@ -10,6 +10,8 @@ module GuidedDiscovery
     VERSION = "case_artifact_v1".freeze
     REVIEW_VALUE = "owner_reviewed_private_case_file".freeze
     MAX_BYTES = 8.megabytes
+    MAX_EXCERPT_BYTES = 1200
+    AI_GRANT_VERSION = "private_case_excerpt_v1".freeze
     TYPES = {
       ".pdf" => "application/pdf", ".png" => "image/png",
       ".jpg" => "image/jpeg", ".jpeg" => "image/jpeg", ".webp" => "image/webp",
@@ -59,10 +61,14 @@ module GuidedDiscovery
       attachment = resolve(profile, row)
       return { "state" => "unavailable" } unless attachment && attachment.blob.service.exist?(attachment.blob.key)
       reviewed = row["review_candidate_id"] && sources.key?(source_id(profile, case_id, row))
+      eligible = ai_binding(plan, sources, profile, case_id, row) if reviewed
+      grant = row["ai_grant"]
+      excerpt = authorized_excerpt(plan: plan, sources: sources, profile: profile, case_id: case_id) if grant && eligible
       { "state" => "attached", "attachment_id" => attachment.id,
         "filename" => attachment.blob.filename.to_s, "byte_size" => attachment.blob.byte_size,
         "review_state" => reviewed ? "reviewed" : "unreviewed",
-        "review_recorded" => row["review_candidate_id"].present? }
+        "review_recorded" => row["review_candidate_id"].present?, "ai_eligible" => eligible.present?,
+        "ai_grant_recorded" => grant.present?, "ai_excerpt" => excerpt&.fetch("text") }
     end
 
     def self.write(plan:, sources:, profile:, case_id:, prepared:)
@@ -103,7 +109,7 @@ module GuidedDiscovery
         return plan unless row["review_candidate_id"]
         yield
         updated = AdaptivePlan.revoke(plan, candidate_id: row.fetch("review_candidate_id"), actor_id: actor_id)
-        return updated.merge("case_artifacts" => rows.merge(case_id => row.except("review_candidate_id")))
+        return updated.merge("case_artifacts" => rows.merge(case_id => row.except("review_candidate_id", "ai_grant")))
       end
 
       id, source = verified_source(plan: plan, sources: sources, profile: profile, case_id: case_id, row: row)
@@ -156,9 +162,92 @@ module GuidedDiscovery
     private_class_method :verified_source
 
     def self.source_id(profile, case_id, row)
-      "A-#{Plan.digest([VERSION, profile.id, case_id, row.except("review_candidate_id")])}"
+      "A-#{Plan.digest([VERSION, profile.id, case_id, row.except("review_candidate_id", "ai_grant")])}"
     end
     private_class_method :source_id
+
+    # Private, bounded owner-selected text only. No document parsing, external
+    # fetch, automatic extraction, raw file or media upload to the provider.
+    # Rights and the exact reviewed evidence bind the grant independently of
+    # the existing storage/review source identity.
+    def self.save_ai_grant(plan:, sources:, profile:, case_id:, attachment_id:, excerpt:, revoke:, revision:)
+      entity = CaseSourceLink.current_entity!(plan, sources, case_id)
+      rows = plan.fetch("case_artifacts", {})
+      row = rows[case_id]
+      raise ActiveRecord::RecordNotFound unless row && current?(row, entity) && row["attachment_id"] == attachment_id
+      if revoke
+        return plan unless row["ai_grant"]
+        yield
+        return plan.merge("case_artifacts" => rows.merge(case_id => row.except("ai_grant")))
+      end
+      binding = ai_binding(plan, sources, profile, case_id, row)
+      raise Invalid, "Current reviewed evidence and sharing rights required" unless binding
+      raise Invalid, "Choose a bounded non-sensitive text excerpt" unless safe_excerpt?(excerpt)
+      bytes = download(plan: plan, sources: sources, profile: profile, case_id: case_id,
+        attachment_id: attachment_id).fetch(:bytes).b
+      offset = bytes.index(excerpt.b)
+      # HTML forms may normalize newlines; still require a literal byte slice.
+      if offset.nil? && excerpt.include?("\r\n")
+        excerpt = excerpt.gsub("\r\n", "\n")
+        offset = bytes.index(excerpt.b)
+      end
+      raise Invalid, "Excerpt is not present in current file" unless offset && safe_excerpt?(excerpt)
+      grant = binding.merge("offset" => offset, "length" => excerpt.bytesize,
+        "excerpt_digest" => Digest::SHA256.hexdigest(excerpt))
+      return plan if row["ai_grant"]&.except("grant_id") == grant
+      yield
+      grant["grant_id"] = Plan.digest([AI_GRANT_VERSION, revision, grant])
+      plan.merge("case_artifacts" => rows.merge(case_id => row.merge("ai_grant" => grant)))
+    end
+
+    def self.authorized_excerpt(plan:, sources:, profile:, case_id:)
+      row = plan.fetch("case_artifacts", {})[case_id]
+      grant = row&.fetch("ai_grant", nil)
+      return unless grant && ai_binding(plan, sources, profile, case_id, row) ==
+        grant.except("offset", "length", "excerpt_digest", "grant_id")
+      offset, length = grant.values_at("offset", "length")
+      return unless offset.is_a?(Integer) && offset >= 0 && length.is_a?(Integer) && length.between?(1, MAX_EXCERPT_BYTES)
+      bytes = download(plan: plan, sources: sources, profile: profile, case_id: case_id,
+        attachment_id: row.fetch("attachment_id")).fetch(:bytes)
+      text = bytes.byteslice(offset, length)&.force_encoding(Encoding::UTF_8)
+      return unless safe_excerpt?(text) && Digest::SHA256.hexdigest(text) == grant["excerpt_digest"]
+      { "grant_id" => grant.fetch("grant_id"), "text" => text }
+    rescue ActiveRecord::RecordNotFound, CaseSourceLink::UnknownCase
+      nil
+    end
+
+    # Scope changes permanently remove the live authorization; restoring
+    # a historical fact cannot silently restore consent.
+    def self.reconcile_ai(plan, sources:, profile:)
+      return plan unless plan.fetch("case_artifacts", {}).values.any? { |row| row["ai_grant"] }
+      rows = plan.fetch("case_artifacts").to_h do |id, row|
+        [id, row["ai_grant"] && !authorized_excerpt(plan: plan, sources: sources, profile: profile, case_id: id) ?
+          row.except("ai_grant") : row]
+      end
+      plan.merge("case_artifacts" => rows)
+    end
+
+    def self.ai_binding(plan, sources, profile, case_id, row)
+      return unless row["content_type"] == "text/plain" && row["review_candidate_id"] &&
+        sources[source_id(profile, case_id, row)]&.fetch("active", false)
+      case_row = Assortment.build(plan: plan, sources: sources, source_revision: 1,
+        source_digest: "0" * 64, revision_digest: "0" * 64).fetch("cases").find { |item| item.fetch("id") == case_id }
+      return unless case_row && case_row.fetch("source_state") == "current" && case_row.fetch("state") != "private_only"
+      rights, evidence = case_row.fetch("facts").values_at("sharing_rights", "evidence")
+      return unless rights["status"] == "satisfied" && %w[confirmed supported].include?(rights["state"]) &&
+        evidence["status"] == "satisfied" && evidence["state"] == "supported" &&
+        evidence["value"] == REVIEW_VALUE
+      { "version" => AI_GRANT_VERSION, "source_id" => source_id(profile, case_id, row),
+        "rights_digest" => Plan.digest(rights), "evidence_digest" => Plan.digest(evidence) }
+    end
+    private_class_method :ai_binding
+
+    def self.safe_excerpt?(value)
+      value.is_a?(String) && value.encoding == Encoding::UTF_8 && value.valid_encoding? && value.bytesize.between?(1, MAX_EXCERPT_BYTES) &&
+        !value.strip.empty? && !value.match?(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/) &&
+        !value.match?(/(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|-----BEGIN|\b(?:password|secret|api[ _-]?key|bearer|token|credential)\b|\b[\w-]{40,}\b|\d{7,})/i)
+    end
+    private_class_method :safe_excerpt?
 
     # Stale metadata and old bytes remain only in immutable history/storage;
     # no route serves them and a later rebind cannot restore access.
