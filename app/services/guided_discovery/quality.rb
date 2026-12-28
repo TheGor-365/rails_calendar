@@ -127,6 +127,11 @@ module GuidedDiscovery
       refs = row["source_refs"]
       return outcome("unbound") unless refs.is_a?(Array) && !refs.empty? && refs.all? { |ref| ref.is_a?(Hash) && ref["id"].is_a?(String) && ref["digest"].is_a?(String) && SHA.match?(ref["digest"]) }
       return outcome("stale") unless refs.all? { |ref| @sources[ref["id"]].is_a?(Hash) && @sources[ref["id"]]["digest"] == ref["digest"] && @sources[ref["id"]]["active"] == true }
+      private_cases = refs.filter_map { |ref| @sources.fetch(ref.fetch("id"))["private_case_id"] }
+      if private_cases.any? && (private_cases.size != 1 || check.fetch("id") != "portfolio:case:#{private_cases.sole}:evidence" ||
+          state != "supported" || row["value"] != CaseArtifact::REVIEW_VALUE)
+        return outcome("invalid")
+      end
       kinds = refs.map { |ref| @sources.fetch(ref.fetch("id"))["kind"] }
       return outcome("unconfirmed") unless (kinds & %w[owner_answer owner_review]).any?
       ids = refs.map { |ref| ref.fetch("id") }.uniq.sort

@@ -62,7 +62,7 @@ module GuidedDiscovery
         # capacity, completion or persisted ID allocation.
         validated = Plan.append(Plan.empty(locale: plan.fetch("locale")),
           proposal: { "questions" => [raw.slice("multiple", "options", "source_ids", "text")] },
-          source_ids: sources.keys).fetch("questions").first
+          source_ids: sources.reject { |_, source| source.key?("private_case_id") }.keys).fetch("questions").first
         raise Invalid, "Repeated question" if texts.include?(validated.fetch("text").downcase)
         texts << validated.fetch("text").downcase
         used << raw.fetch("attempt_key")
@@ -316,7 +316,7 @@ module GuidedDiscovery
       entities = plan.fetch("entities")
       # Re-evaluate against fresh source metadata; never trust a cached score
       # or reanimate a changed/revoked source from a historical review.
-      combined = sources.transform_values { |source| source.slice("kind", "digest", "active") }
+      combined = sources.transform_values { |source| source.slice("kind", "digest", "active", "private_case_id") }
       facts = plan.fetch("reviews").values.filter_map do |review|
         review.fetch("review_sources").each do |id, source|
           raise Invalid, "Review source collision" if combined.key?(id) && combined[id] != source
@@ -512,7 +512,7 @@ module GuidedDiscovery
     def self.valid_source?(source)
       source.is_a?(Hash) && EvidenceReview::SOURCE_KINDS.include?(source["kind"]) &&
         source["active"] == true && source["digest"].is_a?(String) && Quality::SHA.match?(source["digest"]) &&
-        !Plan::UNRESOLVED.include?(source["disposition"])
+        !source.key?("private_case_id") && !Plan::UNRESOLVED.include?(source["disposition"])
     end
     private_class_method :valid_source?
   end

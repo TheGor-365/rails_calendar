@@ -160,7 +160,8 @@ module GuidedDiscovery
       fact_rows = facts.map do |fact|
         row = fact.slice("criterion_id", "state")
         row["source_ids"] = fact.fetch("source_refs").filter_map { |ref| ref.fetch("id") if shown_ids.include?(ref.fetch("id")) }.uniq.sort
-        if fact.fetch("state") == "stale"
+        if fact.fetch("state") == "stale" || (fact["value"] == CaseArtifact::REVIEW_VALUE &&
+            fact.fetch("criterion_id").match?(/\Aportfolio:case:.*:evidence\z/))
           row["value_omitted"] = true
         else
           value = fact["value"]

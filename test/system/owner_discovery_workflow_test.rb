@@ -567,11 +567,18 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_text "Evidence has not been reviewed."
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
       assert_selector ".rc-mobile-dock--owner", count: 1
+      check "I have inspected this file, it supports this case, and I have the right to use it as private evidence."
+      find("#adaptive-case-artifact-review button[name=confirmation]").click
+      assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='reviewed']"
+      assert_text "Owner-reviewed private case evidence."
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      click_button "Withdraw evidence review"
+      assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='unreviewed']"
       find("#adaptive-case-artifact-remove button[name=confirmation]").click
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
       assert_no_link "Download file"
     end
-    assert_equal row.version + 2, @service.read.fetch("revision")
+    assert_equal row.version + 4, @service.read.fetch("revision")
     assert_equal 0, @profile.ai_spend_entries.count
   end
 

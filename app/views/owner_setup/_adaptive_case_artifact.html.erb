@@ -1,13 +1,37 @@
 <section class="mt-3 pt-3 border-top" id="wa-pf-case-artifact" aria-labelledby="wa-pf-case-artifact-title"
-    data-pf-artifact-state="<%= artifact.fetch("state") %>">
+    data-pf-artifact-state="<%= artifact.fetch("state") %>" data-pf-artifact-review="<%= artifact["review_state"] %>">
   <h5 id="wa-pf-case-artifact-title" class="h6"><%= t("wa_profile_discovery.portfolio_faq.artifact_title") %></h5>
-  <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_states.#{artifact.fetch("state")}") %></p>
+  <% if artifact["review_state"] == "reviewed" %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_reviewed") %></p>
+  <% else %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_states.#{artifact.fetch("state")}") %></p>
+  <% end %>
   <% if artifact.fetch("state") == "attached" %>
     <p class="text-break mb-2"><i class="bi bi-file-earmark" aria-hidden="true"></i>
       <%= artifact.fetch("filename") %> · <%= number_to_human_size(artifact.fetch("byte_size")) %></p>
     <%= link_to rc_icon_label("download", t("wa_profile_discovery.portfolio_faq.artifact_download")),
       owner_discovery_case_artifact_file_path(case_id: detail.fetch("case_id"), attachment_id: artifact.fetch("attachment_id")),
       class: "rc-action rc-action--quiet mb-2", data: { turbo: false, turbo_prefetch: false } %>
+    <%= form_with url: owner_discovery_case_artifact_path, method: :patch, id: "adaptive-case-artifact-review", class: "mb-3" do %>
+      <%= hidden_field_tag :case_id, detail.fetch("case_id"), id: "artifact_review_case_id" %>
+      <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "artifact_review_source_digest" %>
+      <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "artifact_review_base_revision" %>
+      <%= hidden_field_tag :attachment_id, artifact.fetch("attachment_id"), id: "artifact_review_attachment_id" %>
+      <% if artifact["review_recorded"] %>
+        <%= hidden_field_tag :artifact_action, "revoke_review", id: "artifact_review_action" %>
+        <%= button_tag rc_icon_label("x-circle", t("wa_profile_discovery.portfolio_faq.artifact_review_revoke")),
+          type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--quiet" %>
+      <% else %>
+        <%= hidden_field_tag :artifact_action, "review", id: "artifact_review_action" %>
+        <div class="form-check mb-2">
+          <%= check_box_tag :artifact_review_permission, "1", false, required: true, class: "form-check-input" %>
+          <%= label_tag :artifact_review_permission, t("wa_profile_discovery.portfolio_faq.artifact_review_permission"), class: "form-check-label" %>
+        </div>
+        <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_review_hint") %></p>
+        <%= button_tag rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.artifact_review_save")),
+          type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
+      <% end %>
+    <% end %>
   <% end %>
   <%= form_with url: owner_discovery_case_artifact_path, method: :patch, multipart: true,
       id: "adaptive-case-artifact-form", data: { turbo: false } do %>

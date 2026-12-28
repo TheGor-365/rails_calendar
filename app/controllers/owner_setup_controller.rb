@@ -400,12 +400,20 @@ class OwnerSetupController < ApplicationController
     action = params[:artifact_action]
     return head :unprocessable_entity unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
       source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
-      version&.positive? && %w[upload remove].include?(action) && params[:confirmation] == "1"
+      version&.positive? && %w[upload remove review revoke_review].include?(action) && params[:confirmation] == "1"
 
     destination = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
-    discovery_service.save_adaptive_case_artifact!(source_digest: source, base_revision: version,
-      case_id: id, upload: params[:artifact_file], remove: action == "remove",
-      permission: params[:artifact_permission] == "1", confirmation: true)
+    if %w[review revoke_review].include?(action)
+      attachment_id = params[:attachment_id]
+      return head :unprocessable_entity unless attachment_id.is_a?(String) && attachment_id.match?(/\A[1-9]\d{0,18}\z/) &&
+        params[:artifact_file].nil? && (action == "revoke_review" || params[:artifact_review_permission] == "1")
+      discovery_service.review_adaptive_case_artifact!(source_digest: source, base_revision: version,
+        case_id: id, attachment_id: attachment_id.to_i, revoke: action == "revoke_review", confirmation: true)
+    else
+      discovery_service.save_adaptive_case_artifact!(source_digest: source, base_revision: version,
+        case_id: id, upload: params[:artifact_file], remove: action == "remove",
+        permission: params[:artifact_permission] == "1", confirmation: true)
+    end
     redirect_to destination, status: :see_other, notice: t("wa_profile_discovery.commercial.saved")
   rescue ActiveRecord::RecordNotFound
     head :not_found

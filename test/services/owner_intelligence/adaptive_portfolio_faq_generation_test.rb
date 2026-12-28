@@ -232,6 +232,29 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "reviewed private evidence changes only its case state without sending file identity or bytes" do
+    Tempfile.create(["synthetic-sewing-reviewed", ".txt"]) do |file|
+      file.write("Fictional sewing sample, reviewed private file canary.\n")
+      file.flush
+      upload = ActionDispatch::Http::UploadedFile.new(tempfile: file, filename: "reviewed-sewing-notes.txt", type: "text/plain")
+      @row = @discovery.save_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, upload: upload, remove: false, permission: true, confirmation: true)
+      binding = @row.payload.fetch("case_artifacts").fetch(@case)
+      @row = @discovery.review_adaptive_case_artifact!(source_digest: @digest, base_revision: @row.version,
+        case_id: @case, attachment_id: binding.fetch("attachment_id"), revoke: false, confirmation: true)
+      projection = @discovery.adaptive_context!(source_digest: @digest, base_revision: @row.version).fetch("projection")
+      id = projection.fetch("sources").find { |_, source| source["private_case_id"] == @case }.first
+      requests = []
+      result = mock_provider(proposal, requests) { @service.generate!(**args, paid_consent: true) }
+      assert_equal "rights_review_required", result.fetch("cases").sole.fetch("state")
+      refute result.fetch("publication_allowed")
+      [id, binding.fetch("sha256"), "reviewed-sewing-notes.txt", "reviewed private file canary"].each do |value|
+        refute_includes requests.sole.to_json, value
+      end
+      assert_equal 1, @profile.ai_spend_entries.count
+    end
+  end
+
   test "explicit portfolio FAQ review retains private gap and preserves existing manual FAQ" do
     requests = []
     preview = nil

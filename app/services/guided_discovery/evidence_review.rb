@@ -108,13 +108,19 @@ module GuidedDiscovery
           unless source_valid?(source) && source.fetch("digest") == ref.fetch("digest")
             raise Invalid, "Evidence source changed"
           end
-          projection_sources[id] = source.slice("kind", "digest", "active")
+          projection_sources[id] = source.slice("kind", "digest", "active", "private_case_id")
         end
         decision = decisions[candidate.fetch("id")]
         next if decision == "reject"
         state = "proposed"
         if decision == "accept"
           state = candidate.fetch("proposed_state")
+      private_cases = candidate.fetch("source_ids").filter_map { |id| sources.fetch(id)["private_case_id"] }
+      if private_cases.any? && (private_cases.size != 1 || candidate.fetch("source_ids").size != 1 ||
+          candidate.fetch("criterion_id") != "portfolio:case:#{private_cases.sole}:evidence" || state != "supported" ||
+          candidate.fetch("value") != CaseArtifact::REVIEW_VALUE || candidate["reason"].present?)
+        raise Invalid, "Private artifact is scoped to its exact case evidence"
+      end
           review_digest = Plan.digest([VERSION, expected_digest, actor_id, candidate.fetch("id"), decision])
           review_id = "R-#{review_digest}"
           raise Invalid, "Conflicting review identity" if sources.key?(review_id)

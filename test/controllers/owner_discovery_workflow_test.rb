@@ -1467,6 +1467,59 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           patch owner_discovery_case_artifact_path, params: args.merge(base_revision: linked.version, artifact_file: upload.call)
           assert_redirected_to path
         end
+        review_args = args.except(:artifact_permission).merge(base_revision: linked.version,
+          artifact_action: "review", attachment_id: attachment.id, artifact_review_permission: "1")
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count"] do
+          patch owner_discovery_case_artifact_path, params: review_args.except(:artifact_review_permission)
+          assert_response :unprocessable_entity
+          patch owner_discovery_case_artifact_path, params: review_args.merge(attachment_id: attachment.id + 100000)
+          assert_response :not_found
+        end
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          assert_no_difference ["ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"] do
+            patch owner_discovery_case_artifact_path, params: review_args
+            assert_redirected_to path
+            follow_redirect!
+            assert_select "[data-pf-artifact-review='reviewed']"
+          end
+        end
+        reviewed = @profile.professional_discovery_revisions.order(version: :desc).first
+        check = ->(revision) do
+          @service.adaptive_context!(source_digest: @source, base_revision: revision.version).dig("projection", "quality", "checks")
+            .find { |item| item.fetch("id") == "portfolio:case:#{id}:evidence" }.fetch("status")
+        end
+        assert_equal "satisfied", check.call(reviewed)
+        projection = @service.adaptive_context!(source_digest: @source, base_revision: reviewed.version).fetch("projection")
+        assert_operator Rational(*projection.dig("quality", "quality_ratio")), :>, Rational(*quality)
+        artifact_id = projection.fetch("sources").find { |_, src| src["private_case_id"] == id }.first
+        assert_raises OwnerIntelligence::ProfessionalDiscovery::Invalid do
+          @service.preview_evidence!(source_digest: @source, base_revision: reviewed.version, candidates: [
+            { "criterion_id" => "portfolio:case:#{id}:outcome", "proposed_state" => "supported",
+              "value" => GuidedDiscovery::CaseArtifact::REVIEW_VALUE, "reason" => nil, "source_ids" => [artifact_id] }
+          ])
+        end
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          patch owner_discovery_case_artifact_path, params: review_args
+          assert_redirected_to path
+          patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: reviewed.version)
+          assert_redirected_to path
+        end
+        provider = @service.adaptive_provider_context!(source_digest: @source, base_revision: reviewed.version).fetch("input")
+        [artifact_id, attachment.blob.filename.to_s, binding.fetch("sha256"), bytes].each { |private_value| refute_includes provider, private_value }
+        # Storage corruption cannot satisfy a reviewed criterion.
+        attachment.blob.service.upload(attachment.blob.key, StringIO.new("wrong bytes"))
+        assert_equal "stale", check.call(reviewed)
+        attachment.blob.service.upload(attachment.blob.key, StringIO.new(bytes))
+        assert_equal "satisfied", check.call(reviewed)
+        patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: reviewed.version, artifact_action: "revoke_review")
+        assert_redirected_to path
+        revoked = @profile.professional_discovery_revisions.order(version: :desc).first
+        assert_equal "missing", check.call(revoked)
+        assert_equal bytes, attachment.blob.download
+        patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: revoked.version)
+        assert_redirected_to path
+        linked = @profile.professional_discovery_revisions.order(version: :desc).first
+        assert_equal "satisfied", check.call(linked)
         delete sign_out_path
         foreign = make_test_owner("guided-file-foreign@example.test")
         foreign.create_owner_workspace!.create_professional_profile!
@@ -1474,6 +1527,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         get download
         assert_response :not_found
         patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call)
+        assert_response :see_other
+        patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: linked.version)
         assert_response :see_other
         delete sign_out_path
         login(make_test_client("guided-file-client@example.test"))
@@ -1488,6 +1543,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         current = @profile.professional_discovery_revisions.order(version: :desc).first
         new_id = current.payload.dig("case_artifacts", id, "attachment_id")
         refute_equal attachment.id, new_id
+        assert_equal "stale", check.call(current)
+        patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: current.version)
+        assert_response :not_found
         get download
         assert_response :not_found
         assert_equal bytes, attachment.blob.download

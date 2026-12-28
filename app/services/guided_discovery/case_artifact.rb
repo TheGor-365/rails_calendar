@@ -8,6 +8,7 @@ module GuidedDiscovery
   class CaseArtifact
     class Invalid < StandardError; end
     VERSION = "case_artifact_v1".freeze
+    REVIEW_VALUE = "owner_reviewed_private_case_file".freeze
     MAX_BYTES = 8.megabytes
     TYPES = {
       ".pdf" => "application/pdf", ".png" => "image/png",
@@ -57,8 +58,11 @@ module GuidedDiscovery
       return { "state" => "stale" } unless current?(row, entity)
       attachment = resolve(profile, row)
       return { "state" => "unavailable" } unless attachment && attachment.blob.service.exist?(attachment.blob.key)
+      reviewed = row["review_candidate_id"] && sources.key?(source_id(profile, case_id, row))
       { "state" => "attached", "attachment_id" => attachment.id,
-        "filename" => attachment.blob.filename.to_s, "byte_size" => attachment.blob.byte_size }
+        "filename" => attachment.blob.filename.to_s, "byte_size" => attachment.blob.byte_size,
+        "review_state" => reviewed ? "reviewed" : "unreviewed",
+        "review_recorded" => row["review_candidate_id"].present? }
     end
 
     def self.write(plan:, sources:, profile:, case_id:, prepared:)
@@ -87,6 +91,74 @@ module GuidedDiscovery
       end
       rows.empty? ? plan.except("case_artifacts") : plan.merge("case_artifacts" => rows)
     end
+
+    # Owner attestation is specific to this case, exact bytes and storage
+    # rights. It is not independent verification, sharing or AI permission.
+    def self.review(plan:, sources:, profile:, case_id:, attachment_id:, revoke:, actor_id:, source_revision:, source_digest:, revision_digest:)
+      entity = CaseSourceLink.current_entity!(plan, sources, case_id)
+      rows = plan.fetch("case_artifacts", {})
+      row = rows[case_id]
+      raise ActiveRecord::RecordNotFound unless row && current?(row, entity) && row["attachment_id"] == attachment_id
+      if revoke
+        return plan unless row["review_candidate_id"]
+        yield
+        updated = AdaptivePlan.revoke(plan, candidate_id: row.fetch("review_candidate_id"), actor_id: actor_id)
+        return updated.merge("case_artifacts" => rows.merge(case_id => row.except("review_candidate_id")))
+      end
+
+      id, source = verified_source(plan: plan, sources: sources, profile: profile, case_id: case_id, row: row)
+      if row["review_candidate_id"] && sources[id] == source
+        return plan
+      end
+      yield
+      scoped_sources = sources.merge(id => source)
+      criterion = "portfolio:case:#{case_id}:evidence"
+      draft = AdaptivePlan.draft(plan, candidates: [{ "criterion_id" => criterion, "proposed_state" => "supported",
+        "value" => REVIEW_VALUE, "reason" => nil, "source_ids" => [id] }],
+        sources: scoped_sources, source_revision: source_revision, source_digest: source_digest, revision_digest: revision_digest)
+      candidate_id = draft.fetch("candidates").sole.fetch("id")
+      updated = AdaptivePlan.apply_review(plan, draft: draft, sources: scoped_sources, expected_digest: draft.fetch("digest"),
+        actor_id: actor_id, decisions: { candidate_id => "accept" })
+      # Explicit replacement of the matching evidence assertion only.
+      updated.fetch("reviews").each do |old_id, review|
+        next if old_id == candidate_id || review.fetch("decision") == "reject" ||
+          review.fetch("candidate").fetch("criterion_id") != criterion
+        updated = AdaptivePlan.revoke(updated, candidate_id: old_id, actor_id: actor_id)
+      end
+      updated.merge("case_artifacts" => rows.merge(case_id => row.merge("review_candidate_id" => candidate_id)))
+    end
+
+    # Only an exact accepted owner review activates an artifact source.
+    # Recheck actual bytes, never infer evidence from a persisted file row.
+    def self.review_sources(plan:, sources:, profile:)
+      plan.fetch("case_artifacts", {}).filter_map do |case_id, row|
+        next unless row["review_candidate_id"]
+        review = plan.fetch("reviews")[row.fetch("review_candidate_id")]
+        next unless review && review["decision"] == "accept"
+        fact = review["fact"]
+        next unless fact && fact["criterion_id"] == "portfolio:case:#{case_id}:evidence" &&
+          fact["state"] == "supported" && fact["value"] == REVIEW_VALUE
+        begin
+          id, source = verified_source(plan: plan, sources: sources, profile: profile, case_id: case_id, row: row)
+          next unless fact.fetch("source_refs").include?({ "id" => id, "digest" => source.fetch("digest") })
+          [id, source]
+        rescue ActiveRecord::RecordNotFound, CaseSourceLink::UnknownCase
+          nil
+        end
+      end.to_h
+    end
+
+    def self.verified_source(plan:, sources:, profile:, case_id:, row:)
+      download(plan: plan, sources: sources, profile: profile, case_id: case_id, attachment_id: row.fetch("attachment_id"))
+      id = source_id(profile, case_id, row)
+      [id, { "kind" => "artifact", "active" => true, "digest" => id.delete_prefix("A-"), "private_case_id" => case_id }]
+    end
+    private_class_method :verified_source
+
+    def self.source_id(profile, case_id, row)
+      "A-#{Plan.digest([VERSION, profile.id, case_id, row.except("review_candidate_id")])}"
+    end
+    private_class_method :source_id
 
     # Stale metadata and old bytes remain only in immutable history/storage;
     # no route serves them and a later rebind cannot restore access.

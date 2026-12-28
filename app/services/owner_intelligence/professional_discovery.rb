@@ -187,6 +187,27 @@ module OwnerIntelligence
       raise Invalid, "Invalid or unavailable private case file"
     end
 
+    def review_adaptive_case_artifact!(source_digest:, base_revision:, case_id:, attachment_id:, revoke:, confirmation:)
+      require_case_artifact_pilot!
+      authorize!
+      unless confirmation == true && [true, false].include?(revoke) &&
+          case_id.is_a?(String) && case_id.match?(/\AE-[0-9a-f]{64}\z/) && attachment_id.is_a?(Integer) && attachment_id.positive?
+        raise Invalid, "Explicit exact file evidence review required"
+      end
+      adaptive_change!(source_digest, base_revision, "case_artifact_review", [case_id, attachment_id, revoke]) do |row, sources|
+        GuidedDiscovery::CaseArtifact.review(plan: row.payload, sources: sources, profile: @profile,
+          case_id: case_id, attachment_id: attachment_id, revoke: revoke, actor_id: @owner.id,
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest) do
+          if AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+              .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+            raise Conflict, "Resolve previous discovery request first"
+          end
+        end
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    end
+
     def adaptive_case_artifact_download!(case_id:, attachment_id:)
       require_case_artifact_pilot!
       scoped do |context, row|
@@ -860,6 +881,9 @@ module OwnerIntelligence
       context.fetch("sources").each do |source|
         sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
           "digest" => source.fetch("digest") }
+      end
+      if Rails.env.test? || Rails.env.development?
+        sources.merge!(GuidedDiscovery::CaseArtifact.review_sources(plan: payload, sources: sources, profile: @profile))
       end
       sources
     end
