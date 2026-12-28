@@ -1433,6 +1433,14 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_select "[data-pf-draft-evidence] [data-pf-fact]", count: 2
             assert_select "[data-pf-case-draft]", text: /#{Regexp.escape(I18n.t("wa_profile_discovery.quality_details.fields.case_problem", locale: lang))}/
             assert_select "#adaptive-case-draft-form", count: 0
+            gap_actions = css_select("[data-pf-gap-actions] a[data-pf-draft-gap-page]")
+            gap_pages = gap_actions.map { |node| node["data-pf-draft-gap-page"] }
+            assert_equal gap_pages.uniq, gap_pages
+            gap_criteria = gap_actions.flat_map { |node| node["data-pf-draft-gap-criteria"].to_s.split(" ") }
+            assert_equal gap_criteria.uniq, gap_criteria
+            assert_operator gap_criteria.length, :>, 0
+            rendered_criteria = css_select("[data-pf-case-draft] [data-pf-fact]").map { |node| node["data-pf-fact"] }
+            assert_empty gap_criteria - rendered_criteria
           end
           delete sign_out_path
           foreign = make_test_owner("guided-foreign-case-draft@example.test")

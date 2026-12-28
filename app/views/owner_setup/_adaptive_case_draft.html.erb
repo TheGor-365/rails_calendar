@@ -3,21 +3,27 @@
   <h5 class="h6"><%= t("wa_profile_discovery.portfolio_faq.case_draft_title") %></h5>
   <% sections.fetch("narrative").each do |fact| %>
     <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
-    <% if local_assigns[:gap_pages] && !%w[satisfied not_applicable].include?(fact.fetch("status")) %>
-      <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
-        owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: gap_pages.fetch(fact.fetch("criterion_id"))),
-        class: "rc-action rc-action--quiet mb-2", data: { pf_draft_gap: fact.fetch("criterion_id") } %>
-    <% end %>
   <% end %>
   <div class="border-top pt-2 mt-2" data-pf-draft-evidence>
     <h5 class="h6"><%= t("wa_profile_discovery.portfolio_faq.case_draft_evidence") %></h5>
     <% sections.fetch("evidence").each do |fact| %>
       <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
-      <% if local_assigns[:gap_pages] && !%w[satisfied not_applicable].include?(fact.fetch("status")) %>
-        <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
-          owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: gap_pages.fetch(fact.fetch("criterion_id"))),
-          class: "rc-action rc-action--quiet mb-2", data: { pf_draft_gap: fact.fetch("criterion_id") } %>
-      <% end %>
     <% end %>
   </div>
+  <% if local_assigns[:gap_pages] %>
+    <% gap_actions = (sections.fetch("narrative") + sections.fetch("evidence")).filter_map do |fact| %>
+      <% page = gap_pages[fact.fetch("criterion_id")] %>
+      <% [page, fact] if page && !%w[satisfied not_applicable].include?(fact.fetch("status")) %>
+    <% end.group_by(&:first).sort_by(&:first) %>
+    <% if gap_actions.any? %>
+      <div class="wa-action-rail mt-2" data-pf-gap-actions>
+        <% gap_actions.each do |page, rows| %>
+          <% criteria = rows.map { |_page, fact| fact.fetch("criterion_id") } %>
+          <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
+            owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: page),
+            class: "rc-action rc-action--quiet", data: { pf_draft_gap_page: page, pf_draft_gap_criteria: criteria.join(" ") } %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
 </section>
