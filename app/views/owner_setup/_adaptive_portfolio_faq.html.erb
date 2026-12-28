@@ -12,6 +12,11 @@
       <% end %>
       <% @discovery_pf_selection.fetch(:policy_ids).each do |id| %><span class="ws-owner-skill-chip"><%= t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}") %></span><% end %>
     </div>
+    <% structured_scope = @discovery_pf_selected_cases.one? && @discovery_pf_selected_services.empty? &&
+      @discovery_pf_selection.fetch(:policy_ids).empty? && GuidedDiscovery::PortfolioFaqContext.structured_case?(@discovery_pf_selected_cases.sole) %>
+    <% if structured_scope && !@discovery_pf_preview && !@discovery_pf_reviewed %>
+      <%= render "owner_setup/adaptive_case_draft", row: @discovery_pf_selected_cases.sole %>
+    <% end %>
     <% if @discovery_pf_excerpt %>
       <div class="ws-owner-question-panel mb-3" data-pf-selected-excerpt>
         <h4 class="h6"><%= t("wa_profile_discovery.portfolio_faq.artifact_ai_excerpt_label") %></h4>
@@ -33,7 +38,11 @@
             <legend class="h6"><%= is_case ? candidate.fetch("label") : candidate.fetch("question") %></legend>
             <p class="rc-hint"><%= t("wa_profile_discovery.commercial.hypothesis") %> · <%= t("wa_profile_discovery.portfolio_faq.states.#{candidate.fetch("state")}") %></p>
             <% if is_case %>
-              <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+              <% if GuidedDiscovery::PortfolioFaqContext.structured_case?(candidate) %>
+                <%= render "owner_setup/adaptive_case_draft", row: candidate %>
+              <% else %>
+                <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+              <% end %>
             <% else %>
               <% service = @discovery_pf_selected_services.find { |row| row.fetch("id") == candidate["service_id"] } %>
               <p class="rc-hint"><%= service ? service.fetch("label") : t("wa_profile_discovery.portfolio_faq.policy") %> · <%= t("wa_profile_discovery.portfolio_faq.typed_answer") %></p>
@@ -62,7 +71,8 @@
         <% @discovery_pf_selection.each do |key, ids| %><% ids.each do |id| %><%= hidden_field_tag "#{key}[]", id, id: nil %><% end %><% end %>
         <% paid_key = @discovery_pf_excerpt ? "wa_profile_discovery.portfolio_faq.paid_excerpt_confirm" : "wa_profile_discovery.portfolio_faq.paid_confirm" %>
         <% if DevelopmentAiPolicy.uncapped? && !@discovery_pf_excerpt %><p class="rc-hint"><%= t(paid_key) %></p><% end %>
-        <%= button_tag rc_icon_label("stars", t(@discovery_pf_excerpt ? "wa_profile_discovery.portfolio_faq.artifact_ai_use" : "wa_profile_discovery.portfolio_faq.generate")), type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data(paid_key) %>
+        <% generate_key = @discovery_pf_excerpt ? "artifact_ai_use" : structured_scope ? "case_draft_review" : "generate" %>
+        <%= button_tag rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.#{generate_key}")), type: "submit", name: "paid_consent", value: "1", class: "rc-action rc-action--primary", data: discovery_paid_confirmation_data(paid_key) %>
       <% end %>
     <% elsif @discovery_pf_state != "provider_off" %>
       <p class="rc-notice rc-notice--neutral" role="status"><%= t("wa_profile_discovery.commercial.unavailable") %></p>

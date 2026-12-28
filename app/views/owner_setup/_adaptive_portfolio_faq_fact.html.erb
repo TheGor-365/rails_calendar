@@ -6,6 +6,10 @@
     <% value = fact["value"] %>
     <% if value.is_a?(Hash) %>
       <span class="d-block text-break"><%= t("wa_profile_discovery.evidence.price_minor", amount: value.fetch("amount_minor"), currency: value.fetch("currency"), unit: t("wa_profile_discovery.evidence.units.#{value.fetch("unit")}")) %></span>
+    <% elsif value.is_a?(Array) && fact.fetch("criterion_id").end_with?(":case_methods") %>
+      <div class="ws-owner-skill-list mb-1" data-pf-case-methods>
+        <% value.each do |item| %><span class="ws-owner-skill-chip text-break"><%= item %></span><% end %>
+      </div>
     <% elsif value.is_a?(Array) %>
       <ul class="mb-1"><% value.each do |item| %><li class="text-break"><%= item %></li><% end %></ul>
     <% elsif value == GuidedDiscovery::CaseArtifact::REVIEW_VALUE && fact.fetch("criterion_id").match?(/\Aportfolio:case:.*:evidence\z/) %>

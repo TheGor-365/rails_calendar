@@ -20,7 +20,11 @@
     <% end %>
   <% elsif kind == "cases" %>
     <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.states.#{candidate.fetch("state")}") %></p>
-    <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+    <% if GuidedDiscovery::PortfolioFaqContext.structured_case?(candidate) %>
+      <%= render "owner_setup/adaptive_case_draft", row: candidate %>
+    <% else %>
+      <% candidate.fetch("facts").each_value do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>
+    <% end %>
   <% elsif kind == "faq" %>
     <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.typed_answer") %></p>
     <% candidate.fetch("answer_facts").each do |fact| %><%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %><% end %>

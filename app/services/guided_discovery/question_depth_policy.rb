@@ -31,8 +31,9 @@ module GuidedDiscovery
         # own purpose and can legitimately require a binary decision.
         field = target.fetch("field")
         skill = target.fetch("criterion_id").start_with?("hard_skills:skill:")
+        structured_case = target.fetch("criterion_id").start_with?("portfolio:case:") && Quality::CASE_DRAFT_FIELDS.include?(field)
         if target.fetch("action") == "ask" &&
-            (Quality::INVENTORIES.key?(field) || (skill && Quality::ENTITY_FIELDS.fetch("skill").last.include?(field))) &&
+            (Quality::INVENTORIES.key?(field) || structured_case || (skill && Quality::ENTITY_FIELDS.fetch("skill").last.include?(field))) &&
             options.any? && options.all? { |label| GENERIC_CHOICES.include?(normalize(label).sub(/[.!?？؟…]+\z/u, "").strip) }
           raise Invalid, "Question choices do not distinguish concrete professional information"
         end

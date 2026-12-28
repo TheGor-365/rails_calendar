@@ -29,6 +29,16 @@ module OwnerIntelligence
       empty case_ids is a valid no-change decision. All proposals require explicit owner review.
     PROMPT
 
+    STRUCTURED_CASE_INSTRUCTIONS = <<~PROMPT.freeze
+      For a case with case_problem, case_solution and case_methods checks,
+      select its alias when reviewing a structured case draft is useful.
+      The case needs an actual task, personal contribution, work performed,
+      outcome and actual technologies or methods. Missing or conflicting
+      checks remain gaps. Rails renders only current owner-reviewed facts
+      and separates the narrative from evidence and sharing rights. Do not
+      fill gaps, write new narrative text, or infer facts from an excerpt.
+    PROMPT
+
     private
 
     def prepare(source_digest:, base_revision:, case_ids:, service_ids:, policy_ids:, evidence_case_ids: [])
@@ -71,6 +81,9 @@ module OwnerIntelligence
       raise ProfessionalDiscovery::Invalid, "Private excerpt case excluded" unless (evidence.keys - cases.values).empty?
       selection["evidence_case_ids"] = evidence.keys.sort if evidence.any?
       system = evidence.any? ? EXCERPT_SYSTEM : SYSTEM
+      if packet.fetch("cases").any? { |row| cases.value?(row.fetch("id")) && CONTEXT.structured_case?(row) }
+        system = system + STRUCTURED_CASE_INSTRUCTIONS
+      end
       # Hash full relevant private content locally, not just provider metadata:
       # changed answer values or rights must not reuse an old paid hypothesis.
       relevant = packet.slice("locale", "cases", "services", "policy", "existing_faq")

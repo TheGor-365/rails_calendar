@@ -333,6 +333,102 @@ class AdaptivePortfolioFaqGenerationTest < ActiveSupport::TestCase
     end
   end
 
+  test "structured B1 draft preserves exact reviewed fields and isolates historical and missing evidence" do
+    # Fictional B1 case, not evidence of a real customer project.
+    @owner = make_test_owner("portfolio-b1-draft@example.test")
+    @profile = @owner.create_owner_workspace!.create_professional_profile!
+    @discovery = Discovery.new(owner: @owner, profile: @profile)
+    @service = Generation.new(owner: @owner, profile: @profile)
+    @digest = @discovery.read.fetch("source_digest")
+    @discovery.append_round!(source_digest: @digest, base_revision: 0, locale: "en", proposal: { "questions" => [
+      { "text" => "Which practice case did you actually perform?", "multiple" => false, "options" => ["Booking duplicate prevention", "Different work"], "source_ids" => [] },
+      { "text" => "Which separate practice case did you perform?", "multiple" => false, "options" => ["CSV report cleanup", "Different work"], "source_ids" => [] }
+    ] })
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: 1, question_id: "Q-1", selected: ["O-1"],
+      note: "Existing Rails booking form duplicated slots. I repaired the API and added a unique constraint and parallel submission tests. Synthetic tests accepted only one booking.")
+    row = @discovery.save_answer!(source_digest: @digest, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @discovery.start_adaptive!(source_digest: @digest, base_revision: row.version, locale: "en", confirmation: true)
+    row = @discovery.register_adaptive_entities!(source_digest: @digest, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Booking concurrency repair", "source_ids" => ["Q-1"] },
+        { "kind" => "case", "label" => "CSV report cleanup", "source_ids" => ["Q-2"] }])
+    @case = row.payload.fetch("entities").find { |entity| entity.fetch("label") == "Booking concurrency repair" }.fetch("id")
+    other_case = row.payload.fetch("entities").find { |entity| entity.fetch("label") == "CSV report cleanup" }.fetch("id")
+    @row = row
+    scope = -> { { source_digest: @digest, base_revision: @row.version, case_ids: [@case], service_ids: [], policy_ids: [] } }
+    binding = { source_digest: @digest, base_revision: row.version, case_id: @case, confirmation: true }
+    old = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: row.version).fetch("cases")
+    old_case = old.find { |item| item.fetch("id") == @case }
+    other = old.find { |item| item.fetch("id") == other_case }
+    refute GuidedDiscovery::PortfolioFaqContext.structured_case?(old_case)
+    assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+      assert_raises(Discovery::Invalid) { @discovery.prepare_adaptive_case_draft!(**binding.merge(confirmation: false)) }
+      assert_raises(ActiveRecord::RecordNotFound) { @discovery.prepare_adaptive_case_draft!(**binding.merge(case_id: "E-#{"0" * 64}")) }
+      assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+        @row = @discovery.prepare_adaptive_case_draft!(**binding)
+        assert_equal @row.id, @discovery.prepare_adaptive_case_draft!(**binding).id
+        assert_equal @row.id, @discovery.prepare_adaptive_case_draft!(**binding.merge(base_revision: @row.version)).id
+      end
+      current = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: @row.version).fetch("cases")
+      draft_case = current.find { |item| item.fetch("id") == @case }
+      assert GuidedDiscovery::PortfolioFaqContext.structured_case?(draft_case)
+      assert_equal other, current.find { |item| item.fetch("id") == other_case }
+      assert_equal %w[case_methods case_problem case_solution], (draft_case.fetch("facts").keys - old_case.fetch("facts").keys).sort
+      assert_equal %w[missing missing missing], draft_case.fetch("facts").slice(*GuidedDiscovery::Quality::CASE_DRAFT_FIELDS).values.map { |f| f.fetch("status") }
+      refute row.reload.payload.fetch("entities").find { |item| item.fetch("id") == @case }.key?("case_draft_version")
+      assert_raises(Discovery::Invalid) { review(@row, [fact("portfolio:case:#{@case}:case_methods", "Rails")]) }
+      @row = review(@row, [
+        fact("portfolio:case:#{@case}:case_problem", "Duplicate submissions for an appointment slot"),
+        fact("portfolio:case:#{@case}:contribution", "Personally repaired the existing booking API"),
+        fact("portfolio:case:#{@case}:case_solution", "Unique constraint and concurrent submission tests"),
+        fact("portfolio:case:#{@case}:outcome", "One accepted booking in synthetic concurrency tests"),
+        fact("portfolio:case:#{@case}:case_methods", ["Ruby on Rails", "PostgreSQL", "Minitest"]),
+        fact("portfolio:case:#{@case}:sharing_rights", "Private synthetic practice case")
+      ])
+    end
+    requests = []
+    result = nil
+    mock_provider({ "case_ids" => ["C1"], "faq" => [] }, requests) do
+      assert_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)"], 1 do
+        result = @service.generate!(**scope.call, paid_consent: true)
+        assert_equal result, @service.generate!(**scope.call, paid_consent: true)
+      end
+    end
+    assert_equal 1, requests.size
+    assert_includes requests.sole.to_json, "case_problem"
+    assert_includes requests.sole.to_json, "structured case draft"
+    ["Booking concurrency repair", "Duplicate submissions", "Ruby on Rails", "CSV report cleanup", @case].each do |value|
+      refute_includes requests.sole.to_json, value
+    end
+    candidate = result.fetch("cases").sole
+    sections = GuidedDiscovery::PortfolioFaqContext.case_draft_sections(candidate)
+    assert_equal ["Duplicate submissions for an appointment slot", "Personally repaired the existing booking API",
+      "Unique constraint and concurrent submission tests", "One accepted booking in synthetic concurrency tests",
+      ["Ruby on Rails", "PostgreSQL", "Minitest"]], sections.fetch("narrative").map { |f| f.fetch("value") }
+    assert sections.fetch("narrative").all? { |f| f.fetch("status") == "satisfied" && f.fetch("source_refs").any? }
+    assert_equal "missing", sections.fetch("evidence").first.fetch("status")
+    assert_equal "evidence_gap", candidate.fetch("state")
+    refute candidate.fetch("publication_allowed")
+    assert_equal [], result.fetch("faq")
+    refute_includes @profile.ai_spend_entries.sole.result.to_json, "Duplicate submissions"
+    Net::HTTP.stub(:start, ->(*) { flunk "Review or handoff must not invoke AI" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+        @row = @discovery.apply_adaptive_commercial_review!(source_digest: @digest, base_revision: @row.version, kind: "portfolio_faq",
+          selection: scope.call.slice(:case_ids, :service_ids, :policy_ids).stringify_keys,
+          expected_digest: result.fetch("digest"), decisions: { candidate.fetch("id") => "accept" }, confirmation: true)
+        retained = @discovery.adaptive_commercial_handoff!(source_digest: @digest, base_revision: @row.version, candidate_ids: [candidate.fetch("id")])
+        assert_equal candidate, retained.fetch("candidates").sole.fetch("candidate")
+        refute retained.fetch("compiler_ready")
+        @row = @discovery.save_adaptive_answer!(source_digest: @digest, base_revision: @row.version, question_id: "Q-1", selected: ["O-2"], note: "")
+        stale = @discovery.adaptive_commercial_handoff!(source_digest: @digest, base_revision: @row.version, candidate_ids: [candidate.fetch("id")])
+        assert_equal "revalidation_required", stale.fetch("candidates").sole.fetch("state")
+        refute stale.fetch("candidates").sole.key?("candidate")
+        assert_equal "unavailable", @service.attempt_state(**scope.call)
+        current = @discovery.adaptive_assortment!(source_digest: @digest, base_revision: @row.version).fetch("cases")
+        assert_equal other, current.find { |item| item.fetch("id") == other_case }
+      end
+    end
+  end
+
   test "explicit portfolio FAQ review retains private gap and preserves existing manual FAQ" do
     requests = []
     preview = nil

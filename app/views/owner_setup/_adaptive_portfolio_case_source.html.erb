@@ -1,5 +1,23 @@
 <section id="wa-pf-case-source" aria-labelledby="wa-pf-case-source-title" data-pf-source-state="<%= detail.fetch("state") %>">
   <h4 id="wa-pf-case-source-title" class="h6 text-break"><%= detail.fetch("label") %></h4>
+  <% if GuidedDiscovery::PortfolioFaqContext.structured_case?(@discovery_pf_case_row) %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.states.#{GuidedDiscovery::PortfolioFaqContext.case_state(@discovery_pf_case_row)}") %></p>
+    <%= render "owner_setup/adaptive_case_draft", row: @discovery_pf_case_row, gap_pages: @discovery_pf_case_field_pages %>
+    <% if GuidedDiscovery::PortfolioFaqContext.case_state(@discovery_pf_case_row) != "private_only" %>
+      <%= link_to rc_icon_label("stars", t("wa_profile_discovery.portfolio_faq.case_draft_review")),
+        owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_ids: [detail.fetch("case_id")]),
+        class: "rc-action rc-action--primary mb-3", data: { pf_draft_review: true } %>
+    <% end %>
+  <% else %>
+    <%= form_with url: owner_discovery_case_draft_path, method: :patch, id: "adaptive-case-draft-form", class: "mb-3" do %>
+      <%= hidden_field_tag :case_id, detail.fetch("case_id"), id: "case_draft_id" %>
+      <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "case_draft_source" %>
+      <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "case_draft_revision" %>
+      <%= button_tag rc_icon_label("journal-check", t("wa_profile_discovery.portfolio_faq.case_draft_prepare")),
+        type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--quiet" %>
+      <p class="rc-hint mt-2 mb-0"><%= t("wa_profile_discovery.portfolio_faq.case_draft_prepare_hint") %></p>
+    <% end %>
+  <% end %>
   <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.source_states.#{detail.fetch("state")}") %></p>
   <%= form_with url: owner_discovery_case_source_link_path, method: :patch, id: "adaptive-case-source-form" do %>
     <%= hidden_field_tag :case_id, detail.fetch("case_id") %>

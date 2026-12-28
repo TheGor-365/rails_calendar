@@ -1397,6 +1397,60 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "preparing a current case draft is owner scoped explicit free and replay safe" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Studio portrait lighting practice", "source_ids" => ["Q-1"] }])
+    id = row.payload.fetch("entities").sole.fetch("id")
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+    args = { source_digest: @source, base_revision: row.version, case_id: id, confirmation: "1" }
+    Net::HTTP.stub(:start, ->(*) { flunk "Case draft preparation is free" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count", "ProfessionalContextSnapshot.count"] do
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          get path
+          assert_response :success
+          assert_select "#adaptive-case-draft-form"
+          patch owner_discovery_case_draft_path, params: args.except(:confirmation)
+          assert_response :unprocessable_entity
+          patch owner_discovery_case_draft_path, params: args.merge(case_id: "E-#{"0" * 64}")
+          assert_response :not_found
+        end
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          patch owner_discovery_case_draft_path, params: args
+          assert_redirected_to path
+          patch owner_discovery_case_draft_path, params: args
+          assert_redirected_to path
+        end
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          %w[en ru hy es].each do |lang|
+            post language_path, params: { locale: lang, return_to: path }
+            get path
+            assert_response :success
+            assert_select "[data-pf-case-draft] [data-pf-fact]", count: 7
+            assert_select "[data-pf-draft-evidence] [data-pf-fact]", count: 2
+            assert_select "[data-pf-case-draft]", text: /#{Regexp.escape(I18n.t("wa_profile_discovery.quality_details.fields.case_problem", locale: lang))}/
+            assert_select "#adaptive-case-draft-form", count: 0
+          end
+          delete sign_out_path
+          foreign = make_test_owner("guided-foreign-case-draft@example.test")
+          foreign.create_owner_workspace!.create_professional_profile!
+          login(foreign)
+          get path
+          assert_response :not_found
+          patch owner_discovery_case_draft_path, params: args
+          assert_response :see_other
+          delete sign_out_path
+          login(make_test_client("guided-client-case-draft@example.test"))
+          patch owner_discovery_case_draft_path, params: args
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  end
+
   test "private case file persists real bytes without raising quality, replacement and rights revocation are scoped" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

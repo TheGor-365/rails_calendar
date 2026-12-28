@@ -370,6 +370,23 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.commercial.unavailable")
   end
 
+  def prepare_discovery_case_draft
+    id = params[:case_id]
+    source = params[:source_digest]
+    version = discovery_base_revision
+    return head :unprocessable_entity unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+      source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) && version&.positive? && params[:confirmation] == "1"
+
+    destination = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    discovery_service.prepare_adaptive_case_draft!(source_digest: source, base_revision: version, case_id: id, confirmation: true)
+    redirect_to destination, status: :see_other, notice: t("wa_profile_discovery.commercial.saved")
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid, OwnerIntelligence::ProfessionalDiscovery::Conflict
+    redirect_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq"),
+      status: :see_other, alert: t("wa_profile_discovery.portfolio_faq.source_conflict")
+  end
+
   def save_discovery_case_source_link
     id = params[:case_id]
     source = params[:source_digest]
@@ -934,6 +951,10 @@ class OwnerSetupController < ApplicationController
       raise ActiveRecord::RecordNotFound if %i[case_ids service_ids policy_ids evidence_case_ids commercial_select replacement_review replacement_page].any? { |key| params.key?(key) }
       raise ActiveRecord::RecordNotFound unless id.is_a?(String) && @discovery_pf_case_rows.any? { |row| row.fetch("id") == id }
       @discovery_pf_case_detail = discovery_service.adaptive_case_source_link!(**binding, case_id: id)
+      @discovery_pf_case_row = @discovery_pf_case_rows.find { |row| row.fetch("id") == id }
+      @discovery_pf_case_field_pages = portfolio_checks.each_with_index.filter_map do |check, index|
+        [check.fetch("id"), index / DISCOVERY_QUALITY_PAGE_SIZE + 1] if check.fetch("id").start_with?("portfolio:case:#{id}:")
+      end.to_h
       if case_artifact_pilot?
         @discovery_pf_case_artifact = discovery_service.adaptive_case_artifact!(**binding, case_id: id)
       end

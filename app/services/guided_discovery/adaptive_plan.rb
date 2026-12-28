@@ -179,6 +179,7 @@ module GuidedDiscovery
           # Retain stable display label; an explicit new declaration can
           # rebind evidence without creating another identity.
           entity["label"] = existing.fetch("label")
+          entity["case_draft_version"] = existing.fetch("case_draft_version") if kind == "case" && existing.key?("case_draft_version")
         end
         registry[id] = entity
       end
@@ -189,6 +190,18 @@ module GuidedDiscovery
         plan = activate_skill_iteration(plan, sources: sources)
       end
       activate_profession_links(plan.merge("entities" => updated_entities))
+    end
+
+    # Explicitly expand only this owner-selected current case. Immutable
+    # predecessor registries retain their old criteria and paid identities.
+    def self.prepare_case_draft(plan, sources:, case_id:)
+      require_plan!(plan)
+      entity = CaseSourceLink.current_entity!(plan, sources, case_id)
+      return plan if entity["case_draft_version"] == Quality::CASE_DRAFT_VERSION
+
+      plan.merge("entities" => plan.fetch("entities").map do |item|
+        item.fetch("id") == case_id ? item.merge("case_draft_version" => Quality::CASE_DRAFT_VERSION) : item
+      end)
     end
 
     # A registry of accepted identities is not proof that the owner has

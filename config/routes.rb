@@ -128,6 +128,7 @@ Rails.application.routes.draw do
   post "/workspace/practice/discovery/inventory/confirm", to: "owner_setup#confirm_discovery_inventory", as: :confirm_owner_discovery_inventory
   post "/workspace/practice/discovery/opportunities/generate", to: "owner_setup#generate_discovery_opportunities", as: :generate_owner_discovery_opportunities
   post "/workspace/practice/discovery/opportunities/review", to: "owner_setup#review_discovery_opportunities", as: :review_owner_discovery_opportunities
+  patch "/workspace/practice/discovery/portfolio_faq/case_draft", to: "owner_setup#prepare_discovery_case_draft", as: :owner_discovery_case_draft
   patch "/workspace/practice/discovery/portfolio_faq/case_source", to: "owner_setup#save_discovery_case_source_link", as: :owner_discovery_case_source_link
   patch "/workspace/practice/discovery/portfolio_faq/case_artifact", to: "owner_setup#save_discovery_case_artifact", as: :owner_discovery_case_artifact
   get "/workspace/practice/discovery/portfolio_faq/case_artifact/:case_id/:attachment_id", to: "owner_setup#discovery_case_artifact_file", as: :owner_discovery_case_artifact_file

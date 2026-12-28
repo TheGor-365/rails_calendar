@@ -10,6 +10,8 @@ module GuidedDiscovery
     # Opt-in on a new immutable entity registry revision. Unmarked historical
     # registries keep their exact rubric and paid context fingerprints.
     PROFESSION_LINK_VERSION = "profession_refs_v1".freeze
+    CASE_DRAFT_VERSION = "case_draft_v1".freeze
+    CASE_DRAFT_FIELDS = %w[case_problem case_solution case_methods].freeze
     PROFESSION_NONE = { "en" => "Not used in these professions", "ru" => "Не применяю в этих профессиях",
       "hy" => "Չեմ կիրառում այս մասնագիտություններում", "es" => "No lo uso en estas profesiones" }.freeze
     RUBRICS = {
@@ -27,13 +29,13 @@ module GuidedDiscovery
     ENTITY_FIELDS = {
       "profession" => ["identity", %w[specialization experience activities]],
       "skill" => ["hard_skills", %w[level autonomy complexity recency methods evidence limits willingness profession_refs]],
-      "case" => ["portfolio", %w[contribution outcome evidence sharing_rights]],
+      "case" => ["portfolio", %w[contribution outcome evidence sharing_rights] + CASE_DRAFT_FIELDS],
       "service" => ["services", %w[outcome capability_refs scope exclusions prerequisites inputs deliverables acceptance pricing]]
     }.transform_values { |rubric, fields| [rubric.freeze, fields.freeze].freeze }.freeze
     CRITICAL = %w[professions skill_inventory evidence_policy sharing_rights service_inventory exclusions availability pricing payment handoff capability_refs acceptance profession_refs].freeze
     DISPOSITIONS = %w[evidence leadership case_inventory industries support revisions minimum_order exclusions limits willingness sharing_rights evidence_policy].freeze
     OPTIONAL_APPLICABILITY = %w[leadership industries negotiation translation support revisions minimum_order].freeze
-    LIST_FIELDS = %w[professions specializations activities skill_inventory case_inventory service_inventory capability_refs profession_refs outcomes languages tools methods segments industries inputs deliverables].freeze
+    LIST_FIELDS = %w[professions specializations activities skill_inventory case_inventory service_inventory capability_refs profession_refs outcomes languages tools methods segments industries inputs deliverables case_methods].freeze
     INVENTORIES = { "professions" => "profession", "skill_inventory" => "skill", "case_inventory" => "case", "service_inventory" => "service" }.freeze
     LEVELS = %w[learning basic independent advanced specialist].freeze
     AUTONOMY = %w[independent ai_assisted evaluate_first supervised excluded].freeze
@@ -48,6 +50,8 @@ module GuidedDiscovery
       rubric, fields = ENTITY_FIELDS.fetch(entity.fetch("kind"))
       if entity.fetch("kind") == "skill" && entity["profession_link_version"] != PROFESSION_LINK_VERSION
         fields = fields - ["profession_refs"]
+      elsif entity.fetch("kind") == "case" && entity["case_draft_version"] != CASE_DRAFT_VERSION
+        fields = fields - CASE_DRAFT_FIELDS
       end
       [rubric, fields]
     end

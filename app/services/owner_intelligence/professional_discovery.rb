@@ -129,6 +129,23 @@ module OwnerIntelligence
       raise ActiveRecord::RecordNotFound
     end
 
+    # Explicit expansion of the existing private, current case only.
+    # No AI request, evidence attestation or commercial approval is implied.
+    def prepare_adaptive_case_draft!(source_digest:, base_revision:, case_id:, confirmation:)
+      raise Invalid, "Explicit case draft preparation required" unless confirmation == true &&
+        case_id.is_a?(String) && case_id.match?(/\AE-[0-9a-f]{64}\z/)
+      adaptive_change!(source_digest, base_revision, "prepare_case_draft", [case_id]) do |row, sources|
+        candidate = GuidedDiscovery::AdaptivePlan.prepare_case_draft(row.payload, sources: sources, case_id: case_id)
+        if candidate != row.payload && AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+            .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+          raise Conflict, "Resolve previous discovery request first"
+        end
+        candidate
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    end
+
     def save_adaptive_case_source_link!(source_digest:, base_revision:, case_id:, url:, confirmation:)
       raise Invalid, "Explicit save required" unless confirmation == true
       raise Invalid, "Invalid private source link" unless url.is_a?(String) && url.valid_encoding? &&

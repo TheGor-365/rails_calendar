@@ -21,8 +21,12 @@
               <span class="text-break"><%= t("wa_profile_discovery.portfolio_faq.states.#{state}") %></span>
             </summary>
             <div data-wa-accordion-target="content">
-              <% row.fetch("facts").each_value do |fact| %>
-                <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
+              <% if GuidedDiscovery::PortfolioFaqContext.structured_case?(row) %>
+                <%= render "owner_setup/adaptive_case_draft", row: row %>
+              <% else %>
+                <% row.fetch("facts").each_value do |fact| %>
+                  <%= render "owner_setup/adaptive_portfolio_faq_fact", fact: fact %>
+                <% end %>
               <% end %>
               <div class="wa-action-rail mb-2">
                 <%= link_to rc_icon_label("link-45deg", t("wa_profile_discovery.portfolio_faq.source_title")),

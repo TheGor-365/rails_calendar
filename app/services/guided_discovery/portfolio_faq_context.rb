@@ -13,6 +13,22 @@ module GuidedDiscovery
     MAX_BYTES = 24_000
     FAQ_FIELDS = %w[outcome scope exclusions prerequisites inputs deliverables acceptance pricing].freeze
     POLICY_IDS = Assortment::POLICY_FIELDS
+    DRAFT_NARRATIVE_FIELDS = %w[case_problem contribution case_solution outcome case_methods].freeze
+    DRAFT_EVIDENCE_FIELDS = %w[evidence sharing_rights].freeze
+
+    # The candidate already retains the exact typed facts, including their
+    # provenance. The structured draft is a read-only layout of those facts,
+    # not a duplicate fact store or model-authored factual text.
+    def self.structured_case?(row)
+      (Quality::CASE_DRAFT_FIELDS - row.fetch("facts").keys).empty?
+    end
+
+    def self.case_draft_sections(row)
+      raise Invalid, "Structured case not prepared" unless structured_case?(row)
+      facts = row.fetch("facts")
+      { "narrative" => DRAFT_NARRATIVE_FIELDS.map { |field| facts.fetch(field) },
+        "evidence" => DRAFT_EVIDENCE_FIELDS.map { |field| facts.fetch(field) } }
+    end
 
     def self.build(plan:, sources:, source_revision:, source_digest:, revision_digest:, case_ids:, service_ids:, policy_ids:)
       unless source_revision.is_a?(Integer) && source_revision.positive? &&
