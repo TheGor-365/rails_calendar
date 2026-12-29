@@ -3,6 +3,9 @@
     <span class="ws-owner-data-icon"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
     <h3 id="wa-adaptive-portfolio-faq-title"><%= t("wa_profile_discovery.portfolio_faq.title") %></h3>
   </div>
+  <% unless @discovery_pf_case_detail || @discovery_pf_selection %>
+    <%= render "owner_setup/adaptive_case_declaration" %>
+  <% end %>
   <% if @discovery_pf_case_detail %>
     <%= render "owner_setup/adaptive_portfolio_case_source", detail: @discovery_pf_case_detail %>
   <% elsif @discovery_pf_selection %>

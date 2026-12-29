@@ -497,6 +497,43 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "owner adds a genuine work directly from the private portfolio on mobile" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    list = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq")
+    visit list
+    page.current_window.resize_to(320, 844)
+    assert_selector "[data-pf-inventory-status='missing']"
+    find("#wa-pf-case-declaration summary").click
+    within "#adaptive-case-declaration-form" do
+      fill_in "case_declaration_label", with: "Studio lighting exercise"
+      fill_in "case_declaration_case_problem", with: "Neutral reference photo"
+      fill_in "case_declaration_contribution", with: "I arranged the lighting"
+      fill_in "case_declaration_case_solution", with: "Diffused the light"
+      fill_in "case_declaration_case_methods", with: "Light meter; Diffusion"
+      check "case_declaration_attested"
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      click_button "Save work"
+    end
+    assert_selector "[data-pf-case-draft]", text: /I arranged the lighting/
+    id = GuidedDiscovery::AdaptivePlan.entity_identity("case", "Studio lighting exercise")
+    assert_current_path owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    gaps = all("[data-pf-gap-actions] a[data-pf-draft-gap-page]").flat_map { |link| link["data-pf-draft-gap-criteria"].split }
+    assert_equal %w[outcome evidence sharing_rights].map { |field| "portfolio:case:#{id}:#{field}" }.sort, gaps.sort
+    assert_selector "[data-pf-case-methods] .ws-owner-skill-chip", count: 2
+    visit list
+    assert_selector "[data-pf-case-row]", text: /Studio lighting exercise/, count: 1
+    assert_selector "[data-pf-inventory-status='missing']"
+    find("#wa-pf-case-declaration summary").click
+    [320, 400, 1280].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    end
+  end
+
   test "private portfolio case disclosure is compact and navigates to canonical quality without AI" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "Product photography practice, permission to share is denied")

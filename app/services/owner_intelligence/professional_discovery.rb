@@ -153,6 +153,26 @@ module OwnerIntelligence
       raise ActiveRecord::RecordNotFound
     end
 
+    # The optional manual case form appends the actual owner declaration,
+    # not a synthetic interview answer. It uses the same lock, revision,
+    # event/outbox and paid-request guard as the existing case commands.
+    def declare_adaptive_case!(source_digest:, base_revision:, input:, confirmation:)
+      raise Invalid, "Explicit case declaration required" unless confirmation == true
+      declaration = GuidedDiscovery::CaseDeclaration.normalize(input)
+      adaptive_change!(source_digest, base_revision, "declare_case", declaration) do |row, sources|
+        candidate = GuidedDiscovery::AdaptivePlan.declare_case(row.payload, declaration: declaration, sources: sources,
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest, actor_id: @owner.id)
+        if candidate != row.payload && AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+            .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+          raise Conflict, "Resolve previous discovery request first"
+        end
+        candidate
+      end
+      GuidedDiscovery::CaseDeclaration.entity(declaration).fetch("id")
+    rescue GuidedDiscovery::CaseDeclaration::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Explicit expansion of the existing private, current case only.
     # No AI request, evidence attestation or commercial approval is implied.
     def prepare_adaptive_case_draft!(source_digest:, base_revision:, case_id:, confirmation:)
@@ -970,6 +990,7 @@ module OwnerIntelligence
         sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
           "digest" => source.fetch("digest") }
       end
+      sources.merge!(GuidedDiscovery::CaseDeclaration.sources(payload))
       if Rails.env.test? || Rails.env.development?
         sources.merge!(GuidedDiscovery::CaseArtifact.review_sources(plan: payload, sources: sources, profile: @profile))
       end

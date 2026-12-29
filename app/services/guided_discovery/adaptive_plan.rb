@@ -171,11 +171,14 @@ module GuidedDiscovery
         end
         label = row.fetch("label").strip.gsub(/\s+/, " ")
         kind = row.fetch("kind")
-        id = "E-#{Plan.digest([VERSION, kind, label.downcase])}"
+        id = entity_identity(kind, label)
         refs = row.fetch("source_ids").sort.map { |source_id| { "id" => source_id, "digest" => sources.fetch(source_id).fetch("digest") } }
         entity = { "id" => id, "kind" => kind, "label" => label, "source_refs" => refs }
         existing = registry[id]
         if existing
+          # An existing direct owner declaration is already an identity.
+          # Later extraction of the same name may not replace its source.
+          next if existing.key?("owner_case_declaration")
           # Retain stable display label; an explicit new declaration can
           # rebind evidence without creating another identity.
           entity["label"] = existing.fetch("label")
@@ -190,6 +193,35 @@ module GuidedDiscovery
         plan = activate_skill_iteration(plan, sources: sources)
       end
       activate_profession_links(plan.merge("entities" => updated_entities))
+    end
+
+    def self.entity_identity(kind, label)
+      "E-#{Plan.digest([VERSION, kind, label.downcase])}"
+    end
+
+    # The user's save is the explicit review of these exact self-reported
+    # narrative values. No evidence, sharing rights or inventory acceptance
+    # is inferred. The same title cannot silently overwrite an existing case.
+    def self.declare_case(plan, declaration:, sources:, source_revision:, source_digest:, revision_digest:, actor_id:)
+      require_plan!(plan)
+      entity = CaseDeclaration.entity(declaration)
+      existing = plan.fetch("entities").find { |item| item.fetch("id") == entity.fetch("id") }
+      if existing
+        return plan if existing == entity
+        raise Invalid, "Case identity already exists"
+      end
+      updated = plan.merge("entities" => (plan.fetch("entities") + [entity]).sort_by { |item| item.fetch("id") })
+      scoped = sources.merge(CaseDeclaration.sources(updated))
+      candidates = declaration.fetch("fields").map do |field, value|
+        { "criterion_id" => "portfolio:case:#{entity.fetch("id")}:#{field}", "proposed_state" => "confirmed",
+          "value" => value, "reason" => nil, "source_ids" => [entity.fetch("source_refs").sole.fetch("id")] }
+      end
+      return updated if candidates.empty?
+
+      review = draft(updated, candidates: candidates, sources: scoped, source_revision: source_revision,
+        source_digest: source_digest, revision_digest: revision_digest)
+      apply_review(updated, draft: review, sources: scoped, expected_digest: review.fetch("digest"),
+        actor_id: actor_id, decisions: review.fetch("candidates").to_h { |item| [item.fetch("id"), "accept"] })
     end
 
     # Explicitly expand only this owner-selected current case. Immutable
@@ -220,7 +252,7 @@ module GuidedDiscovery
       registry = plan.fetch("entities").select { |entity| entity.fetch("kind") == kind }
       unless entity_ids.sort == registry.map { |entity| entity.fetch("id") }.sort &&
           registry.all? { |entity| entity.fetch("source_refs").any? &&
-            entity.fetch("source_refs").all? { |ref| valid_source?(sources[ref.fetch("id")]) &&
+            entity.fetch("source_refs").all? { |ref| valid_entity_source?(sources[ref.fetch("id")], entity) &&
               sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest") } }
         raise Invalid, "Inventory membership or sources changed"
       end
@@ -329,7 +361,7 @@ module GuidedDiscovery
       entities = plan.fetch("entities")
       # Re-evaluate against fresh source metadata; never trust a cached score
       # or reanimate a changed/revoked source from a historical review.
-      combined = sources.transform_values { |source| source.slice("kind", "digest", "active", "private_case_id") }
+      combined = sources.transform_values { |source| source.slice("kind", "digest", "active", "private_case_id", "manual_case_id", "manual_case_values") }
       facts = plan.fetch("reviews").values.filter_map do |review|
         review.fetch("review_sources").each do |id, source|
           raise Invalid, "Review source collision" if combined.key?(id) && combined[id] != source
@@ -513,7 +545,7 @@ module GuidedDiscovery
       raise Invalid, "Entity source binding changed" unless entity
 
       refs = entity.fetch("source_refs")
-      unless refs.any? && refs.all? { |ref| valid_source?(sources[ref.fetch("id")]) &&
+      unless refs.any? && refs.all? { |ref| valid_entity_source?(sources[ref.fetch("id")], entity) &&
           sources.fetch(ref.fetch("id")).fetch("digest") == ref.fetch("digest") }
         raise Invalid, "Entity source binding changed"
       end
@@ -522,10 +554,19 @@ module GuidedDiscovery
     end
     private_class_method :entity_source_ids
 
+    def self.valid_entity_source?(source, entity)
+      return valid_source?(source) unless source.is_a?(Hash) && source.key?("manual_case_id")
+
+      entity.fetch("kind") == "case" && entity.key?("owner_case_declaration") &&
+        source["manual_case_id"] == entity.fetch("id") && source["kind"] == "owner_answer" &&
+        source["active"] == true && Quality::SHA.match?(source["digest"].to_s)
+    end
+    private_class_method :valid_entity_source?
+
     def self.valid_source?(source)
       source.is_a?(Hash) && EvidenceReview::SOURCE_KINDS.include?(source["kind"]) &&
         source["active"] == true && source["digest"].is_a?(String) && Quality::SHA.match?(source["digest"]) &&
-        !source.key?("private_case_id") && !Plan::UNRESOLVED.include?(source["disposition"])
+        !source.key?("private_case_id") && !source.key?("manual_case_id") && !Plan::UNRESOLVED.include?(source["disposition"])
     end
     private_class_method :valid_source?
   end

@@ -137,6 +137,11 @@ module GuidedDiscovery
         return outcome("invalid")
       end
       kinds = refs.map { |ref| @sources.fetch(ref.fetch("id"))["kind"] }
+      manual = refs.map { |ref| @sources.fetch(ref.fetch("id")) }.select { |source| source.key?("manual_case_id") }
+      if manual.any?
+        return outcome("invalid") unless manual.one? && kinds.sort == %w[owner_answer owner_review] &&
+          CaseDeclaration.matches_fact?(manual.sole, criterion: check.fetch("id"), state: state, value: row["value"], reason: row["reason"])
+      end
       return outcome("unconfirmed") unless (kinds & %w[owner_answer owner_review]).any?
       ids = refs.map { |ref| ref.fetch("id") }.uniq.sort
       field = check.fetch("field")

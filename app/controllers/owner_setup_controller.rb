@@ -370,6 +370,32 @@ class OwnerSetupController < ApplicationController
       alert: t("wa_profile_discovery.commercial.unavailable")
   end
 
+  def declare_discovery_case
+    source = params[:source_digest]
+    version = discovery_base_revision
+    submitted = params[:case_declaration]
+    return head :unprocessable_entity unless source.is_a?(String) && GuidedDiscovery::Quality::SHA.match?(source) &&
+      version&.positive? && params[:confirmation] == "1" && params[:case_declaration_attested] == "1" &&
+      submitted.is_a?(ActionController::Parameters)
+
+    input = submitted.to_unsafe_h
+    fields = ["label"] + GuidedDiscovery::CaseDeclaration::FIELDS
+    return head :unprocessable_entity unless (input.keys - fields).empty? && input.values.all? { |value|
+      value.is_a?(String) && value.valid_encoding? && value.bytesize <= GuidedDiscovery::CaseDeclaration::MAX_VALUE * 4
+    }
+
+    id = discovery_service.declare_adaptive_case!(source_digest: source, base_revision: version,
+      input: input, confirmation: true)
+    redirect_to owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id),
+      status: :see_other, notice: t("wa_profile_discovery.commercial.saved")
+  rescue OwnerIntelligence::ProfessionalDiscovery::Invalid
+    render_case_declaration_error(input, "case_declaration_invalid", :unprocessable_entity)
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict
+    render_case_declaration_error(input, "source_conflict", :conflict)
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  end
+
   def prepare_discovery_case_draft
     id = params[:case_id]
     source = params[:source_digest]
@@ -550,6 +576,17 @@ class OwnerSetupController < ApplicationController
   end
 
   private
+
+  def render_case_declaration_error(input, key, status)
+    @discovery_case_form_values = input
+    @discovery_case_form_error = t("wa_profile_discovery.portfolio_faq.#{key}")
+    # Rebuild the current authorized page; keep entered data in the private
+    # response only, not in the URL/session or a second saved draft.
+    params[:workflow] = "profile_discovery"
+    params[:commercial] = "portfolio_faq"
+    practice
+    render :practice, status: status unless performed?
+  end
 
   def discovery_service
     OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: @profile)

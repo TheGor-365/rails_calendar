@@ -1397,6 +1397,112 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "owner can declare an exact private case once without fabricating evidence or using AI" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    input = { "label" => "Studio product lighting exercise", "case_problem" => "Neutral reference photo",
+      "contribution" => "I arranged the lighting", "case_solution" => "Diffused the light and measured exposure",
+      "outcome" => "Captured a neutral reference photo", "case_methods" => "Light meter; Diffusion" }
+    id = GuidedDiscovery::AdaptivePlan.entity_identity("case", input.fetch("label"))
+    list = workflow(commercial: "portfolio_faq")
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+    args = { source_digest: @source, base_revision: row.version, confirmation: "1",
+      case_declaration_attested: "1", case_declaration: input }
+    endpoint = owner_discovery_case_declaration_path
+    Net::HTTP.stub(:start, ->(*) { flunk "Manual case intake cannot call AI or network" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count",
+        "ProfessionalContextSnapshot.count", "ActiveStorage::Attachment.count"] do
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          %w[ru hy es en].each do |lang|
+            post language_path, params: { locale: lang, return_to: list }
+            get list
+            assert_response :success
+            assert_select "#wa-pf-case-declaration summary", text: I18n.t("wa_profile_discovery.portfolio_faq.case_declaration_add", locale: lang)
+            assert_select "#adaptive-case-declaration-form input[name='case_declaration[label]'][required]"
+            assert_select "#adaptive-case-declaration-form textarea", count: 5
+          end
+          post endpoint, params: args.except(:case_declaration_attested)
+          assert_response :unprocessable_entity
+          post endpoint, params: args.merge(case_declaration: input.merge("sharing_rights" => "yes"))
+          assert_response :unprocessable_entity
+          post endpoint, params: args.merge(case_declaration: input.merge("label" => ""))
+          assert_response :unprocessable_entity
+          assert_select "#wa-pf-case-declaration[open] [role=alert]"
+          assert_select "#case_declaration_contribution", text: input.fetch("contribution")
+        end
+        assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+          post endpoint, params: args
+          assert_response :see_other
+          assert_redirected_to path
+          post endpoint, params: args
+          assert_redirected_to path
+        end
+        current = @profile.professional_discovery_revisions.order(:version).last
+        entity = current.payload.fetch("entities").sole
+        assert_equal id, entity.fetch("id")
+        assert_equal row.payload.fetch("questions"), current.payload.fetch("questions")
+        assert_equal row.payload.fetch("answers"), current.payload.fetch("answers")
+        assert_equal GuidedDiscovery::Quality::CASE_DRAFT_VERSION, entity.fetch("case_draft_version")
+        assert_equal GuidedDiscovery::CaseDeclaration::FIELDS.sort, entity.dig("owner_case_declaration", "field_digests").keys.sort
+        refute_includes entity.to_json, input.fetch("contribution")
+        source = entity.fetch("source_refs").sole.fetch("id")
+        assert_match(/\ACD-[0-9a-f]{64}\z/, source)
+        facts = current.payload.fetch("reviews").values.map { |review| review.fetch("fact") }
+        assert_equal 5, facts.size
+        assert facts.all? { |fact| fact.fetch("state") == "confirmed" && fact.fetch("source_refs").any? { |ref| ref.fetch("id") == source } }
+        assert_equal ["Light meter", "Diffusion"], facts.find { |fact| fact.fetch("criterion_id").end_with?(":case_methods") }.fetch("value")
+        checks = @service.adaptive_context!(source_digest: @source, base_revision: current.version).dig("projection", "quality", "checks").index_by { |check| check.fetch("id") }
+        GuidedDiscovery::CaseDeclaration::FIELDS.each do |field|
+          assert_equal "satisfied", checks.fetch("portfolio:case:#{id}:#{field}").fetch("status")
+        end
+        %w[evidence sharing_rights].each do |field|
+          assert_equal "missing", checks.fetch("portfolio:case:#{id}:#{field}").fetch("status")
+        end
+        assert_equal "missing", checks.fetch("portfolio:case_inventory").fetch("status")
+        assert_no_difference "ProfessionalDiscoveryRevision.count" do
+          get path
+          assert_response :success
+          assert_select "[data-pf-case-draft]", text: /I arranged the lighting/
+          assert_select "[data-pf-draft-evidence] [data-pf-fact]", count: 2
+          post endpoint, params: args.merge(base_revision: current.version)
+          assert_redirected_to path
+          post endpoint, params: args.merge(base_revision: current.version, case_declaration: input.merge("outcome" => "Changed outcome"))
+          assert_response :unprocessable_entity
+          assert_equal current.id, @profile.professional_discovery_revisions.order(:version).last.id
+          %w[contribution sharing_rights evidence].each do |field|
+            candidate = { "criterion_id" => "portfolio:case:#{id}:#{field}", "proposed_state" => "confirmed",
+              "value" => "Unbound claim", "reason" => nil, "source_ids" => [source] }
+            assert_raises(OwnerIntelligence::ProfessionalDiscovery::Invalid) do
+              @service.preview_evidence!(source_digest: @source, base_revision: current.version, candidates: [candidate])
+            end
+          end
+          assert_raises(OwnerIntelligence::ProfessionalDiscovery::Invalid) do
+            @service.register_adaptive_entities!(source_digest: @source, base_revision: current.version, confirmation: true,
+              declarations: [{ "kind" => "case", "label" => "Another case", "source_ids" => [source] }])
+          end
+          duplicate = @service.register_adaptive_entities!(source_digest: @source, base_revision: current.version, confirmation: true,
+            declarations: [{ "kind" => "case", "label" => input.fetch("label"), "source_ids" => ["Q-1"] }])
+          assert_equal entity, duplicate.payload.fetch("entities").sole
+          delete sign_out_path
+          foreign = make_test_owner("guided-foreign-case-declaration@example.test")
+          foreign.create_owner_workspace!.create_professional_profile!
+          login(foreign)
+          get path
+          assert_response :not_found
+          post endpoint, params: args
+          assert_includes [404, 409, 422], response.status
+          refute_includes response.body, input.fetch("contribution")
+          delete sign_out_path
+          login(make_test_client("guided-client-case-declaration@example.test"))
+          post endpoint, params: args
+          assert_redirected_to sign_in_path
+        end
+      end
+    end
+  end
+
   test "preparing a current case draft is owner scoped explicit free and replay safe" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

@@ -108,7 +108,7 @@ module GuidedDiscovery
           unless source_valid?(source) && source.fetch("digest") == ref.fetch("digest")
             raise Invalid, "Evidence source changed"
           end
-          projection_sources[id] = source.slice("kind", "digest", "active", "private_case_id")
+          projection_sources[id] = source.slice("kind", "digest", "active", "private_case_id", "manual_case_id", "manual_case_values")
         end
         decision = decisions[candidate.fetch("id")]
         next if decision == "reject"
@@ -150,6 +150,12 @@ module GuidedDiscovery
         raise Invalid, "Invalid typed candidate"
       end
       state = candidate.fetch("proposed_state")
+      manual = candidate.fetch("source_ids").map { |id| sources.fetch(id) }.select { |source| source.key?("manual_case_id") }
+      if manual.any? && (candidate.fetch("source_ids").size != 1 ||
+          !CaseDeclaration.matches_fact?(manual.sole, criterion: candidate.fetch("criterion_id"),
+            state: state, value: candidate.fetch("value"), reason: candidate.fetch("reason")))
+        raise Invalid, "Case declaration is scoped to its exact owner-authored fact"
+      end
       private_cases = candidate.fetch("source_ids").filter_map { |id| sources.fetch(id)["private_case_id"] }
       if private_cases.any? && (private_cases.size != 1 || candidate.fetch("source_ids").size != 1 ||
           candidate.fetch("criterion_id") != "portfolio:case:#{private_cases.sole}:evidence" || state != "supported" ||

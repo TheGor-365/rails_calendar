@@ -1,0 +1,36 @@
+<details class="ws-owner-details mb-3" data-controller="wa-accordion" id="wa-pf-case-declaration" <%= "open" if @discovery_case_form_error %>>
+  <summary data-action="click->wa-accordion#toggle">
+    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    <span class="text-break"><%= t("wa_profile_discovery.portfolio_faq.case_declaration_add") %></span>
+  </summary>
+  <div data-wa-accordion-target="content">
+    <%= form_with url: owner_discovery_case_declaration_path, method: :post, id: "adaptive-case-declaration-form" do %>
+      <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "case_declaration_source" %>
+      <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "case_declaration_revision" %>
+      <% values = @discovery_case_form_values || {} %>
+      <% if @discovery_case_form_error %><p class="rc-notice rc-notice--neutral" role="alert"><%= @discovery_case_form_error %></p><% end %>
+      <div class="mb-3">
+        <%= label_tag "case_declaration_label", t("wa_profile_discovery.portfolio_faq.case_declaration_label"), class: "rc-field-label" %>
+        <%= text_field_tag "case_declaration[label]", values["label"], id: "case_declaration_label",
+          required: true, maxlength: GuidedDiscovery::CaseDeclaration::MAX_LABEL, autocomplete: "off", class: "form-control" %>
+      </div>
+      <% GuidedDiscovery::CaseDeclaration::FIELDS.each do |field| %>
+        <% field_id = "case_declaration_#{field}" %>
+        <div class="mb-3">
+          <%= label_tag field_id, t("wa_profile_discovery.quality_details.fields.#{field}"), class: "rc-field-label" %>
+          <%= text_area_tag "case_declaration[#{field}]", values[field], id: field_id, rows: 2,
+            maxlength: GuidedDiscovery::CaseDeclaration::MAX_VALUE, class: "form-control",
+            aria: (field == "case_methods" ? { describedby: "case_declaration_methods_hint" } : {}) %>
+          <% if field == "case_methods" %><p class="rc-hint mt-1 mb-0" id="case_declaration_methods_hint"><%= t("wa_profile_discovery.portfolio_faq.case_declaration_methods_hint") %></p><% end %>
+        </div>
+      <% end %>
+      <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.case_declaration_hint") %></p>
+      <label class="wa-contextual-choice mb-3">
+        <%= check_box_tag :case_declaration_attested, "1", false, required: true %>
+        <span><%= t("wa_profile_discovery.portfolio_faq.case_declaration_attest") %></span>
+      </label>
+      <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.portfolio_faq.case_declaration_save")),
+        type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
+    <% end %>
+  </div>
+</details>
