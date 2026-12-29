@@ -109,6 +109,7 @@ ru:
         review: "К проверке доказательства"
         replace: "К замене доказательства"
       artifact_download: "Скачать файл"
+      artifact_preview_alt: "Предварительный просмотр изображения кейса"
       artifact_remove: "Убрать файл из кейса"
       artifact_states:
         missing: "Файл не добавлен."
@@ -538,6 +539,7 @@ en:
         review: "Go to evidence review"
         replace: "Go to evidence replacement"
       artifact_download: "Download file"
+      artifact_preview_alt: "Case image preview"
       artifact_remove: "Remove file from case"
       artifact_states:
         missing: "No file attached."
@@ -967,6 +969,7 @@ hy:
         review: "Անցնել ապացույցի ստուգմանը"
         replace: "Անցնել ապացույցի փոխարինմանը"
       artifact_download: "Ներբեռնել ֆայլը"
+      artifact_preview_alt: "Գործի պատկերի նախադիտում"
       artifact_remove: "Հեռացնել ֆայլը դեպքից"
       artifact_states:
         missing: "Ֆայլ չի կցվել։"
@@ -1396,6 +1399,7 @@ es:
         review: "Ir a revisar evidencia"
         replace: "Ir a reemplazar evidencia"
       artifact_download: "Descargar archivo"
+      artifact_preview_alt: "Vista previa de la imagen del caso"
       artifact_remove: "Quitar archivo del caso"
       artifact_states:
         missing: "No hay archivo adjunto."
