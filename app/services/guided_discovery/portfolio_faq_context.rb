@@ -35,12 +35,20 @@ module GuidedDiscovery
     # a separate task store or an authorization/approval. Missing production
     # storage, a stale case, resolved facts and non-actionable review states
     # must not produce an upload task.
-    def self.case_evidence_task(row, artifact)
-      return unless artifact && row.fetch("source_state") == "current"
+    def self.actionable_case_evidence_criterion(row)
+      return unless row.fetch("source_state") == "current"
       criterion = "portfolio:case:#{row.fetch("id")}:evidence"
       evidence = row.fetch("facts").fetch("evidence")
       return unless evidence.fetch("criterion_id") == criterion &&
         %w[missing unsupported stale].include?(evidence.fetch("status"))
+
+      criterion
+    end
+
+    def self.case_evidence_task(row, artifact)
+      return unless artifact
+      criterion = actionable_case_evidence_criterion(row)
+      return unless criterion
 
       action = case artifact.fetch("state")
       when "missing" then "upload"

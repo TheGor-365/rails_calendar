@@ -1487,6 +1487,20 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_select "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
           assert_select "a[data-pf-evidence-task-action='upload'][href='#adaptive-case-artifact-form']", count: 1
           @evidence_task_id = css_select("[data-pf-evidence-task]").sole["data-pf-evidence-task"]
+          criterion = "portfolio:case:#{id}:evidence"
+          checks = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality", "checks")
+            .select { |check| check.fetch("rubric") == "portfolio" }
+          @evidence_quality_path = workflow(quality_rubric: "portfolio", quality_page: checks.index { |check| check.fetch("id") == criterion } / OwnerSetupController::DISCOVERY_QUALITY_PAGE_SIZE + 1)
+          %w[ru en hy es].each do |locale|
+            post language_path, params: { locale: locale, return_to: @evidence_quality_path }
+            get @evidence_quality_path
+            assert_response :success
+            assert_select "[data-quality-criterion=?] a[data-pf-evidence-task=?][href=?]", criterion, @evidence_task_id,
+              "#{path}#adaptive-case-artifact-form", text: I18n.t("wa_profile_discovery.portfolio_faq.evidence_task.upload", locale: locale), count: 1
+            assert_select "[data-pf-evidence-task]", count: 1
+          end
+          get workflow(quality_rubric: "client_fit")
+          assert_select "[data-pf-evidence-task]", count: 0
           patch owner_discovery_case_artifact_path, params: args.except(:confirmation).merge(artifact_file: upload.call)
           assert_response :unprocessable_entity
           patch owner_discovery_case_artifact_path, params: args.except(:artifact_permission).merge(artifact_file: upload.call)
@@ -1517,6 +1531,14 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_equal "private_storage", binding.fetch("permission")
         download = owner_discovery_case_artifact_file_path(case_id: id, attachment_id: attachment.id)
         assert_select "a[href=?]", download
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count", "AiSpendEntry.count"] do
+          get @evidence_quality_path
+          assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='review'][href=?]", @evidence_task_id,
+            "#{path}#adaptive-case-artifact-review", count: 1
+          refute_includes response.body, "lighting-notes.txt"
+          refute_includes response.body, binding.fetch("sha256")
+          refute_includes response.body, bytes
+        end
         get download
         assert_response :success
         assert_equal bytes, response.body
@@ -1560,6 +1582,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             .find { |item| item.fetch("id") == "portfolio:case:#{id}:evidence" }.fetch("status")
         end
         assert_equal "satisfied", check.call(reviewed)
+        get @evidence_quality_path
+        assert_select "[data-pf-evidence-task]", count: 0
         projection = @service.adaptive_context!(source_digest: @source, base_revision: reviewed.version).fetch("projection")
         assert_operator Rational(*projection.dig("quality", "quality_ratio")), :>, Rational(*quality)
         artifact_id = projection.fetch("sources").find { |_, src| src["private_case_id"] == id }.first
@@ -1582,6 +1606,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_equal "stale", check.call(reviewed)
         get path
         assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='replace'][href='#adaptive-case-artifact-form']", @evidence_task_id, count: 1
+        get @evidence_quality_path
+        assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='replace'][href=?]", @evidence_task_id,
+          "#{path}#adaptive-case-artifact-form", count: 1
         attachment.blob.service.upload(attachment.blob.key, StringIO.new(bytes))
         assert_equal "satisfied", check.call(reviewed)
         patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: reviewed.version, artifact_action: "revoke_review")
@@ -1590,6 +1617,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_equal "missing", check.call(revoked)
         get path
         assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='review']", @evidence_task_id, count: 1
+        get @evidence_quality_path
+        assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='review'][href=?]", @evidence_task_id,
+          "#{path}#adaptive-case-artifact-review", count: 1
         assert_equal bytes, attachment.blob.download
         patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: revoked.version)
         assert_redirected_to path
@@ -1599,6 +1629,9 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         foreign = make_test_owner("guided-file-foreign@example.test")
         foreign.create_owner_workspace!.create_professional_profile!
         login(foreign)
+        get @evidence_quality_path
+        assert_response :not_found
+        refute_includes response.body, @evidence_task_id
         get download
         assert_response :not_found
         patch owner_discovery_case_artifact_path, params: args.merge(artifact_file: upload.call)
@@ -1607,6 +1640,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_response :see_other
         delete sign_out_path
         login(make_test_client("guided-file-client@example.test"))
+        get @evidence_quality_path
+        assert_redirected_to sign_in_path
         get download
         assert_redirected_to sign_in_path
         delete sign_out_path
@@ -1630,6 +1665,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         current = @service.save_adaptive_answer!(source_digest: @source, base_revision: current.version, question_id: "Q-1", selected: ["O-2"], note: "")
         assert_equal "stale", current.payload.dig("case_artifacts", id, "state")
         assert_nil current.payload.dig("case_artifacts", id, "attachment_id")
+        get @evidence_quality_path
+        assert_select "[data-pf-evidence-task]", count: 0
         get new_download
         assert_response :not_found
         current = @service.register_adaptive_entities!(source_digest: @source, base_revision: current.version, confirmation: true, declarations: [declaration])

@@ -117,6 +117,30 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # Current owner-only task links for the requested canonical quality page.
+    # Resolve one source snapshot under the existing lock; no raw file metadata,
+    # excerpts, task storage, provider selection or new authorization is exposed.
+    def adaptive_case_evidence_tasks!(source_digest:, base_revision:, criterion_ids:)
+      require_case_artifact_pilot!
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        sources = adaptive_sources(context, row)
+        assortment = GuidedDiscovery::Assortment.build(plan: row.payload, sources: sources,
+          source_revision: row.version, source_digest: source_digest, revision_digest: row.digest)
+        assortment.fetch("cases").filter_map do |item|
+          criterion = GuidedDiscovery::PortfolioFaqContext.actionable_case_evidence_criterion(item)
+          next unless criterion && criterion_ids.include?(criterion)
+          artifact = GuidedDiscovery::CaseArtifact.read(plan: row.payload, sources: sources,
+            profile: @profile, case_id: item.fetch("id"))
+          task = GuidedDiscovery::PortfolioFaqContext.case_evidence_task(item, artifact)
+          [criterion, task.merge("case_id" => item.fetch("id"))] if task
+        end.to_h
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # An explicit private source reference is not an artifact source and is
     # never fed into the existing provider packets or quality score.
     def adaptive_case_source_link!(source_digest:, base_revision:, case_id:)

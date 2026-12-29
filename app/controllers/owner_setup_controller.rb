@@ -1097,6 +1097,18 @@ class OwnerSetupController < ApplicationController
     @discovery_quality_entities = @discovery.dig("plan", "entities").index_by { |entity| entity.fetch("id") }
     @discovery_quality_questions = @discovery_questions.group_by { |card| card["criterion_id"] }
     @discovery_quality_cards = @discovery_questions.index_by { |card| card.fetch("id") }
+    @discovery_quality_evidence_tasks = {}
+    if rubric == "portfolio" && @discovery["state"] == "draft" && case_artifact_pilot?
+      criterion_ids = @discovery_quality_checks.filter_map do |check|
+        check.fetch("id") if check.fetch("field") == "evidence" &&
+          %w[missing unsupported stale].include?(check.fetch("status")) && check.fetch("id").start_with?("portfolio:case:")
+      end
+      if criterion_ids.any?
+        @discovery_quality_evidence_tasks = discovery_service.adaptive_case_evidence_tasks!(
+          source_digest: @discovery.fetch("source_digest"), base_revision: @discovery.fetch("revision"),
+          criterion_ids: criterion_ids)
+      end
+    end
   end
 
   def render_invalid_answer(key, choices, notes, unsure, message)

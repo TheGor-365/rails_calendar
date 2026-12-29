@@ -49,6 +49,12 @@
             </div>
           <% end %>
           <% if sources.empty? && related.empty? %><p class="rc-hint mb-0"><%= t("wa_profile_discovery.quality_details.no_sources") %></p><% end %>
+          <% if (task = @discovery_quality_evidence_tasks[id]) %>
+            <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.evidence_task.#{task.fetch("action")}")),
+              owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: task.fetch("case_id"), anchor: task.fetch("anchor")),
+              class: "rc-action rc-action--quiet", data: { pf_evidence_task: task.fetch("id"),
+                pf_evidence_task_action: task.fetch("action"), pf_evidence_task_criterion: task.fetch("criterion_id"), turbo: false } %>
+          <% end %>
         </div>
       </details>
     <% end %>

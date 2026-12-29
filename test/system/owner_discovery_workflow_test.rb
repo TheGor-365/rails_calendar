@@ -632,11 +632,20 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     draft = @service.preview_evidence!(source_digest: source, base_revision: row.version, candidates: candidates).fetch("draft")
     row = @service.save_adaptive_review!(source_digest: source, base_revision: row.version, candidates: candidates,
       expected_digest: draft.fetch("digest"), decisions: { draft.fetch("candidates").sole.fetch("id") => "accept" }, confirmation: true)
-    visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
     page.current_window.resize_to(320, 844)
+    criterion = "portfolio:case:#{id}:evidence"
+    checks = @service.adaptive_context!(source_digest: source, base_revision: row.version).dig("projection", "quality", "checks")
+      .select { |check| check.fetch("rubric") == "portfolio" }
+    quality_page = checks.index { |check| check.fetch("id") == criterion } / OwnerSetupController::DISCOVERY_QUALITY_PAGE_SIZE + 1
+    visit owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio", quality_page: quality_page)
+    find("[data-quality-criterion='#{criterion}'] summary").click
+    quality_task = find("[data-quality-criterion='#{criterion}'] a[data-pf-evidence-task-action='upload']")
+    task_id = quality_task["data-pf-evidence-task"]
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    quality_task.click
     assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
     task = find("a[data-pf-evidence-task-action='upload'][href='#adaptive-case-artifact-form']")
-    task_id = task["data-pf-evidence-task"]
+    assert_equal task_id, task["data-pf-evidence-task"]
     task.click
     assert_selector "#adaptive-case-artifact-form"
     assert_equal row.version, @service.read.fetch("revision")
