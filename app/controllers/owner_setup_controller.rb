@@ -490,6 +490,25 @@ class OwnerSetupController < ApplicationController
     head :not_found
   end
 
+  def preview_discovery_case_artifact
+    return head :not_found unless case_artifact_pilot?
+    id = params[:case_id]
+    attachment_id = params[:attachment_id]
+    return head :not_found unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+      attachment_id.is_a?(String) && attachment_id.match?(/\A[1-9]\d{0,18}\z/)
+    file = discovery_service.adaptive_case_artifact_download!(case_id: id, attachment_id: attachment_id.to_i)
+    content_type = file.fetch(:content_type)
+    return head :not_found unless GuidedDiscovery::CaseArtifact::PREVIEW_TYPES.include?(content_type)
+
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    send_data file.fetch(:bytes), type: content_type, disposition: "inline", filename: "portfolio-preview"
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  end
+
   def generate_discovery_portfolio_faq
     binding = portfolio_faq_binding
     return head :unprocessable_entity unless binding && params[:paid_consent] == "1"
