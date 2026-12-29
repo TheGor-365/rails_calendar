@@ -1798,6 +1798,60 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "private case image preview is owner scoped, inline and limited to verified raster images" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    declaration = { "kind" => "case", "label" => "Studio image preview sample", "source_ids" => ["Q-1"] }
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true, declarations: [declaration])
+    id = row.payload.fetch("entities").sole.fetch("id")
+    png = Base64.strict_decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==")
+    upload = Rack::Test::UploadedFile.new(StringIO.new(png), "image/png", original_filename: "case.png")
+    args = { source_digest: @source, base_revision: row.version, case_id: id,
+      artifact_action: "upload", artifact_permission: "1", confirmation: "1", artifact_file: upload }
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+
+    assert_difference "ProfessionalDiscoveryRevision.count", 1 do
+      patch owner_discovery_case_artifact_path, params: args
+      assert_redirected_to path
+    end
+    current = @profile.professional_discovery_revisions.order(version: :desc).first
+    attachment_id = current.payload.dig("case_artifacts", id, "attachment_id")
+    preview = owner_discovery_case_artifact_preview_path(case_id: id, attachment_id: attachment_id)
+    download = owner_discovery_case_artifact_file_path(case_id: id, attachment_id: attachment_id)
+
+    get path
+    assert_response :success
+    assert_select "[data-pf-artifact-preview] img[src='#{preview}'][alt='#{I18n.t("wa_profile_discovery.portfolio_faq.artifact_preview_alt", locale: :en)}']"
+    get preview
+    assert_response :success
+    assert_equal png, response.body
+    assert_equal "image/png", response.media_type
+    assert_includes response.headers["Content-Disposition"], "inline"
+    assert_equal "nosniff", response.headers["X-Content-Type-Options"]
+    assert_equal "default-src 'none'; sandbox", response.headers["Content-Security-Policy"]
+    assert_equal "same-origin", response.headers["Cross-Origin-Resource-Policy"]
+    assert_includes response.headers["Cache-Control"], "no-store"
+
+    get download
+    assert_response :success
+    assert_equal "application/octet-stream", response.media_type
+    assert_includes response.headers["Content-Disposition"], "attachment"
+
+    attachment = @profile.discovery_case_files_attachments.find(attachment_id)
+    attachment.blob.service.upload(attachment.blob.key, StringIO.new("corrupt"))
+    get preview
+    assert_response :not_found
+
+    delete sign_out_path
+    foreign = make_test_owner("guided-image-preview-foreign@example.test")
+    foreign.create_owner_workspace!.create_professional_profile!
+    login(foreign)
+    get preview
+    assert_response :not_found
+  end
+
   test "private case URL is explicit versioned unverified and never included in paid packets" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
