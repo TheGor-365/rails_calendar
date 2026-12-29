@@ -27,6 +27,10 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
   end
 
   test "owner's left rail follows scroll and links target actual authorized sections" do
+    # Establish the desktop viewport before loading the sticky layout. The
+    # shared browser can retain a mobile window from a preceding test.
+    page.driver.browser.manage.window.resize_to(1440, 900)
+    assert_operator page.evaluate_script("window.innerWidth"), :>=, 768
     sign_in_as(@owner)
     visit project_intake_path(@intake)
     assert_selector ".wa-detail-shell[data-controller='wa-section-nav']"
@@ -40,14 +44,25 @@ class StickyRequestSideNavigationTest < ApplicationSystemTestCase
     assert_no_selector ".wa-detail-shell__aside a[href='#intake-spec']"
     assert_no_selector "#intake-review form[action$='/reply']"
 
-    page.driver.browser.manage.window.resize_to(1440, 900)
     computed = page.evaluate_script("({ position: getComputedStyle(document.querySelector('.wa-detail-shell__aside')).position, left: document.querySelector('.wa-detail-shell__aside').getBoundingClientRect().left, main: document.querySelector('.wa-detail-shell__main').getBoundingClientRect().left })")
     assert_equal "sticky", computed["position"]
     assert_operator computed["left"], :<, computed["main"]
-    page.execute_script("window.scrollTo(0, 600)")
+    page.execute_script("window.scrollTo({ top: 600, behavior: 'instant' })")
+    assert_operator page.evaluate_script("window.scrollY"), :>, 0
     assert_operator page.evaluate_script("document.querySelector('.wa-detail-shell__aside').getBoundingClientRect().top"), :>=, 0
 
-    find(".wa-detail-shell__aside a[href='#intake-interview']").click
+    # Wait for the intended native mouse target, not just an element that
+    # exists while the sticky rail is still moving after the scroll.
+    interview = ".wa-detail-shell__aside a[href='#intake-interview']"
+    assert_selector(interview, wait: 5) do |link|
+      link.evaluate_script(<<~JS)
+        (() => {
+          const rect = this.getBoundingClientRect();
+          return this.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+        })()
+      JS
+    end
+    find(interview).click
     assert_current_path %r{#{Regexp.escape(project_intake_path(@intake))}#intake-interview\z}, url: true
     assert_selector ".wa-detail-shell__link[href='#intake-interview'][aria-current='location']"
     assert_equal "#intake-interview", page.evaluate_script("window.location.hash")

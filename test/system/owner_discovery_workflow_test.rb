@@ -719,8 +719,13 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       check "I have permission to store this file in my private profile."
       find("#adaptive-case-artifact-form button[name=confirmation]").click
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='attached']"
-      assert_selector "[data-pf-artifact-preview] img[src*='/preview'][alt='Case image preview']"
-      assert page.evaluate_script("document.querySelector('[data-pf-artifact-preview] img').naturalWidth > 0")
+      preview = "[data-pf-artifact-preview] img[src*='/preview'][alt='Case image preview']"
+      # The actual preview is lazy-loaded: visibility alone does not mean
+      # the browser has received and decoded the raster bytes.
+      page.execute_script("document.querySelector(arguments[0]).scrollIntoView({ block: 'center', behavior: 'instant' })", preview)
+      assert_selector(preview, wait: 10) do |image|
+        image.evaluate_script("this.complete && this.naturalWidth > 0 && this.naturalHeight > 0")
+      end
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
       assert_selector ".rc-mobile-dock--owner", count: 1
       assert_equal 0, @profile.ai_spend_entries.count
