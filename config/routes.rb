@@ -133,6 +133,7 @@ Rails.application.routes.draw do
   patch "/workspace/practice/discovery/portfolio_faq/case_source", to: "owner_setup#save_discovery_case_source_link", as: :owner_discovery_case_source_link
   patch "/workspace/practice/discovery/portfolio_faq/case_artifact", to: "owner_setup#save_discovery_case_artifact", as: :owner_discovery_case_artifact
   get "/workspace/practice/discovery/portfolio_faq/case_artifact/:case_id/:attachment_id", to: "owner_setup#discovery_case_artifact_file", as: :owner_discovery_case_artifact_file
+  get "/workspace/practice/discovery/portfolio_faq/case_artifact/:case_id/:attachment_id/preview", to: "owner_setup#preview_discovery_case_artifact", as: :owner_discovery_case_artifact_preview
   post "/workspace/practice/discovery/portfolio_faq/generate", to: "owner_setup#generate_discovery_portfolio_faq", as: :generate_owner_discovery_portfolio_faq
   post "/workspace/practice/discovery/portfolio_faq/review", to: "owner_setup#review_discovery_portfolio_faq", as: :review_owner_discovery_portfolio_faq
   post "/workspace/practice/discovery/commercial_candidates/revoke", to: "owner_setup#revoke_discovery_commercial_candidate", as: :revoke_owner_discovery_commercial_candidate
