@@ -28,7 +28,10 @@ en:
     live_hint: "Instant filtering, no page reload"
     discovery_slice: "Latest 30 profile revisions. Open the full history for older versions."
     discovery_readonly: "Read-only draft"
+    case_private: "Private case"
+    case_unavailable: "Current cases could not be verified."
     kinds:
+      portfolio_case: "Portfolio cases"
       profile_discovery: "Profile draft revisions"
       all: "All"
       invitation: "Invitations"

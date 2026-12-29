@@ -117,6 +117,22 @@ module OwnerIntelligence
       raise Invalid, error.message
     end
 
+    # A read-only index of current case identities for the private library.
+    # Case identity sources cannot include evidence artifacts, so no storage
+    # bytes, evidence verification, private URLs or narrative enter this read.
+    def current_case_library_records
+      scoped do |context, row|
+        next [] unless adaptive?(row) && row.author_id == @owner.id && row.source_digest == context.fetch("digest")
+
+        sources = adaptive_identity_sources(context, row.payload)
+        GuidedDiscovery::CaseSourceLink.current_case_summaries(plan: row.payload, sources: sources).map do |item|
+          item.merge("revision_id" => row.id, "revision" => row.version, "revision_at" => row.created_at)
+        end
+      end
+    rescue GuidedDiscovery::AdaptivePlan::Invalid, GuidedDiscovery::AnswerSources::Invalid => error
+      raise Invalid, error.message
+    end
+
     # Current owner-only task links for the requested canonical quality page.
     # Resolve one source snapshot under the existing lock; no raw file metadata,
     # excerpts, task storage, provider selection or new authorization is exposed.
@@ -984,13 +1000,17 @@ module OwnerIntelligence
       adaptive_sources_for(context, row.payload)
     end
 
-    def adaptive_sources_for(context, payload)
+    def adaptive_identity_sources(context, payload)
       sources = GuidedDiscovery::AdaptivePlan.legacy_sources(payload, source_digest: context.fetch("digest"))
       context.fetch("sources").each do |source|
         sources[source.fetch("id")] = { "kind" => "professional_context_snapshot", "active" => true,
           "digest" => source.fetch("digest") }
       end
       sources.merge!(GuidedDiscovery::CaseDeclaration.sources(payload))
+    end
+
+    def adaptive_sources_for(context, payload)
+      sources = adaptive_identity_sources(context, payload)
       if Rails.env.test? || Rails.env.development?
         sources.merge!(GuidedDiscovery::CaseArtifact.review_sources(plan: payload, sources: sources, profile: @profile))
       end

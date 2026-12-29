@@ -657,6 +657,48 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     assert_equal 0, @profile.ai_spend_entries.count
   end
 
+  test "owner opens a current case from the private library with native record filtering and responsive geometry" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    id = @service.declare_adaptive_case!(source_digest: source, base_revision: row.version, confirmation: true,
+      input: { "label" => "Fictional studio library record", "contribution" => "I arranged the fictional lighting" })
+    revision = @service.read.fetch("revision")
+    path = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
+    visit owner_artifacts_path(kind: "portfolio_case")
+    record = "[data-kind='portfolio_case'][data-portfolio-case-id='#{id}']"
+    assert_selector "#{record} a.wa-record-row[href='#{path}']", text: "Fictional studio library record"
+    assert_selector "#{record} .wa-record-row__state", text: "Private case"
+    assert_no_text "I arranged the fictional lighting"
+    fill_in "wa-library-search", with: "no-matching-synthetic-record"
+    assert_no_selector record
+    fill_in "wa-library-search", with: "studio library"
+    assert_selector record
+    [1440, 1280, 768, 430, 390, 320].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert_selector "#{record} a.wa-record-row"
+      assert page.evaluate_script(<<~JS), "library case record fits at #{width}px"
+        (() => {
+          const row = document.querySelector(#{record.to_json}).querySelector("a");
+          const bounds = row.getBoundingClientRect();
+          const icon = row.querySelector(".wa-record-row__icon").getBoundingClientRect();
+          const title = row.querySelector(".wa-record-row__title").getBoundingClientRect();
+          const meta = row.querySelector(".wa-record-row__meta").getBoundingClientRect();
+          return bounds.height >= 44 && title.left - icon.right >= 8 &&
+            meta.left >= bounds.left && meta.right <= bounds.right + 1 &&
+            meta.top >= bounds.top && meta.bottom <= bounds.bottom + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        })()
+      JS
+    end
+    assert_selector ".rc-mobile-dock--owner", count: 1
+    find("#{record} a.wa-record-row").click
+    assert_selector "[data-pf-case-draft]", text: "I arranged the fictional lighting"
+    assert_equal revision, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
   test "owner sees a verified private case image preview on the mobile case detail" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")

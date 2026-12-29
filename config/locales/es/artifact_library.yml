@@ -28,7 +28,10 @@ es:
     live_hint: "Búsqueda instantánea sin recargar"
     discovery_slice: "Últimas 30 revisiones del perfil. Abre el historial completo para ver versiones anteriores."
     discovery_readonly: "Borrador de solo lectura"
+    case_private: "Caso privado"
+    case_unavailable: "No se pudieron verificar los casos actuales."
     kinds:
+      portfolio_case: "Casos del portafolio"
       profile_discovery: "Revisiones del borrador de perfil"
       all: "Todos"
       invitation: "Invitaciones"

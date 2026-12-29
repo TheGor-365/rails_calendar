@@ -9,9 +9,12 @@ class OwnerArtifactsController < ApplicationController
       @library_kinds.insert(1, "invitation_draft")
       @saved_task_revision = Activity::SavedTaskRevision.for(workspace: workspace)
     end
-    discovery_rows = workspace.professional_profile&.professional_discovery_revisions
+    profile = workspace.professional_profile
+    discovery_rows = profile&.professional_discovery_revisions
       &.where(author_id: current_user.id)&.order(version: :desc)&.limit(30)&.pluck(:id, :version, :created_at) || []
     @library_kinds << "profile_discovery" if discovery_rows.any? || params[:kind] == "profile_discovery"
+    @library_kinds << "portfolio_case"
+    case_rows = current_case_records(profile)
     @kind = @library_kinds.include?(params[:kind]) ? params[:kind] : "all"
     @query = params[:q].to_s.strip.slice(0, 120)
     @artifacts = collection
@@ -31,7 +34,12 @@ class OwnerArtifactsController < ApplicationController
         title: t("activity_journal.discovery_revision", version: version),
         path: owner_practice_path(workflow: "profile_discovery", revision_id: id) }
     end
-    @artifacts.sort_by! { |item| [item[:sort_at] || item[:created_at], item[:id], item[:kind]] }.reverse!
+    case_rows.each do |item|
+      @artifacts << { kind: "portfolio_case", id: item.fetch("revision_id"), case_id: item.fetch("id"),
+        title: item.fetch("label"), version: item.fetch("revision"), created_at: item.fetch("revision_at"),
+        path: owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: item.fetch("id")) }
+    end
+    @artifacts.sort_by! { |item| [item[:sort_at] || item[:created_at], item[:id], item[:kind], item[:case_id].to_s] }.reverse!
     @kind_counts = @artifacts.group_by { |item| item[:kind] }.transform_values(&:size)
     @latest_at = @artifacts.map { |item| item[:sort_at] || item[:created_at] }.max
     response.headers["Cache-Control"] = "private, no-store"
@@ -119,6 +127,17 @@ class OwnerArtifactsController < ApplicationController
 
   def workspace
     current_user.owner_workspace
+  end
+
+  def current_case_records(profile)
+    return [] unless profile
+
+    OwnerIntelligence::ProfessionalDiscovery.new(owner: current_user, profile: profile).current_case_library_records
+  rescue OwnerIntelligence::ProfessionalDiscovery::Conflict, OwnerIntelligence::ProfessionalDiscovery::Invalid
+    # Do not expose labels from an unverifiable revision; other source
+    # records and the separate immutable history remain available.
+    @case_library_unavailable = true
+    []
   end
 
   def owner_ai_entries

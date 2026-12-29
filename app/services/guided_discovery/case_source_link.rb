@@ -70,15 +70,29 @@ module GuidedDiscovery
     def self.current_entity(plan, sources, id)
       return unless id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/)
       entity = plan.fetch("entities").find { |row| row.fetch("kind") == "case" && row.fetch("id") == id }
-      return unless entity
+      entity if entity && current_sources?(entity, sources)
+    end
+    private_class_method :current_entity
+
+    # Identity metadata only; never expose source refs or the private URL.
+    def self.current_case_summaries(plan:, sources:)
+      plan.fetch("entities").filter_map do |entity|
+        id = entity.fetch("id")
+        next unless entity.fetch("kind") == "case" && id.is_a?(String) && id.match?(/\AE-[0-9a-f]{64}\z/) &&
+          current_sources?(entity, sources)
+
+        entity.slice("id", "label")
+      end
+    end
+
+    def self.current_sources?(entity, sources)
       refs = entity.fetch("source_refs")
-      current = refs.any? && refs.all? do |ref|
+      refs.any? && refs.all? do |ref|
         source = sources[ref.fetch("id")]
         source && source["active"] == true && source["digest"] == ref.fetch("digest")
       end
-      entity if current
     end
-    private_class_method :current_entity
+    private_class_method :current_sources?
 
     def self.current_link?(link, entity)
       link["version"] == VERSION && link["state"] == "self_reported" &&
