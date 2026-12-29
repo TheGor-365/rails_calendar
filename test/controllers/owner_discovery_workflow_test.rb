@@ -1,5 +1,6 @@
 require "test_helper"
 require "stringio"
+require "base64"
 require_relative "../support/owner_service_catalogue_test_data"
 
 class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
