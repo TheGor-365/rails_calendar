@@ -97,6 +97,10 @@ ru:
       artifact_review_revoke: "Отозвать подтверждение"
       artifact_choose: "Выбрать файл"
       artifact_save: "Сохранить файл"
+      evidence_task:
+        upload: "К загрузке доказательства"
+        review: "К проверке доказательства"
+        replace: "К замене доказательства"
       artifact_download: "Скачать файл"
       artifact_remove: "Убрать файл из кейса"
       artifact_states:
@@ -515,6 +519,10 @@ en:
       artifact_review_revoke: "Withdraw evidence review"
       artifact_choose: "Choose file"
       artifact_save: "Save file"
+      evidence_task:
+        upload: "Go to evidence upload"
+        review: "Go to evidence review"
+        replace: "Go to evidence replacement"
       artifact_download: "Download file"
       artifact_remove: "Remove file from case"
       artifact_states:
@@ -933,6 +941,10 @@ hy:
       artifact_review_revoke: "Չեղարկել հաստատումը"
       artifact_choose: "Ընտրել ֆայլը"
       artifact_save: "Պահպանել ֆայլը"
+      evidence_task:
+        upload: "Անցնել ապացույցի վերբեռնմանը"
+        review: "Անցնել ապացույցի ստուգմանը"
+        replace: "Անցնել ապացույցի փոխարինմանը"
       artifact_download: "Ներբեռնել ֆայլը"
       artifact_remove: "Հեռացնել ֆայլը դեպքից"
       artifact_states:
@@ -1351,6 +1363,10 @@ es:
       artifact_review_revoke: "Retirar revisión de evidencia"
       artifact_choose: "Elegir archivo"
       artifact_save: "Guardar archivo"
+      evidence_task:
+        upload: "Ir a cargar evidencia"
+        review: "Ir a revisar evidencia"
+        replace: "Ir a reemplazar evidencia"
       artifact_download: "Descargar archivo"
       artifact_remove: "Quitar archivo del caso"
       artifact_states:

@@ -635,6 +635,12 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     visit owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: id)
     page.current_window.resize_to(320, 844)
     assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+    task = find("a[data-pf-evidence-task-action='upload'][href='#adaptive-case-artifact-form']")
+    task_id = task["data-pf-evidence-task"]
+    task.click
+    assert_selector "#adaptive-case-artifact-form"
+    assert_equal row.version, @service.read.fetch("revision")
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
     Tempfile.create(["synthetic-lighting", ".txt"]) do |file|
       file.write("Fictional product photography test, no customer details.\n")
       file.flush
@@ -644,11 +650,13 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='attached']"
       assert_link "Download file"
       assert_text "Evidence has not been reviewed."
+      assert_selector "a[data-pf-evidence-task='#{task_id}'][data-pf-evidence-task-action='review'][href='#adaptive-case-artifact-review']", count: 1
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
       assert_selector ".rc-mobile-dock--owner", count: 1
       check "I have inspected this file, it supports this case, and I have the right to use it as private evidence."
       find("#adaptive-case-artifact-review button[name=confirmation]").click
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='reviewed']"
+      assert_no_selector "[data-pf-evidence-task]"
       assert_text "Owner-reviewed private case evidence."
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
       find("[data-pf-ai-grant] summary").click
@@ -667,8 +675,10 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       assert_selector "[data-pf-ai-grant='none']"
       click_button "Withdraw evidence review"
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-review='unreviewed']"
+      assert_selector "a[data-pf-evidence-task='#{task_id}'][data-pf-evidence-task-action='review']", count: 1
       find("#adaptive-case-artifact-remove button[name=confirmation]").click
       assert_selector "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+      assert_selector "a[data-pf-evidence-task='#{task_id}'][data-pf-evidence-task-action='upload']", count: 1
       assert_no_link "Download file"
     end
     assert_equal row.version + 6, @service.read.fetch("revision")

@@ -1485,6 +1485,8 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActiveStorage::Attachment.count", "ActiveStorage::Blob.count"] do
           get path
           assert_select "#wa-pf-case-artifact[data-pf-artifact-state='missing']"
+          assert_select "a[data-pf-evidence-task-action='upload'][href='#adaptive-case-artifact-form']", count: 1
+          @evidence_task_id = css_select("[data-pf-evidence-task]").sole["data-pf-evidence-task"]
           patch owner_discovery_case_artifact_path, params: args.except(:confirmation).merge(artifact_file: upload.call)
           assert_response :unprocessable_entity
           patch owner_discovery_case_artifact_path, params: args.except(:artifact_permission).merge(artifact_file: upload.call)
@@ -1503,6 +1505,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
           assert_redirected_to path
           follow_redirect!
           assert_select "[data-pf-artifact-state='attached']"
+          assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='review'][href='#adaptive-case-artifact-review']", @evidence_task_id, count: 1
           assert_includes response.body, "lighting-notes.txt"
           refute_includes response.body, bytes
         end
@@ -1548,6 +1551,7 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
             assert_redirected_to path
             follow_redirect!
             assert_select "[data-pf-artifact-review='reviewed']"
+            assert_select "[data-pf-evidence-task]", count: 0
           end
         end
         reviewed = @profile.professional_discovery_revisions.order(version: :desc).first
@@ -1576,12 +1580,16 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
         # Storage corruption cannot satisfy a reviewed criterion.
         attachment.blob.service.upload(attachment.blob.key, StringIO.new("wrong bytes"))
         assert_equal "stale", check.call(reviewed)
+        get path
+        assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='replace'][href='#adaptive-case-artifact-form']", @evidence_task_id, count: 1
         attachment.blob.service.upload(attachment.blob.key, StringIO.new(bytes))
         assert_equal "satisfied", check.call(reviewed)
         patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: reviewed.version, artifact_action: "revoke_review")
         assert_redirected_to path
         revoked = @profile.professional_discovery_revisions.order(version: :desc).first
         assert_equal "missing", check.call(revoked)
+        get path
+        assert_select "a[data-pf-evidence-task=?][data-pf-evidence-task-action='review']", @evidence_task_id, count: 1
         assert_equal bytes, attachment.blob.download
         patch owner_discovery_case_artifact_path, params: review_args.merge(base_revision: revoked.version)
         assert_redirected_to path

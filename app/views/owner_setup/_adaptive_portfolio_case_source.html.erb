@@ -18,6 +18,12 @@
       <p class="rc-hint mt-2 mb-0"><%= t("wa_profile_discovery.portfolio_faq.case_draft_prepare_hint") %></p>
     <% end %>
   <% end %>
+  <% if (evidence_task = GuidedDiscovery::PortfolioFaqContext.case_evidence_task(@discovery_pf_case_row, @discovery_pf_case_artifact)) %>
+    <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.evidence_task.#{evidence_task.fetch("action")}")),
+      "##{evidence_task.fetch("anchor")}", class: "rc-action rc-action--quiet mb-3",
+      data: { pf_evidence_task: evidence_task.fetch("id"), pf_evidence_task_action: evidence_task.fetch("action"),
+        pf_evidence_task_criterion: evidence_task.fetch("criterion_id"), turbo: false } %>
+  <% end %>
   <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.source_states.#{detail.fetch("state")}") %></p>
   <%= form_with url: owner_discovery_case_source_link_path, method: :patch, id: "adaptive-case-source-form" do %>
     <%= hidden_field_tag :case_id, detail.fetch("case_id") %>

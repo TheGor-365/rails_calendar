@@ -97,6 +97,38 @@ class GuidedDiscoveryPortfolioFaqContextTest < ActiveSupport::TestCase
     refute row.fetch("publication_allowed")
   end
 
+  test "one evidence task follows current case source and actionable artifact lifecycle" do
+    row = Context.build(**args).fetch("cases").sole
+    missing = { "state" => "missing" }
+    unreviewed = { "state" => "attached", "review_state" => "unreviewed", "review_recorded" => false }
+    task = Context.case_evidence_task(row, missing)
+    assert_equal @cp + "evidence", task.fetch("criterion_id")
+    assert_equal "upload", task.fetch("action")
+    assert_equal "adaptive-case-artifact-form", task.fetch("anchor")
+    assert_equal task, Context.case_evidence_task(row, missing)
+    review = Context.case_evidence_task(row, unreviewed)
+    assert_equal task.fetch("id"), review.fetch("id")
+    assert_equal "review", review.fetch("action")
+    assert_equal "adaptive-case-artifact-review", review.fetch("anchor")
+    %w[stale unavailable].each do |state|
+      replacement = Context.case_evidence_task(row, { "state" => state })
+      assert_equal task.fetch("id"), replacement.fetch("id")
+      assert_equal "replace", replacement.fetch("action")
+    end
+    assert_equal "replace", Context.case_evidence_task(row, unreviewed.merge("review_recorded" => true)).fetch("action")
+    assert_nil Context.case_evidence_task(row, nil)
+    assert_nil Context.case_evidence_task(row.merge("source_state" => "stale"), missing)
+    assert_nil Context.case_evidence_task(row, { "state" => "attached", "review_state" => "reviewed" })
+    evidenced = accept(@plan, [fact(@cp + "evidence", "Practice sample", "supported", nil, "A-1")])
+    assert_nil Context.case_evidence_task(Context.build(**args(evidenced)).fetch("cases").sole, missing)
+    %w[not_applicable contradictory proposed unconfirmed unknown delegated invalid unbound].each do |status|
+      other = row.merge("facts" => row.fetch("facts").merge("evidence" => row.dig("facts", "evidence").merge("status" => status)))
+      assert_nil Context.case_evidence_task(other, missing), status
+    end
+    rebound = row.merge("source_refs" => [{ "id" => "Q-1", "digest" => "f" * 64 }])
+    refute_equal task.fetch("id"), Context.case_evidence_task(rebound, missing).fetch("id")
+  end
+
   test "FAQ uses only selected reviewed facts and rejects fabricated answer fields and duplicates" do
     policy = { "question" => "Which materials are excluded?", "service_id" => nil,
       "criterion_ids" => ["client_fit:exclusions"] }

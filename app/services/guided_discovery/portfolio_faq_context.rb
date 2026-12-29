@@ -30,6 +30,36 @@ module GuidedDiscovery
         "evidence" => DRAFT_EVIDENCE_FIELDS.map { |field| facts.fetch(field) } }
     end
 
+    # One current private evidence task per case/source binding. It is a
+    # projection of the canonical criterion and existing artifact state, not
+    # a separate task store or an authorization/approval. Missing production
+    # storage, a stale case, resolved facts and non-actionable review states
+    # must not produce an upload task.
+    def self.case_evidence_task(row, artifact)
+      return unless artifact && row.fetch("source_state") == "current"
+      criterion = "portfolio:case:#{row.fetch("id")}:evidence"
+      evidence = row.fetch("facts").fetch("evidence")
+      return unless evidence.fetch("criterion_id") == criterion &&
+        %w[missing unsupported stale].include?(evidence.fetch("status"))
+
+      action = case artifact.fetch("state")
+      when "missing" then "upload"
+      when "stale", "unavailable" then "replace"
+      when "attached"
+        if artifact["review_state"] == "unreviewed"
+          artifact["review_recorded"] ? "replace" : "review"
+        end
+      end
+      return unless action
+
+      # Stable through upload/review/revocation of the same case binding;
+      # a changed entity source gets a new task. Scope is the authorized
+      # owner view; this is not an action token or a provider input.
+      { "id" => "EG-#{Plan.digest(["case_evidence_task_v1", criterion, row.fetch("source_refs")])}",
+        "criterion_id" => criterion, "action" => action,
+        "anchor" => action == "review" ? "adaptive-case-artifact-review" : "adaptive-case-artifact-form" }
+    end
+
     def self.build(plan:, sources:, source_revision:, source_digest:, revision_digest:, case_ids:, service_ids:, policy_ids:)
       unless source_revision.is_a?(Integer) && source_revision.positive? &&
           ids?(case_ids, MAX_SELECTION) && ids?(service_ids, MAX_SELECTION) &&
