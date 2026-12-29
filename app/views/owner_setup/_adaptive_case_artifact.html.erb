@@ -7,6 +7,13 @@
     <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.artifact_states.#{artifact.fetch("state")}") %></p>
   <% end %>
   <% if artifact.fetch("state") == "attached" %>
+    <% if artifact["previewable"] %>
+      <div class="mb-3" data-pf-artifact-preview>
+        <%= image_tag owner_discovery_case_artifact_preview_path(case_id: detail.fetch("case_id"), attachment_id: artifact.fetch("attachment_id")),
+          alt: t("wa_profile_discovery.portfolio_faq.artifact_preview_alt"), loading: "lazy", decoding: "async",
+          class: "img-fluid rounded border", data: { turbo: false } %>
+      </div>
+    <% end %>
     <p class="text-break mb-2"><i class="bi bi-file-earmark" aria-hidden="true"></i>
       <%= artifact.fetch("filename") %> · <%= number_to_human_size(artifact.fetch("byte_size")) %></p>
     <%= link_to rc_icon_label("download", t("wa_profile_discovery.portfolio_faq.artifact_download")),
