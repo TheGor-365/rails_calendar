@@ -39,21 +39,20 @@
         </div>
       <% end %>
     </div>
-  <% else %>
-    <% inventory = @discovery_pf_inventory %>
-    <div class="rc-hint" data-pf-inventory-status="<%= inventory.fetch("status") %>" data-pf-inventory-state="<%= inventory["state"] %>">
-      <% if inventory.fetch("status") == "satisfied" && inventory["state"] == "excluded" %>
-        <span><%= t("wa_profile_discovery.portfolio_faq.no_cases_confirmed") %></span>
-        <span class="d-block text-break"><%= inventory.fetch("reason") %></span>
-      <% else %>
-        <span><%= t("wa_profile_discovery.quality_details.fields.case_inventory") %> · <%= t("wa_profile_discovery.quality_details.statuses.#{inventory.fetch("status")}") %></span>
-      <% end %>
-    </div>
   <% end %>
+  <% inventory = @discovery_pf_inventory %>
+  <div class="rc-hint" data-pf-inventory-status="<%= inventory.fetch("status") %>" data-pf-inventory-state="<%= inventory["state"] %>">
+    <% if inventory.fetch("status") == "satisfied" && inventory["state"] == "excluded" %>
+      <span><%= t("wa_profile_discovery.portfolio_faq.no_cases_confirmed") %></span>
+      <span class="d-block text-break"><%= inventory.fetch("reason") %></span>
+    <% else %>
+      <span><%= t("wa_profile_discovery.quality_details.fields.case_inventory") %> · <%= t("wa_profile_discovery.quality_details.statuses.#{inventory.fetch("status")}") %></span>
+    <% end %>
+  </div>
   <% if @discovery_pf_stale_case_count.positive? %>
     <p class="rc-hint mt-2 mb-0" data-pf-stale-cases="<%= @discovery_pf_stale_case_count %>"><%= t("wa_profile_discovery.portfolio_faq.stale_cases", count: @discovery_pf_stale_case_count) %></p>
   <% end %>
-  <% if @discovery_pf_case_rows.empty? || @discovery_pf_stale_case_count.positive? %>
+  <% if @discovery_pf_inventory.fetch("status") != "satisfied" || @discovery_pf_case_rows.empty? || @discovery_pf_stale_case_count.positive? %>
     <%= link_to rc_icon_label("clipboard-check", t("wa_profile_discovery.portfolio_faq.case_details")),
       owner_practice_path(workflow: "profile_discovery", quality_rubric: "portfolio"), class: "rc-action rc-action--quiet mt-2", data: { pf_inventory_quality: true } %>
   <% end %>
