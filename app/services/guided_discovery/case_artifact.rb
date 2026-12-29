@@ -10,6 +10,7 @@ module GuidedDiscovery
     VERSION = "case_artifact_v1".freeze
     REVIEW_VALUE = "owner_reviewed_private_case_file".freeze
     MAX_BYTES = 8.megabytes
+  PREVIEW_TYPES = %w[image/png image/jpeg image/webp].freeze
     MAX_EXCERPT_BYTES = 1200
     AI_GRANT_VERSION = "private_case_excerpt_v1".freeze
     TYPES = {
@@ -66,6 +67,7 @@ module GuidedDiscovery
       excerpt = authorized_excerpt(plan: plan, sources: sources, profile: profile, case_id: case_id) if grant && eligible
       { "state" => "attached", "attachment_id" => attachment.id,
         "filename" => attachment.blob.filename.to_s, "byte_size" => attachment.blob.byte_size,
+        "previewable" => PREVIEW_TYPES.include?(attachment.blob.content_type),
         "review_state" => reviewed ? "reviewed" : "unreviewed",
         "review_recorded" => row["review_candidate_id"].present?, "ai_eligible" => eligible.present?,
         "ai_grant_recorded" => grant.present?, "ai_excerpt" => excerpt&.fetch("text") }
@@ -274,7 +276,7 @@ module GuidedDiscovery
       unless bytes.bytesize == row.fetch("byte_size") && Digest::SHA256.hexdigest(bytes) == row.fetch("sha256")
         raise ActiveRecord::RecordNotFound
       end
-      { bytes: bytes, filename: attachment.blob.filename.to_s }
+      { bytes: bytes, filename: attachment.blob.filename.to_s, content_type: attachment.blob.content_type }
     rescue ActiveStorage::FileNotFoundError, ActiveStorage::IntegrityError
       raise ActiveRecord::RecordNotFound
     end
