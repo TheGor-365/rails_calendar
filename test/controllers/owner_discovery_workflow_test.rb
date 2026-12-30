@@ -1853,6 +1853,104 @@ class OwnerDiscoveryWorkflowTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "owner privately links actual case identities to current skills and services without inferring facts" do
+    login(@owner)
+    row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.save_answer!(**answer(base_revision: row.version, question_id: "Q-2").except(:option_ids).merge(selected: ["O-1"]))
+    row = @service.start_adaptive!(source_digest: @source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: @source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Private portrait practice", "source_ids" => ["Q-1"] },
+        { "kind" => "skill", "label" => "Studio lighting", "source_ids" => ["Q-2"] },
+        { "kind" => "service", "label" => "Portrait sessions", "source_ids" => ["Q-1"] }])
+    ids = row.payload.fetch("entities").to_h { |entity| [entity.fetch("kind"), entity.fetch("id")] }
+    id = ids.fetch("case")
+    path = workflow(commercial: "portfolio_faq", case_detail_id: id)
+    endpoint = owner_discovery_case_associations_path
+    args = { source_digest: @source, base_revision: row.version, case_id: id, confirmation: "1", case_links_form: "1",
+      case_link_skill_ids: [ids.fetch("skill")], case_link_service_ids: [ids.fetch("service")] }
+    quality = @service.adaptive_context!(source_digest: @source, base_revision: row.version).dig("projection", "quality", "quality_ratio")
+    Net::HTTP.stub(:start, ->(*) { flunk "Private links cannot call AI or network" }) do
+      assert_no_difference ["AiSpendEntry.count", "IntakeAiQuota.sum(:call_count)", "ServiceOffering.count",
+        "ProfessionalContextSnapshot.count", "ActiveStorage::Attachment.count"] do
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          %w[ru en hy es].each do |lang|
+            post language_path, params: { locale: lang, return_to: path }
+            get path
+            assert_response :success
+            assert_select "#wa-pf-case-associations summary", text: /#{Regexp.escape(I18n.t("wa_profile_discovery.portfolio_faq.case_links_title", locale: lang))}/
+            assert_select "input[name='case_link_skill_ids[]'][value='#{ids.fetch("skill")}']"
+            assert_select "input[name='case_link_service_ids[]'][value='#{ids.fetch("service")}']"
+          end
+          patch endpoint, params: args.except(:confirmation)
+          assert_response :unprocessable_entity
+          patch endpoint, params: args.except(:case_links_form)
+          assert_response :unprocessable_entity
+          patch endpoint, params: args.merge(case_link_skill_ids: ids.fetch("skill"))
+          assert_response :unprocessable_entity
+          patch endpoint, params: args.merge(case_link_skill_ids: [ids.fetch("service")])
+          assert_redirected_to path
+          patch endpoint, params: args.merge(case_link_skill_ids: ["E-#{"0" * 64}"])
+          assert_redirected_to path
+          patch endpoint, params: args.merge(case_id: ids.fetch("skill"))
+          assert_response :not_found
+        end
+        assert_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"], 1 do
+          patch endpoint, params: args
+          assert_redirected_to path
+          follow_redirect!
+          assert_select "#wa-pf-case-associations[data-pf-association-state='self_reported']"
+          assert_select "#case-link-#{ids.fetch("skill")}[checked]"
+          assert_select "#case-link-#{ids.fetch("service")}[checked]"
+        end
+        linked = @profile.professional_discovery_revisions.order(version: :desc).first
+        assert_equal [ids.fetch("skill"), ids.fetch("service")].sort,
+          linked.payload.dig("case_associations", id, "targets").map { |item| item.fetch("id") }
+        assert_equal row.payload.fetch("reviews"), linked.payload.fetch("reviews")
+        assert_equal quality, @service.adaptive_context!(source_digest: @source, base_revision: linked.version).dig("projection", "quality", "quality_ratio")
+        packet = @service.adaptive_portfolio_faq_context!(source_digest: @source, base_revision: linked.version,
+          case_ids: [id], service_ids: [], policy_ids: [])
+        refute_includes packet.to_json, "case_associations"
+        refute_includes @service.adaptive_provider_context!(source_digest: @source, base_revision: linked.version).fetch("input"), "case_associations"
+        assert_no_difference ["ProfessionalDiscoveryRevision.count", "ActivityEvent.count", "DomainOutboxEvent.count"] do
+          patch endpoint, params: args
+          assert_redirected_to path
+          patch endpoint, params: args.merge(base_revision: linked.version)
+          assert_redirected_to path
+        end
+        corrected = @service.save_adaptive_answer!(source_digest: @source, base_revision: linked.version, question_id: "Q-2", selected: ["O-2"], note: "")
+        assert_equal "stale", corrected.payload.dig("case_associations", id, "state")
+        assert_equal [ids.fetch("service")], corrected.payload.dig("case_associations", id, "targets").map { |item| item.fetch("id") }
+        assert_equal linked.payload.dig("case_associations", id),
+          @service.historical_revision!(id: linked.id).payload.dig("case_associations", id)
+        get path
+        assert_response :success
+        assert_select "#wa-pf-case-associations[data-pf-association-state='stale']"
+        assert_select "#case-link-#{ids.fetch("skill")}", count: 0
+        assert_select "#case-link-#{ids.fetch("service")}[checked]"
+        patch endpoint, params: args.except(:case_link_skill_ids, :case_link_service_ids).merge(base_revision: corrected.version)
+        assert_redirected_to path
+        follow_redirect!
+        assert_select "#wa-pf-case-associations[data-pf-association-state='missing']"
+      end
+    end
+    delete sign_out_path
+    login(make_test_client("guided-case-association-client@example.test"))
+    get path
+    assert_redirected_to sign_in_path
+    patch endpoint, params: args
+    assert_redirected_to sign_in_path
+    delete sign_out_path
+    foreign = make_test_owner("guided-case-association-foreign@example.test")
+    foreign.create_owner_workspace!.create_professional_profile!
+    login(foreign)
+    assert_no_difference ["ProfessionalDiscoveryRevision.count", "AiSpendEntry.count"] do
+      get path
+      assert_response :not_found
+      patch endpoint, params: args
+      assert_response :see_other
+    end
+  end
+
   test "private case URL is explicit versioned unverified and never included in paid packets" do
     login(@owner)
     row = @service.save_answer!(**answer.except(:option_ids).merge(selected: ["O-1"]))

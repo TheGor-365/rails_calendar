@@ -24,6 +24,7 @@
       data: { pf_evidence_task: evidence_task.fetch("id"), pf_evidence_task_action: evidence_task.fetch("action"),
         pf_evidence_task_criterion: evidence_task.fetch("criterion_id"), turbo: false } %>
   <% end %>
+  <%= render "owner_setup/adaptive_case_associations", detail: detail, associations: @discovery_pf_case_associations %>
   <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.source_states.#{detail.fetch("state")}") %></p>
   <%= form_with url: owner_discovery_case_source_link_path, method: :patch, id: "adaptive-case-source-form" do %>
     <%= hidden_field_tag :case_id, detail.fetch("case_id") %>

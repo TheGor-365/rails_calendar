@@ -131,6 +131,7 @@ Rails.application.routes.draw do
   post "/workspace/practice/discovery/portfolio_faq/case_declaration", to: "owner_setup#declare_discovery_case", as: :owner_discovery_case_declaration
   patch "/workspace/practice/discovery/portfolio_faq/case_draft", to: "owner_setup#prepare_discovery_case_draft", as: :owner_discovery_case_draft
   patch "/workspace/practice/discovery/portfolio_faq/case_source", to: "owner_setup#save_discovery_case_source_link", as: :owner_discovery_case_source_link
+  patch "/workspace/practice/discovery/portfolio_faq/case_associations", to: "owner_setup#save_discovery_case_associations", as: :owner_discovery_case_associations
   patch "/workspace/practice/discovery/portfolio_faq/case_artifact", to: "owner_setup#save_discovery_case_artifact", as: :owner_discovery_case_artifact
   get "/workspace/practice/discovery/portfolio_faq/case_artifact/:case_id/:attachment_id", to: "owner_setup#discovery_case_artifact_file", as: :owner_discovery_case_artifact_file
   get "/workspace/practice/discovery/portfolio_faq/case_artifact/:case_id/:attachment_id/preview", to: "owner_setup#preview_discovery_case_artifact", as: :owner_discovery_case_artifact_preview

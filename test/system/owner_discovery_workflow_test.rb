@@ -535,6 +535,48 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     end
   end
 
+  test "owner selects current case skill and service associations in the existing private detail" do
+    source = @service.read.fetch("source_digest")
+    row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "")
+    row = @service.save_answer!(source_digest: source, base_revision: row.version, question_id: "Q-2", selected: ["O-1"], note: "")
+    row = @service.start_adaptive!(source_digest: source, base_revision: row.version, locale: "en", confirmation: true)
+    row = @service.register_adaptive_entities!(source_digest: source, base_revision: row.version, confirmation: true,
+      declarations: [{ "kind" => "case", "label" => "Studio portrait practice", "source_ids" => ["Q-1"] },
+        { "kind" => "skill", "label" => "Studio lighting", "source_ids" => ["Q-2"] },
+        { "kind" => "service", "label" => "Portrait sessions", "source_ids" => ["Q-1"] }])
+    ids = row.payload.fetch("entities").to_h { |entity| [entity.fetch("kind"), entity.fetch("id")] }
+    path = owner_practice_path(workflow: "profile_discovery", commercial: "portfolio_faq", case_detail_id: ids.fetch("case"))
+    visit path
+    page.current_window.resize_to(320, 844)
+    page.execute_script("document.querySelector('#wa-pf-case-associations summary').scrollIntoView({ block: 'center', behavior: 'instant' })")
+    find("#wa-pf-case-associations summary").click
+    within "#adaptive-case-associations-form" do
+      check "Studio lighting"
+      check "Portrait sessions"
+      page.execute_script("document.querySelector('#adaptive-case-associations-form button[type=submit]').scrollIntoView({ block: 'center', behavior: 'instant' })")
+      click_button "Save links"
+    end
+    assert_current_path path
+    assert_selector "#wa-pf-case-associations[data-pf-association-state='self_reported']"
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    visit owner_artifacts_path(kind: "portfolio_case")
+    find("[data-portfolio-case-id='#{ids.fetch("case")}'] a").click
+    assert_current_path path
+    page.execute_script("document.querySelector('#wa-pf-case-associations summary').scrollIntoView({ block: 'center', behavior: 'instant' })")
+    find("#wa-pf-case-associations summary").click
+    within "#adaptive-case-associations-form" do
+      assert_checked_field "Studio lighting"
+      assert_checked_field "Portrait sessions"
+    end
+    [320, 400, 1280].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
+      assert_selector ".rc-mobile-dock--owner", count: 1 if width < 768
+    end
+    assert_equal row.version + 1, @service.read.fetch("revision")
+    assert_equal 0, @profile.ai_spend_entries.count
+  end
+
   test "private portfolio case disclosure is compact and navigates to canonical quality without AI" do
     source = @service.read.fetch("source_digest")
     row = @service.save_answer!(source_digest: source, base_revision: 1, question_id: "Q-1", selected: ["O-1"], note: "Product photography practice, permission to share is denied")

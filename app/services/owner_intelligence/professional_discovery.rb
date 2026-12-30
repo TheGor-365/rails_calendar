@@ -169,6 +169,39 @@ module OwnerIntelligence
       raise ActiveRecord::RecordNotFound
     end
 
+    # Private identity links are explicit assertions, not an inference of skill,
+    # proof of completed service, sharing rights, or provider context.
+    def adaptive_case_associations!(source_digest:, base_revision:, case_id:)
+      scoped do |context, row|
+        check_current!(context, row, source_digest, base_revision)
+        require_adaptive!(row)
+        GuidedDiscovery::CaseAssociations.read(plan: row.payload,
+          sources: adaptive_identity_sources(context, row.payload), case_id: case_id)
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    end
+
+    def save_adaptive_case_associations!(source_digest:, base_revision:, case_id:, skill_ids:, service_ids:, confirmation:)
+      unless confirmation == true && skill_ids.is_a?(Array) && service_ids.is_a?(Array) &&
+          GuidedDiscovery::CaseAssociations.valid_ids?(skill_ids) && GuidedDiscovery::CaseAssociations.valid_ids?(service_ids)
+        raise Invalid, "Explicit valid case association selection required"
+      end
+      adaptive_change!(source_digest, base_revision, "case_associations", [case_id, skill_ids.sort, service_ids.sort]) do |row, sources|
+        candidate = GuidedDiscovery::CaseAssociations.write(plan: row.payload, sources: sources,
+          case_id: case_id, skill_ids: skill_ids, service_ids: service_ids)
+        if candidate != row.payload && AdaptiveDiscoveryGeneration.new(owner: @owner, profile: @profile)
+            .revision_change_blocked?(source_digest: source_digest, base_revision: base_revision, locale: row.payload.fetch("locale"))
+          raise Conflict, "Resolve previous discovery request first"
+        end
+        candidate
+      end
+    rescue GuidedDiscovery::CaseSourceLink::UnknownCase
+      raise ActiveRecord::RecordNotFound
+    rescue GuidedDiscovery::CaseAssociations::Invalid => error
+      raise Invalid, error.message
+    end
+
     # The optional manual case form appends the actual owner declaration,
     # not a synthetic interview answer. It uses the same lock, revision,
     # event/outbox and paid-request guard as the existing case commands.
@@ -1087,6 +1120,9 @@ module OwnerIntelligence
     end
 
     def persist!(row, context, payload)
+      if payload.key?("case_associations")
+        payload = GuidedDiscovery::CaseAssociations.reconcile(payload, sources: adaptive_identity_sources(context, payload))
+      end
       if payload.key?("case_source_links")
         payload = GuidedDiscovery::CaseSourceLink.reconcile(payload, sources: adaptive_sources_for(context, payload))
       end

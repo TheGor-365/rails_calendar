@@ -1,0 +1,40 @@
+<details class="ws-owner-details mb-3" data-controller="wa-accordion" id="wa-pf-case-associations"
+         data-pf-association-state="<%= associations.fetch("state") %>">
+  <summary data-action="click->wa-accordion#toggle">
+    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    <span class="text-break"><%= t("wa_profile_discovery.portfolio_faq.case_links_title") %> · <%= associations.fetch("selected_ids").size %></span>
+  </summary>
+  <div data-wa-accordion-target="content">
+    <% if associations.fetch("state") == "stale" %>
+      <p class="rc-hint" role="status"><%= t("wa_profile_discovery.portfolio_faq.case_links_stale") %></p>
+    <% end %>
+    <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.case_links_hint") %></p>
+    <% if associations.fetch("options").values.any?(&:any?) || associations.fetch("state") == "stale" %>
+      <%= form_with url: owner_discovery_case_associations_path, method: :patch, id: "adaptive-case-associations-form" do %>
+        <%= hidden_field_tag :case_id, detail.fetch("case_id"), id: "case_associations_id" %>
+        <%= hidden_field_tag :source_digest, @discovery.fetch("source_digest"), id: "case_associations_source" %>
+        <%= hidden_field_tag :base_revision, @discovery.fetch("revision"), id: "case_associations_revision" %>
+        <%= hidden_field_tag :case_links_form, "1" %>
+        <% associations.fetch("options").each do |kind, rows| %>
+          <% next if rows.empty? %>
+          <fieldset class="border-0 p-0 mb-3">
+            <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.case_links_#{kind}") %></legend>
+            <div class="d-grid gap-2">
+              <% rows.each do |row| %>
+                <label class="wa-contextual-choice">
+                  <%= check_box_tag "case_link_#{kind}_ids[]", row.fetch("id"),
+                    associations.fetch("selected_ids").include?(row.fetch("id")), id: "case-link-#{row.fetch("id")}" %>
+                  <span class="text-break"><%= row.fetch("label") %></span>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+        <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.portfolio_faq.case_links_save")),
+          type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
+      <% end %>
+    <% else %>
+      <p class="rc-hint mb-0"><%= t("wa_profile_discovery.portfolio_faq.case_links_empty") %></p>
+    <% end %>
+  </div>
+</details>
