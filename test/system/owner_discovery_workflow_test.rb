@@ -514,7 +514,9 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
       fill_in "case_declaration_contribution", with: "I arranged the lighting"
       fill_in "case_declaration_case_solution", with: "Diffused the light"
       fill_in "case_declaration_case_methods", with: "Light meter; Diffusion"
-      check "case_declaration_attested"
+      assert_selector "label.wa-choice-toggle .wa-choice-toggle__track", visible: true
+      find("label.wa-choice-toggle", text: /./).click
+      assert_selector "input#case_declaration_attested:checked", visible: :all
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth + 1")
       click_button "Save work"
     end
@@ -595,7 +597,15 @@ class OwnerDiscoveryWorkflowSystemTest < ApplicationSystemTestCase
     card = "[data-pf-case-row='#{id}'][data-pf-case-state='private_only']"
     assert_selector card, text: "Restricted product catalogue photography practice"
     assert_no_selector "#{card} input[type=checkbox]"
-    assert_selector "#adaptive-portfolio-faq-select-form input[name='case_ids[]']", count: 1
+    assert_selector "#adaptive-portfolio-faq-select-form input[name='case_ids[]']", count: 1, visible: :all
+    within "#adaptive-portfolio-faq-select-form" do
+      toggle = find("label.wa-choice-toggle", text: "Personal studio lighting trial")
+      assert toggle.has_selector?(".wa-choice-toggle__track", visible: true)
+      toggle.click
+      assert_selector "input[name='case_ids[]']:checked", count: 1, visible: :all
+      toggle.click
+      assert_no_selector "input[name='case_ids[]']:checked", visible: :all
+    end
     assert_no_selector "#{card} details[open]"
     assert_no_selector "#{card} [data-pf-fact]"
     [1280, 400, 320].each do |width|
