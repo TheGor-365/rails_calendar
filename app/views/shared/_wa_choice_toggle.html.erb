@@ -5,7 +5,7 @@
 <div class="wa-choice-toggle-group" data-wa-choice-row>
   <label class="wa-contextual-choice wa-choice-toggle">
     <% if multiple %>
-      <%= check_box_tag input_name, key, checked, id: input_id, class: "wa-choice-toggle__input",
+      <%= check_box_tag input_name, key, checked, id: input_id, required: local_assigns.fetch(:input_required, false), class: "wa-choice-toggle__input",
             data: { wa_choice_kind: "concrete" } %>
     <% else %>
       <%= radio_button_tag input_name, key, checked, id: input_id, required: true,

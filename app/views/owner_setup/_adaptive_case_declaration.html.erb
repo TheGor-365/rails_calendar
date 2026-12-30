@@ -25,10 +25,9 @@
         </div>
       <% end %>
       <p class="rc-hint"><%= t("wa_profile_discovery.portfolio_faq.case_declaration_hint") %></p>
-      <label class="wa-contextual-choice mb-3">
-        <%= check_box_tag :case_declaration_attested, "1", false, required: true %>
-        <span><%= t("wa_profile_discovery.portfolio_faq.case_declaration_attest") %></span>
-      </label>
+      <div class="mb-3">
+        <%= render "shared/wa_choice_toggle", key: "1", label: t("wa_profile_discovery.portfolio_faq.case_declaration_attest"), multiple: true, checked: false, dimension: nil, input_name: :case_declaration_attested, input_id: "case_declaration_attested", input_required: true %>
+      </div>
       <%= button_tag rc_icon_label("check2-circle", t("wa_profile_discovery.portfolio_faq.case_declaration_save")),
         type: "submit", name: "confirmation", value: "1", class: "rc-action rc-action--primary" %>
     <% end %>

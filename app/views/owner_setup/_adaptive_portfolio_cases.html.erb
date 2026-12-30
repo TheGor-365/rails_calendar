@@ -6,10 +6,7 @@
         <% id = row.fetch("id"); state = GuidedDiscovery::PortfolioFaqContext.case_state(row) %>
         <div class="surface-panel p-2" data-pf-case-row="<%= id %>" data-pf-case-state="<%= state %>">
           <% if selectable && state != "private_only" %>
-            <label class="wa-contextual-choice">
-              <%= check_box_tag "case_ids[]", id, false, id: "pf-case_ids-#{id}" %>
-              <span class="text-break"><%= row.fetch("label") %></span>
-            </label>
+            <%= render "shared/wa_choice_toggle", key: id, label: row.fetch("label"), multiple: true, checked: false, dimension: nil, input_name: "case_ids[]", input_id: "pf-case_ids-#{id}" %>
           <% else %>
             <div class="d-flex align-items-center gap-2 px-2 py-1">
               <i class="bi bi-lock" aria-hidden="true"></i><strong class="text-break"><%= row.fetch("label") %></strong>

@@ -53,7 +53,7 @@
             <% end %>
             <div class="d-grid gap-2">
               <% %w[accept reject].each do |decision| %>
-                <label class="wa-contextual-choice"><%= radio_button_tag "decisions[#{candidate.fetch("id")}]", decision, false, required: true %><span><%= t("wa_profile_discovery.evidence.#{decision}") %></span></label>
+                <%= render "shared/wa_choice_toggle", key: decision, label: t("wa_profile_discovery.evidence.#{decision}"), multiple: false, checked: false, dimension: nil, input_name: "decisions[#{candidate.fetch("id")}]", input_id: "pf-decision-#{candidate.fetch("id")}-#{decision}" %>
               <% end %>
             </div>
           </fieldset>
@@ -90,7 +90,7 @@
         <fieldset class="border-0 p-0 mb-3">
           <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.service_ids") %></legend>
           <div class="d-grid gap-2">
-            <% @discovery_pf_services.each do |row| %><label class="wa-contextual-choice"><%= check_box_tag "service_ids[]", row.fetch("id"), false, id: "pf-service_ids-#{row.fetch("id")}" %><span class="text-break"><%= row.fetch("label") %></span></label><% end %>
+            <% @discovery_pf_services.each do |row| %><%= render "shared/wa_choice_toggle", key: row.fetch("id"), label: row.fetch("label"), multiple: true, checked: false, dimension: nil, input_name: "service_ids[]", input_id: "pf-service_ids-#{row.fetch("id")}" %><% end %>
           </div>
         </fieldset>
       <% end %>
@@ -98,7 +98,7 @@
         <fieldset class="border-0 p-0 mb-3">
           <legend class="h6"><%= t("wa_profile_discovery.portfolio_faq.policy") %></legend>
           <div class="d-grid gap-2">
-            <% @discovery_pf_policy.each_key do |id| %><label class="wa-contextual-choice"><%= check_box_tag "policy_ids[]", id, false, id: "pf-policy-#{id.tr(":", "-")}" %><span><%= t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}") %></span></label><% end %>
+            <% @discovery_pf_policy.each_key do |id| %><%= render "shared/wa_choice_toggle", key: id, label: t("wa_profile_discovery.quality_details.fields.#{id.split(":").last}"), multiple: true, checked: false, dimension: nil, input_name: "policy_ids[]", input_id: "pf-policy-#{id.tr(":", "-")}" %><% end %>
           </div>
         </fieldset>
       <% end %>
